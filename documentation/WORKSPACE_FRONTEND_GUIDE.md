@@ -19,7 +19,8 @@ La secuencia real del producto organiza la interfaz: configurar una práctica, r
 | `css/workspace.css` | Marco compartido, composición de cabecera, menú lateral, tipografía y controles. Alcance: `body.workspace-page`. |
 | `css/workspace-simulator.css` | Configuración, modos, métricas y paneles del simulador. |
 | `css/workspace-study.css` | Lectura del quiz, estados de respuesta, revisión, carga y superficie de las flashcards. |
-| `css/workspace-repaso.css` | Explorador, mazos, editor, acciones y tablero de Notas. |
+| `css/workspace-repaso.css` | Explorador, mazos, editor y acciones de Flashcards SM-2. |
+| `css/notas.css` | Hoja dedicada de `/notas` (`data-workspace="notes"`): tablero, filtros por origen, tarjetas y modales de lectura/edición de notas. |
 | `css/repaso-page.css` | Estilos antes incrustados en `repaso.html`: contenido de guía y selectores. |
 | `css/bulletin.css` y `js/bulletin.js` | Página editorial pública del Boletín IA y lectura de publicaciones seleccionadas. |
 | `css/tutor.css` | Única presentación del Tutor del quiz y del Tutor de flashcards, incluido modo ampliado y móvil. |
@@ -37,7 +38,8 @@ Se conservan las reglas necesarias de otras vistas, la mecánica de tarjetas y l
 | --- | --- | --- |
 | `/simulator-dashboard?context=EDUCACION` o `MEDICINA` | `data-workspace="simulator"` | `workspace-simulator.css` |
 | `/quiz` con sus parámetros actuales | `data-workspace="quiz"` | `workspace-study.css` |
-| `/repaso`, `/repaso?view=notes` | `data-workspace="repaso"` | `workspace-repaso.css` |
+| `/repaso` | `data-workspace="repaso"` | `workspace-repaso.css` |
+| `/notas` | `data-workspace="notes"` | `notas.css` |
 | `/flashcards` con el mazo y parámetros actuales | `data-workspace="flashcards"` | `workspace-study.css` |
 | `/library` | `corporate-page bulletin-page` | `bulletin.css` y navegación corporativa pública |
 | `/profile` | `data-workspace="profile"` | `profile.css` |
@@ -98,3 +100,11 @@ El título, Guía, configuración y recorrido de estudio comparten `simulator-in
 - **Limpieza de `/repaso` (`repaso.html`, `repaso.js`, `deck-explorer.js`):** Queda dedicado exclusivamente a Flashcards SM-2 (`Mis Mazos` y `Comunidad`); `/repaso?view=notes` y `/notes` redirigen a `/notas`.
 - **Retiro de `simulators.html` y redirecciones 301:** Eliminados `simulators.html` y `js/simulatorsHub.js`; `vercel.json` y `server.js` redirigen permanentemente (`301`) `/simulators` a `/simulator-dashboard` (traduciendo `?domain=`) y `/notes` a `/notas`.
 - **Navegación y `/pricing` («Pases de Estudio»):** `workspace-shell.js` incorpora el enlace directo `Pases` → `/pricing` junto a `Simuladores`, `Flashcards`, `Notas` y `Boletín IA`; `pricing.html` añade `.pricing-suite-strip` con las 4 herramientas incluidas en el pase, aclarando el alcance separado de Educación Inicial y futuros cursos.
+
+## Pulido de modales y desacoplamiento de `/notas` — 29 de noviembre de 2026
+
+- **Hoja dedicada `css/notas.css` y limpieza de `notas.html`:** `/notas` deja de cargar `repaso.css`, `workspace-repaso.css`, `dashboard.css`, `components.css`, la clase obsoleta `hero-hidden` y `js/ui/components.js`. Todos los estilos del tablero y de los modales de notas viven encapsulados en `css/notas.css` bajo `[data-workspace="notes"]` y `#note-modal-overlay`, eliminando colisiones `!important` y gradientes heredados de `components.css` / `markdown-content.css`.
+- **Ergonomía de lectura y edición (`js/ui/repasoNotesUI.js`, `js/notas.js`, `css/notas.css`):**
+  - El modal `#note-modal-overlay` se amplía en escritorio a `max-width: 840px` (`max-height: min(88dvh, 860px)`) con medida editorial (`max-width: 70ch`), cuerpo de `16px` (`line-height: 1.72`), escala jerárquica de encabezados, espaciado equilibrado para párrafos, listas, citas, bloques de código, tablas, enlaces inline limpios y fórmulas KaTeX en modo oscuro y claro.
+  - Cabecera editorial del visor con título, etiqueta de origen unificada (`Simulador`, `Flashcards`, `Tutor IA`, `Manual`), fecha y tiempo estimado de lectura; pie balanceado con `Eliminar` discreto a la izquierda y acciones principales a la derecha.
+  - Editor sin estilos inline: barra Markdown con formato de código inline, selector de color accesible (`.note-color-swatch` con `aria-pressed`), cierre con tecla `Escape` (respetando `#confirmation-modal`), apertura directa en edición desde el botón de lápiz de la tarjeta y restauración de foco al cerrar.

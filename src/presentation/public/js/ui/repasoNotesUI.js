@@ -1,8 +1,24 @@
 /**
  * repasoNotesUI.js
- * Controlador modular de Notas de Estudio integrado en el Centro de Repaso (/repaso).
+ * Controlador modular de Mis Notas de Estudio (/notas).
  * Consume LibraryService (/api/library/my-library y /api/library/notes) respetando la arquitectura de 4 capas.
  */
+const NOTE_SOURCE_META = {
+    chat: { label: 'Tutor IA', modalTitle: 'Nota de Tutor IA', defaultColor: '#2563eb' },
+    quiz: { label: 'Simulador', modalTitle: 'Nota de Simulador', defaultColor: '#2563eb' },
+    flashcard: { label: 'Flashcards', modalTitle: 'Nota de Flashcards', defaultColor: '#0d9488' },
+    manual: { label: 'Manual', modalTitle: 'Nota de Estudio', defaultColor: '#64748b' }
+};
+
+const NOTE_COLOR_OPTIONS = [
+    { hex: '#2563eb', label: 'Azul' },
+    { hex: '#0d9488', label: 'Verde azulado' },
+    { hex: '#10b981', label: 'Esmeralda' },
+    { hex: '#64748b', label: 'Neutro' },
+    { hex: '#f43f5e', label: 'Rosa' },
+    { hex: '#f59e0b', label: 'Ámbar' }
+];
+
 class RepasoNotesUI {
     constructor() {
         this.service = window.libraryService;
@@ -10,6 +26,7 @@ class RepasoNotesUI {
         this.activeSourceFilter = 'all';
         this._hasLoadedOnce = false;
         this._initialized = false;
+        this._previousFocus = null;
     }
 
     /**
@@ -34,17 +51,21 @@ class RepasoNotesUI {
         this._renderNoteModal();
         this._bindEvents();
 
-        window.addEventListener('library:state-changed', () => {
-            const notesView = document.getElementById('notes-view');
-            if (notesView && notesView.style.display !== 'none') {
-                this.filterAndSortNotes();
-            }
-        });
+        if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+            window.addEventListener('library:state-changed', () => {
+                const notesView = document.getElementById('notes-view');
+                if (notesView && notesView.style?.display !== 'none') {
+                    this.filterAndSortNotes();
+                }
+            });
+        }
     }
 
     _bindEvents() {
+        if (typeof document === 'undefined' || typeof document.addEventListener !== 'function') return;
+
         document.addEventListener('click', (e) => {
-            const noteActionEl = e.target.closest('[data-note-action]');
+            const noteActionEl = e.target?.closest?.('[data-note-action]');
             if (!noteActionEl) return;
 
             const notesView = document.getElementById('notes-view');
@@ -54,10 +75,37 @@ class RepasoNotesUI {
             const noteId = noteActionEl.dataset.noteId;
             if (!noteId) return;
 
-            if (noteActionEl.dataset.noteAction === 'delete') {
+            const action = noteActionEl.dataset.noteAction;
+            if (action === 'delete') {
                 this.deleteNote(noteId);
+            } else if (action === 'edit') {
+                this.openNoteEditor(noteId, { startInEditor: true });
             } else {
                 this.openNoteEditor(noteId);
+            }
+        });
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                const overlay = document.getElementById('note-modal-overlay');
+                const confirmation = document.getElementById('confirmation-modal');
+                const isConfirmOpen = Boolean(confirmation?.classList?.contains('active'));
+                const isNoteOpen = Boolean(
+                    overlay?.classList?.contains('open') || overlay?.classList?.contains('active')
+                );
+                if (isNoteOpen && !isConfirmOpen) {
+                    e.preventDefault();
+                    this.closeNoteModal();
+                }
+                return;
+            }
+
+            if ((e.key === 'Enter' || e.key === ' ') && e.target?.classList?.contains('note-card')) {
+                const noteId = e.target.dataset?.noteId;
+                if (noteId) {
+                    e.preventDefault();
+                    this.openNoteEditor(noteId);
+                }
             }
         });
     }
@@ -68,7 +116,7 @@ class RepasoNotesUI {
 
         await this.init();
 
-        const isAuthenticated = !!localStorage.getItem('authToken');
+        const isAuthenticated = typeof localStorage !== 'undefined' && !!localStorage.getItem('authToken');
         if (!isAuthenticated) {
             container.innerHTML = `
                 <div class="repaso-dashboard-header">
@@ -97,8 +145,15 @@ class RepasoNotesUI {
                     <p class="repaso-header-subtitle">Cargando tus apuntes sincronizados...</p>
                 </div>
             `;
-            await this.service.loadFullLibrary();
-            this._hasLoadedOnce = true;
+            try {
+                await this.service.loadFullLibrary();
+                this._hasLoadedOnce = true;
+            } catch (error) {
+                console.error('[RepasoNotesUI] Error cargando notas:', error);
+                if (window.uiManager?.showToast) {
+                    window.uiManager.showToast('No se pudieron cargar tus notas. Intenta nuevamente.', 'error');
+                }
+            }
         }
 
         if (!document.getElementById('notes-list-container')) {
@@ -158,7 +213,7 @@ class RepasoNotesUI {
         if (searchInput) {
             const query = searchInput.value.toLowerCase().trim();
             if (query) {
-                notes = notes.filter(note =>
+                notes = notes.filter((note) =>
                     (note.title || '').toLowerCase().includes(query) ||
                     (note.content || '').toLowerCase().includes(query)
                 );
@@ -170,10 +225,10 @@ class RepasoNotesUI {
 
         notes.sort((a, b) => {
             if (sortBy === 'recent') {
-                return new Date(b.created_at || b.updated_at) - new Date(a.created_at || a.updated_at);
+                return new Date(b.created_at || b.updated_at || 0) - new Date(a.created_at || a.updated_at || 0);
             }
             if (sortBy === 'oldest') {
-                return new Date(a.created_at || a.updated_at) - new Date(b.created_at || b.updated_at);
+                return new Date(a.created_at || a.updated_at || 0) - new Date(b.created_at || b.updated_at || 0);
             }
             if (sortBy === 'title') {
                 return (a.title || '').localeCompare(b.title || '');
@@ -198,55 +253,100 @@ class RepasoNotesUI {
                 </div>
             `;
         } else {
-            html += notes.map(note => this._createNoteItemHTML(note)).join('');
+            html += notes.map((note) => this._createNoteItemHTML(note)).join('');
         }
 
         container.innerHTML = html;
     }
 
     _createNoteItemHTML(note) {
-        const escape = window.escapeHtml || ((s) => String(s || ''));
-        const preview = (note.content || '').substring(0, 140).replace(/[*#>\-\[\]]/g, '').trim();
-        const sourceLabel = note.source_type === 'chat'
-            ? 'Tutor IA'
-            : (note.source_type === 'flashcard' ? 'Repaso' : (note.source_type === 'quiz' ? 'Simulador' : 'Manual'));
-        const dateStr = note.created_at
-            ? new Date(note.created_at).toLocaleDateString('es-PE', { day: 'numeric', month: 'short' })
-            : '';
+        const preview = (note.content || '').substring(0, 140).replace(/[*#>\-\[\]`]/g, '').trim();
+        const sourceMeta = this._getSourceMeta(note.source_type);
+        const dateStr = this._formatNoteDate(note.created_at || note.updated_at, false);
+        const color = this._resolveNoteColor(note);
+        const noteId = this._escape(note.id);
+        const safeTitle = this._escape(note.title || 'Sin título');
 
-        let color = this._safeNoteColor(note.color);
-        if (!note.color) {
-            if (note.source_type === 'chat' || note.source_type === 'quiz') color = '#2563eb';
-            else if (note.source_type === 'flashcard') color = '#0d9488';
-            else color = '#64748b';
-        }
-
-        const noteId = escape(note.id);
         return `
-            <article class="note-card" data-note-id="${noteId}" data-note-action="edit" style="--note-color: ${color};">
-                <div class="note-card-accent"></div>
-                <div class="note-card-actions">
-                    <button type="button" class="note-card-action-btn edit" data-note-id="${noteId}" data-note-action="edit" title="Editar nota" aria-label="Editar nota">
-                        <i class="fas fa-pen" aria-hidden="true"></i>
-                    </button>
-                    <button type="button" class="note-card-action-btn delete" data-note-id="${noteId}" data-note-action="delete" title="Eliminar nota" aria-label="Eliminar nota">
-                        <i class="fas fa-trash" aria-hidden="true"></i>
-                    </button>
+            <article class="note-card" tabindex="0" data-note-id="${noteId}" data-note-action="view" style="--note-color: ${color};" aria-label="Abrir nota: ${safeTitle}">
+                <div class="note-card-heading">
+                    <h4 class="note-card-title">${safeTitle}</h4>
+                    <div class="note-card-actions">
+                        <button type="button" class="note-card-action-btn edit" data-note-id="${noteId}" data-note-action="edit" title="Editar nota" aria-label="Editar nota">
+                            <i class="fas fa-pen" aria-hidden="true"></i>
+                        </button>
+                        <button type="button" class="note-card-action-btn delete" data-note-id="${noteId}" data-note-action="delete" title="Eliminar nota" aria-label="Eliminar nota">
+                            <i class="fas fa-trash" aria-hidden="true"></i>
+                        </button>
+                    </div>
                 </div>
-                <div class="note-card-content">
-                    <h4 class="note-card-title">${escape(note.title || 'Sin título')}</h4>
-                    <p class="note-card-preview">${escape(preview || 'Sin contenido...')}${note.content && note.content.length > 140 ? '...' : ''}</p>
-                </div>
+                <p class="note-card-preview">${this._escape(preview || 'Sin contenido...')}${note.content && note.content.length > 140 ? '...' : ''}</p>
                 <div class="note-card-footer">
-                    <span class="note-card-badge">${sourceLabel}</span>
+                    <span class="note-card-badge">${sourceMeta.label}</span>
                     <span class="note-card-date">${dateStr}</span>
                 </div>
             </article>
         `;
     }
 
+    _escape(value) {
+        if (typeof window !== 'undefined' && typeof window.escapeHtml === 'function') {
+            return window.escapeHtml(value);
+        }
+        return String(value ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    _getSourceMeta(sourceType) {
+        return NOTE_SOURCE_META[sourceType] || NOTE_SOURCE_META.manual;
+    }
+
     _safeNoteColor(value) {
         return /^#[0-9a-f]{6}$/i.test(String(value || '')) ? value : '#64748b';
+    }
+
+    _resolveNoteColor(note) {
+        if (note && /^#[0-9a-f]{6}$/i.test(String(note.color || ''))) {
+            return note.color;
+        }
+        return this._getSourceMeta(note?.source_type).defaultColor;
+    }
+
+    _formatNoteDate(dateValue, longFormat = false) {
+        if (!dateValue) return '';
+        try {
+            const parsed = new Date(dateValue);
+            if (Number.isNaN(parsed.getTime())) return '';
+            const opts = longFormat
+                ? { day: 'numeric', month: 'short', year: 'numeric' }
+                : { day: 'numeric', month: 'short' };
+            return parsed.toLocaleDateString('es-PE', opts);
+        } catch (_) {
+            return '';
+        }
+    }
+
+    _estimateReadMinutes(content) {
+        if (!content || typeof content !== 'string') return 0;
+        const plain = content.replace(/[#>*`_\-\[\]()]/g, ' ').trim();
+        if (!plain) return 0;
+        const words = plain.split(/\s+/).filter(Boolean).length;
+        return Math.max(1, Math.ceil(words / 200));
+    }
+
+    _setModalAccent(color) {
+        const dot = document.getElementById('note-modal-color-dot');
+        if (!dot || !dot.style) return;
+        const safe = this._safeNoteColor(color);
+        if (typeof dot.style.setProperty === 'function') {
+            dot.style.setProperty('--note-modal-accent', safe);
+        } else {
+            dot.style.background = safe;
+        }
     }
 
     _renderNoteModal() {
@@ -255,85 +355,129 @@ class RepasoNotesUI {
         const modal = document.createElement('div');
         modal.className = 'modal-overlay note-modal-overlay';
         modal.id = 'note-modal-overlay';
+        if (typeof modal.setAttribute === 'function') {
+            modal.setAttribute('role', 'dialog');
+            modal.setAttribute('aria-modal', 'true');
+            modal.setAttribute('aria-labelledby', 'note-modal-header-text');
+        }
         modal.innerHTML = `
-            <div class="modal-content note-modal" style="max-width: 650px;">
+            <div class="modal-content note-modal">
                 <div class="modal-header note-modal-header">
-                    <h2 id="note-modal-header-text">Ver Nota</h2>
-                    <button type="button" class="modal-close-btn note-modal-close" onclick="window.repasoNotesUI.closeNoteModal()" aria-label="Cerrar modal">&times;</button>
+                    <div class="note-modal-header-meta">
+                        <span class="note-modal-color-dot" id="note-modal-color-dot" aria-hidden="true"></span>
+                        <h2 id="note-modal-header-text">Ver Nota</h2>
+                    </div>
+                    <button type="button" class="modal-close-btn note-modal-close" id="note-modal-close" onclick="window.repasoNotesUI.closeNoteModal()" aria-label="Cerrar nota">&times;</button>
                 </div>
 
-                <div class="modal-body note-modal-body" id="note-modal-viewer" style="display:block;">
-                </div>
+                <div class="modal-body note-modal-body note-modal-viewer" id="note-modal-viewer"></div>
 
-                <div class="modal-body note-modal-body" id="note-modal-editor" style="display:none; flex-direction:column; gap:0.75rem;">
+                <div class="modal-body note-modal-body note-modal-editor" id="note-modal-editor">
                     <input type="text" id="note-editor-title" class="note-editor-title form-input" placeholder="Título de la nota" aria-label="Título de la nota">
-                    <div class="note-editor-toolbar" style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
-                        <button type="button" class="note-toolbar-btn" onclick="window.repasoNotesUI.insertFormat('**', '**')" title="Negrita" aria-label="Negrita"><i class="fas fa-bold"></i></button>
-                        <button type="button" class="note-toolbar-btn" onclick="window.repasoNotesUI.insertFormat('*', '*')" title="Cursiva" aria-label="Cursiva"><i class="fas fa-italic"></i></button>
-                        <button type="button" class="note-toolbar-btn" onclick="window.repasoNotesUI.insertFormat('### ', '')" title="Subtítulo" aria-label="Subtítulo"><i class="fas fa-heading"></i></button>
-                        <button type="button" class="note-toolbar-btn" onclick="window.repasoNotesUI.insertFormat('- ', '')" title="Lista" aria-label="Lista"><i class="fas fa-list-ul"></i></button>
-                        <button type="button" class="note-toolbar-btn" onclick="window.repasoNotesUI.insertFormat('> ', '')" title="Cita" aria-label="Cita"><i class="fas fa-quote-left"></i></button>
-
-                        <div style="margin-left:auto; display:flex; gap:0.3rem;" id="note-color-picker">
+                    <div class="note-editor-toolbar" role="toolbar" aria-label="Formato y color de la nota">
+                        <div class="note-toolbar-group">
+                            <button type="button" class="note-toolbar-btn" onclick="window.repasoNotesUI.insertFormat('**', '**')" title="Negrita" aria-label="Negrita"><i class="fas fa-bold" aria-hidden="true"></i></button>
+                            <button type="button" class="note-toolbar-btn" onclick="window.repasoNotesUI.insertFormat('*', '*')" title="Cursiva" aria-label="Cursiva"><i class="fas fa-italic" aria-hidden="true"></i></button>
+                            <button type="button" class="note-toolbar-btn" onclick="window.repasoNotesUI.insertFormat('### ', '')" title="Subtítulo" aria-label="Subtítulo"><i class="fas fa-heading" aria-hidden="true"></i></button>
+                            <button type="button" class="note-toolbar-btn" onclick="window.repasoNotesUI.insertFormat('- ', '')" title="Lista" aria-label="Lista"><i class="fas fa-list-ul" aria-hidden="true"></i></button>
+                            <button type="button" class="note-toolbar-btn" onclick="window.repasoNotesUI.insertFormat('> ', '')" title="Cita" aria-label="Cita"><i class="fas fa-quote-left" aria-hidden="true"></i></button>
+                            <button type="button" class="note-toolbar-btn" onclick="window.repasoNotesUI.insertFormat('\`', '\`')" title="Código" aria-label="Código"><i class="fas fa-code" aria-hidden="true"></i></button>
+                        </div>
+                        <div class="note-color-picker" id="note-color-picker" role="group" aria-label="Color de etiqueta">
                             <input type="hidden" id="note-editor-color" value="">
                         </div>
                     </div>
                     <textarea id="note-editor-textarea" class="note-editor-textarea form-input" placeholder="Escribe aquí tu nota..." aria-label="Contenido de la nota"></textarea>
+                    <p class="note-editor-hint">Admite formato Markdown y fórmulas matemáticas con LaTeX ($...$).</p>
                 </div>
 
                 <div class="modal-footer note-modal-footer">
-                    <div id="note-view-actions" style="display:flex; gap:0.75rem; align-items:center;">
-                        <button type="button" class="btn-action btn-secondary-action note-delete-btn" id="note-modal-delete" onclick="window.repasoNotesUI.deleteNote(window.repasoNotesUI.editingNoteId)"><i class="fas fa-trash"></i> Eliminar</button>
-                        <button type="button" class="btn-action btn-secondary-action" onclick="window.repasoNotesUI.closeNoteModal()">Cerrar</button>
-                        <button type="button" class="btn-action btn-primary" onclick="window.repasoNotesUI.switchToEditor()"><i class="fas fa-edit"></i> Editar</button>
+                    <div id="note-view-actions" class="note-modal-actions note-modal-actions--view">
+                        <button type="button" class="btn-action btn-secondary-action note-delete-btn" id="note-modal-delete" onclick="window.repasoNotesUI.deleteNote(window.repasoNotesUI.editingNoteId)"><i class="fas fa-trash" aria-hidden="true"></i> Eliminar</button>
+                        <div class="note-modal-actions-end">
+                            <button type="button" class="btn-action btn-secondary-action" onclick="window.repasoNotesUI.closeNoteModal()">Cerrar</button>
+                            <button type="button" class="btn-action btn-primary" onclick="window.repasoNotesUI.switchToEditor()"><i class="fas fa-pen" aria-hidden="true"></i> Editar</button>
+                        </div>
                     </div>
-                    <div id="note-edit-actions" style="display:none; gap:0.75rem; align-items:center;">
+                    <div id="note-edit-actions" class="note-modal-actions note-modal-actions--edit">
                         <button type="button" class="btn-action btn-secondary-action" id="note-modal-cancel" onclick="window.repasoNotesUI.switchToViewer()">Cancelar</button>
-                        <button type="button" class="btn-action btn-primary" id="note-modal-save" onclick="window.repasoNotesUI.saveNote()"><i class="fas fa-save"></i> Guardar</button>
+                        <button type="button" class="btn-action btn-primary" id="note-modal-save" onclick="window.repasoNotesUI.saveNote()"><i class="fas fa-save" aria-hidden="true"></i> Guardar</button>
                     </div>
                 </div>
             </div>
         `;
         document.body.appendChild(modal);
-        modal.addEventListener('click', (e) => { if (e.target === modal) this.closeNoteModal(); });
+        if (typeof modal.addEventListener === 'function') {
+            modal.addEventListener('click', (e) => {
+                if (e.target === modal) this.closeNoteModal();
+            });
+        }
     }
 
     openNoteModal(noteId = null) {
         this.openNoteEditor(noteId);
     }
 
-    openNoteEditor(noteId = null) {
+    openNoteEditor(noteId = null, options = {}) {
         if (!noteId && typeof localStorage !== 'undefined' && !localStorage.getItem('authToken') && window.uiManager?.showAuthPromptModal) {
             window.uiManager.showAuthPromptModal();
             return;
         }
 
+        this._previousFocus = typeof document !== 'undefined' ? document.activeElement || null : null;
         this.editingNoteId = noteId;
+
         const viewer = document.getElementById('note-modal-viewer');
         const headerText = document.getElementById('note-modal-header-text');
-        const escape = window.escapeHtml || ((s) => String(s || ''));
+        const titleInput = document.getElementById('note-editor-title');
+        const textareaInput = document.getElementById('note-editor-textarea');
 
         if (noteId) {
             const data = this.service ? this.service.getLibraryData() : { notes: [] };
-            const note = (data.notes || []).find(n => n.id == noteId);
+            const note = (data.notes || []).find((n) => n.id == noteId);
             if (!note) return;
 
-            document.getElementById('note-editor-title').value = note.title;
-            document.getElementById('note-editor-textarea').value = note.content;
-            this._renderColorOptions(note.color || '');
-            viewer.innerHTML = `
-                <h3 class="note-viewer-title" style="margin-top: 0; margin-bottom: 1rem; color: var(--text-main); font-size: 1.25rem; font-weight: 700; border-bottom: 1px solid var(--border-color); padding-bottom: 0.5rem; text-align: left;">${escape(note.title || 'Sin título')}</h3>
-                <div class="markdown-content">${this._renderMarkdown(note.content)}</div>
-            `;
+            const resolvedColor = this._resolveNoteColor(note);
+            const sourceMeta = this._getSourceMeta(note.source_type);
+            const dateStr = this._formatNoteDate(note.updated_at || note.created_at, true);
+            const readMins = this._estimateReadMinutes(note.content);
 
-            const sourceLabel = note.source_type === 'chat' ? 'Nota de Tutor IA' : (note.source_type === 'flashcard' ? 'Nota de Repaso' : 'Nota de Estudio');
-            if (headerText) headerText.textContent = sourceLabel;
+            if (titleInput) titleInput.value = note.title || '';
+            if (textareaInput) textareaInput.value = note.content || '';
+            this._renderColorOptions(note.color || resolvedColor);
+            this._setModalAccent(resolvedColor);
 
-            this.switchToViewer();
+            if (viewer) {
+                const metaParts = [
+                    `<span class="note-meta-badge">${sourceMeta.label}</span>`,
+                    dateStr ? `<span class="note-meta-item"><i class="far fa-calendar" aria-hidden="true"></i>${this._escape(dateStr)}</span>` : '',
+                    readMins > 0 ? `<span class="note-meta-item"><i class="far fa-clock" aria-hidden="true"></i>${readMins} min de lectura</span>` : ''
+                ].filter(Boolean).join('');
+
+                viewer.innerHTML = `
+                    <article class="note-article">
+                        <header class="note-viewer-header">
+                            <h3 class="note-viewer-title">${this._escape(note.title || 'Sin título')}</h3>
+                            <div class="note-viewer-meta">${metaParts}</div>
+                        </header>
+                        <div class="markdown-content">${this._renderMarkdown(note.content)}</div>
+                    </article>
+                `;
+                viewer.scrollTop = 0;
+            }
+
+            if (headerText) headerText.textContent = sourceMeta.modalTitle;
+
+            if (options && options.startInEditor) {
+                this.switchToEditor();
+            } else {
+                this.switchToViewer();
+            }
         } else {
-            document.getElementById('note-editor-title').value = '';
-            document.getElementById('note-editor-textarea').value = '';
+            if (titleInput) titleInput.value = '';
+            if (textareaInput) textareaInput.value = '';
             this._renderColorOptions('#64748b');
+            this._setModalAccent('#64748b');
             if (headerText) headerText.textContent = 'Nueva Nota';
 
             this.switchToEditor();
@@ -346,33 +490,59 @@ class RepasoNotesUI {
         } else if (document.body && document.body.classList) {
             document.body.classList.add('modal-open');
         }
+
+        const focusTarget = (!noteId || options?.startInEditor)
+            ? titleInput
+            : document.getElementById('note-modal-close');
+        if (focusTarget && typeof focusTarget.focus === 'function') {
+            focusTarget.focus();
+        }
     }
 
     _renderColorOptions(selectedColor) {
         const picker = document.getElementById('note-color-picker');
         if (!picker || typeof document.createElement !== 'function') return;
 
-        const options = ['#2563eb', '#0d9488', '#10b981', '#64748b', '#f43f5e', '#f59e0b'];
+        const normalizedSelected = this._safeNoteColor(selectedColor);
         picker.innerHTML = '';
 
         const colorInput = document.createElement('input');
         colorInput.type = 'hidden';
         colorInput.id = 'note-editor-color';
-        colorInput.value = selectedColor;
-        picker.appendChild(colorInput);
+        colorInput.value = normalizedSelected;
+        if (typeof picker.appendChild === 'function') {
+            picker.appendChild(colorInput);
+        }
 
-        options.forEach(color => {
+        NOTE_COLOR_OPTIONS.forEach(({ hex, label }) => {
             const btn = document.createElement('button');
             btn.type = 'button';
-            btn.style.cssText = `width:20px; height:20px; border-radius:50%; border:2px solid ${color === selectedColor ? 'var(--text-main)' : 'transparent'}; background:${color}; cursor:pointer;`;
+            btn.className = `note-color-swatch${hex === normalizedSelected ? ' is-selected' : ''}`;
+            if (btn.style && typeof btn.style.setProperty === 'function') {
+                btn.style.setProperty('--swatch-color', hex);
+            } else if (btn.style) {
+                btn.style.background = hex;
+            }
+            if (typeof btn.setAttribute === 'function') {
+                btn.setAttribute('aria-label', `Color ${label}`);
+                btn.setAttribute('aria-pressed', hex === normalizedSelected ? 'true' : 'false');
+                btn.setAttribute('title', label);
+            }
             btn.onclick = () => {
-                colorInput.value = color;
-                Array.from(picker.children).forEach(c => {
-                    if (c.tagName === 'BUTTON') c.style.borderColor = 'transparent';
+                colorInput.value = hex;
+                this._setModalAccent(hex);
+                Array.from(picker.children || []).forEach((child) => {
+                    if (child.tagName === 'BUTTON') {
+                        child.classList?.remove('is-selected');
+                        child.setAttribute?.('aria-pressed', 'false');
+                    }
                 });
-                btn.style.borderColor = 'var(--text-main)';
+                btn.classList?.add('is-selected');
+                btn.setAttribute?.('aria-pressed', 'true');
             };
-            picker.appendChild(btn);
+            if (typeof picker.appendChild === 'function') {
+                picker.appendChild(btn);
+            }
         });
     }
 
@@ -383,15 +553,20 @@ class RepasoNotesUI {
         const editActions = document.getElementById('note-edit-actions');
         const headerText = document.getElementById('note-modal-header-text');
 
-        if (viewer) viewer.style.display = 'none';
-        if (editor) {
+        if (viewer?.style) viewer.style.display = 'none';
+        if (editor?.style) {
             editor.style.display = 'flex';
             editor.style.flexDirection = 'column';
         }
-        if (viewActions) viewActions.style.display = 'none';
-        if (editActions) editActions.style.display = 'flex';
+        if (viewActions?.style) viewActions.style.display = 'none';
+        if (editActions?.style) editActions.style.display = 'flex';
         if (headerText) {
             headerText.textContent = this.editingNoteId ? 'Editar Nota' : 'Nueva Nota';
+        }
+
+        const titleInput = document.getElementById('note-editor-title');
+        if (titleInput && typeof titleInput.focus === 'function') {
+            titleInput.focus();
         }
     }
 
@@ -406,17 +581,17 @@ class RepasoNotesUI {
         const editActions = document.getElementById('note-edit-actions');
         const headerText = document.getElementById('note-modal-header-text');
 
-        if (viewer) viewer.style.display = 'block';
-        if (editor) editor.style.display = 'none';
-        if (viewActions) viewActions.style.display = 'flex';
-        if (editActions) editActions.style.display = 'none';
+        if (viewer?.style) viewer.style.display = 'block';
+        if (editor?.style) editor.style.display = 'none';
+        if (viewActions?.style) viewActions.style.display = 'flex';
+        if (editActions?.style) editActions.style.display = 'none';
 
         if (headerText && this.service) {
             const data = this.service.getLibraryData() || {};
-            const note = (data.notes || []).find(n => n.id == this.editingNoteId);
+            const note = (data.notes || []).find((n) => n.id == this.editingNoteId);
             if (note) {
-                const sourceLabel = note.source_type === 'chat' ? 'Nota de Tutor IA' : (note.source_type === 'flashcard' ? 'Nota de Repaso' : 'Nota de Estudio');
-                headerText.textContent = sourceLabel;
+                headerText.textContent = this._getSourceMeta(note.source_type).modalTitle;
+                this._setModalAccent(this._resolveNoteColor(note));
             }
         }
     }
@@ -450,7 +625,7 @@ class RepasoNotesUI {
         const originalHTML = saveBtn ? saveBtn.innerHTML : '';
         if (saveBtn) {
             saveBtn.disabled = true;
-            saveBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Guardando...';
+            saveBtn.innerHTML = '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Guardando...';
         }
         if (cancelBtn) cancelBtn.disabled = true;
 
@@ -512,7 +687,9 @@ class RepasoNotesUI {
         const originalHTML = targetBtn ? targetBtn.innerHTML : '';
         if (targetBtn) {
             targetBtn.disabled = true;
-            targetBtn.innerHTML = deleteBtn ? '<i class="fas fa-spinner fa-spin"></i> Eliminando...' : '<i class="fas fa-spinner fa-spin"></i>';
+            targetBtn.innerHTML = deleteBtn
+                ? '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Eliminando...'
+                : '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i>';
         }
 
         try {
@@ -550,14 +727,18 @@ class RepasoNotesUI {
             document.body.classList.remove('modal-open');
         }
         this.editingNoteId = null;
+
+        if (this._previousFocus && this._previousFocus.isConnected && typeof this._previousFocus.focus === 'function') {
+            this._previousFocus.focus();
+        }
+        this._previousFocus = null;
     }
 
     _renderMarkdown(text) {
         if (!text) return '';
-        const escape = window.escapeHtml || ((s) => String(s || ''));
         return window.MarkdownRenderer
             ? window.MarkdownRenderer.render(text)
-            : escape(text).replace(/\n/g, '<br>');
+            : this._escape(text).replace(/\n/g, '<br>');
     }
 }
 

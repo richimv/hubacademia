@@ -33,16 +33,29 @@ describe('Reorganización de Navegación, /notas y Pases de Estudio', () => {
     test('notas.html y js/notas.js existen como página independiente sin TinyMCE ni explorador de mazos', () => {
         const notasHtmlPath = path.join(publicDir, 'notas.html');
         const notasJsPath = path.join(publicDir, 'js/notas.js');
+        const notasCssPath = path.join(publicDir, 'css/notas.css');
         expect(fs.existsSync(notasHtmlPath)).toBe(true);
         expect(fs.existsSync(notasJsPath)).toBe(true);
+        expect(fs.existsSync(notasCssPath)).toBe(true);
 
         const notasHtml = fs.readFileSync(notasHtmlPath, 'utf8');
         expect(notasHtml).toContain('data-workspace="notes"');
         expect(notasHtml).toContain('id="notes-view"');
+        expect(notasHtml).toContain('/css/notas.css');
         expect(notasHtml).toContain('/js/ui/repasoNotesUI.js');
         expect(notasHtml).toContain('/js/notas.js');
         expect(notasHtml).not.toContain('explorer-sidebar');
         expect(notasHtml).not.toContain('tinymce');
+        expect(notasHtml).not.toContain('/css/repaso.css');
+        expect(notasHtml).not.toContain('/css/workspace-repaso.css');
+        expect(notasHtml).not.toContain('/css/components.css');
+        expect(notasHtml).not.toContain('/css/dashboard.css');
+        expect(notasHtml).not.toContain('/js/ui/components.js');
+
+        const notasCss = fs.readFileSync(notasCssPath, 'utf8');
+        expect(notasCss).toContain('#note-modal-overlay .note-modal');
+        expect(notasCss).toContain('max-width: 840px');
+        expect(notasCss).toContain('line-height: 1.72');
     });
 
     test('repaso.html, repaso.js y deck-explorer.js ya no contienen la pestaña Notas y redirigen enlaces antiguos a /notas', () => {
