@@ -33,6 +33,19 @@
             ]
         },
         {
+            "source": "/(login|course|resource|deck-editor|profile|flashcards|quiz|notas)(.*)",
+            "headers": [
+                {
+                    "key": "Cache-Control",
+                    "value": "no-store, no-cache, must-revalidate, private"
+                },
+                {
+                    "key": "X-Robots-Tag",
+                    "value": "noindex, nofollow, noarchive"
+                }
+            ]
+        },
+        {
             "source": "/css/(.*)",
             "headers": [
                 {
@@ -111,6 +124,48 @@
                     "value": "application/xml; charset=utf-8"
                 }
             ]
+        }
+    ],
+    "redirects": [
+        {
+            "source": "/simulators",
+            "destination": "/simulator-dashboard",
+            "permanent": true
+        },
+        {
+            "source": "/simulators.html",
+            "destination": "/simulator-dashboard",
+            "permanent": true
+        },
+        {
+            "source": "/notes",
+            "destination": "/notas",
+            "permanent": true
+        },
+        {
+            "source": "/notes.html",
+            "destination": "/notas",
+            "permanent": true
+        },
+        {
+            "source": "/my-vocabulary",
+            "destination": "/repaso",
+            "permanent": true
+        },
+        {
+            "source": "/my-vocabulary.html",
+            "destination": "/repaso",
+            "permanent": true
+        },
+        {
+            "source": "/language-tutor",
+            "destination": "/simulator-dashboard",
+            "permanent": true
+        },
+        {
+            "source": "/language-tutor.html",
+            "destination": "/simulator-dashboard",
+            "permanent": true
         }
     ],
     "rewrites": [

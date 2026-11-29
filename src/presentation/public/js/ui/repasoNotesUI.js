@@ -7,8 +7,24 @@ class RepasoNotesUI {
     constructor() {
         this.service = window.libraryService;
         this.editingNoteId = null;
+        this.activeSourceFilter = 'all';
         this._hasLoadedOnce = false;
         this._initialized = false;
+    }
+
+    /**
+     * Cambia el filtro de origen activo (all, quiz, flashcard, chat, manual) y actualiza el tablero.
+     * @param {string} source
+     */
+    setSourceFilter(source = 'all') {
+        const allowed = new Set(['all', 'quiz', 'flashcard', 'chat', 'manual']);
+        this.activeSourceFilter = allowed.has(source) ? source : 'all';
+        document.querySelectorAll('.notes-source-pill').forEach((btn) => {
+            const isActive = btn.dataset.sourceFilter === this.activeSourceFilter;
+            btn.classList.toggle('active', isActive);
+            btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+        });
+        this.filterAndSortNotes();
     }
 
     async init() {
@@ -107,6 +123,13 @@ class RepasoNotesUI {
                         </select>
                     </div>
                 </div>
+                <div class="notes-source-filters" role="group" aria-label="Filtrar notas por origen">
+                    <button type="button" class="notes-source-pill ${this.activeSourceFilter === 'all' ? 'active' : ''}" data-source-filter="all" aria-pressed="${this.activeSourceFilter === 'all'}" onclick="window.repasoNotesUI.setSourceFilter('all')">Todas</button>
+                    <button type="button" class="notes-source-pill ${this.activeSourceFilter === 'quiz' ? 'active' : ''}" data-source-filter="quiz" aria-pressed="${this.activeSourceFilter === 'quiz'}" onclick="window.repasoNotesUI.setSourceFilter('quiz')">Simulador</button>
+                    <button type="button" class="notes-source-pill ${this.activeSourceFilter === 'flashcard' ? 'active' : ''}" data-source-filter="flashcard" aria-pressed="${this.activeSourceFilter === 'flashcard'}" onclick="window.repasoNotesUI.setSourceFilter('flashcard')">Flashcards</button>
+                    <button type="button" class="notes-source-pill ${this.activeSourceFilter === 'chat' ? 'active' : ''}" data-source-filter="chat" aria-pressed="${this.activeSourceFilter === 'chat'}" onclick="window.repasoNotesUI.setSourceFilter('chat')">Tutor IA</button>
+                    <button type="button" class="notes-source-pill ${this.activeSourceFilter === 'manual' ? 'active' : ''}" data-source-filter="manual" aria-pressed="${this.activeSourceFilter === 'manual'}" onclick="window.repasoNotesUI.setSourceFilter('manual')">Manuales</button>
+                </div>
                 <div id="notes-list-container" class="notes-grid"></div>
             `;
         }
@@ -120,6 +143,16 @@ class RepasoNotesUI {
 
         const data = this.service.getLibraryData() || {};
         let notes = [...(data.notes || [])];
+
+        if (this.activeSourceFilter && this.activeSourceFilter !== 'all') {
+            notes = notes.filter((note) => {
+                const source = note.source_type || 'manual';
+                if (this.activeSourceFilter === 'manual') {
+                    return source === 'manual' || !note.source_type;
+                }
+                return source === this.activeSourceFilter;
+            });
+        }
 
         const searchInput = document.getElementById('notes-search-input');
         if (searchInput) {

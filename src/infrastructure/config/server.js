@@ -232,13 +232,48 @@ class Server {
         const pages = [
             'login', 'admin', 'chat', 'dashboard',
             'pricing', 'privacy', 'terms', 'quiz', 'course', 'career', 'category',
-            'profile', 'deck-editor', 'flashcards', 'repaso', 'simulator-dashboard',
-            'simulators', 'resource', 'library'
+            'profile', 'deck-editor', 'flashcards', 'repaso', 'notas', 'simulator-dashboard',
+            'resource', 'library'
         ];
+
+        const privateNoIndexPages = new Set([
+            'login', 'admin', 'dashboard', 'quiz', 'course',
+            'profile', 'deck-editor', 'flashcards', 'notas', 'resource'
+        ]);
+
+        this.app.get(['/simulators', '/simulators.html'], (req, res) => {
+            const params = new URLSearchParams();
+            for (const [key, value] of Object.entries(req.query || {})) {
+                if (key === 'domain' || value == null) continue;
+                params.set(key, String(value));
+            }
+            const requested = String(req.query?.context || req.query?.domain || '').toUpperCase();
+            if (requested) {
+                const medical = ['MEDICINA', 'SALUD', 'MEDICINE', 'HEALTH'].includes(requested);
+                params.set('context', medical ? 'MEDICINA' : 'EDUCACION');
+            }
+            const qs = params.toString();
+            res.redirect(301, '/simulator-dashboard' + (qs ? `?${qs}` : ''));
+        });
+
+        this.app.get(['/notes', '/notes.html'], (req, res) => {
+            res.redirect(301, '/notas');
+        });
+
+        this.app.get(['/my-vocabulary', '/my-vocabulary.html'], (req, res) => {
+            res.redirect(301, '/repaso');
+        });
+
+        this.app.get(['/language-tutor', '/language-tutor.html'], (req, res) => {
+            res.redirect(301, '/simulator-dashboard');
+        });
 
         pages.forEach(page => {
             this.app.get(`/${page}`, (req, res) => {
                 res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+                if (privateNoIndexPages.has(page)) {
+                    res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
+                }
                 res.sendFile(path.join(__dirname, `../../presentation/public/${page}.html`));
             });
             this.app.get(`/${page}.html`, (req, res) => {

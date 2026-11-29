@@ -83,7 +83,12 @@ class GlobalSidebar {
 
                     <a href="/repaso" class="sidebar-item" data-page="repaso">
                         <i class="fas fa-layer-group"></i>
-                        <span class="sidebar-item-label">Repaso y Notas</span>
+                        <span class="sidebar-item-label">Flashcards SM-2</span>
+                    </a>
+
+                    <a href="/notas" class="sidebar-item" data-page="notas">
+                        <i class="fas fa-sticky-note"></i>
+                        <span class="sidebar-item-label">Mis Notas</span>
                     </a>
 
                     <a href="/library" class="sidebar-item" data-page="library">
@@ -107,7 +112,7 @@ class GlobalSidebar {
                     <span class="sidebar-section-title">Planes</span>
                     <a href="/pricing" class="sidebar-item" data-page="pricing">
                         <i class="fas fa-credit-card"></i>
-                        <span class="sidebar-item-label">Planes y Precios</span>
+                        <span class="sidebar-item-label">Pases de Estudio</span>
                     </a>
                 </div>
             </div>
@@ -200,6 +205,8 @@ class GlobalSidebar {
             activePage = 'simuladores';
         } else if (pathname.includes('repaso') || pathname.includes('flashcards')) {
             activePage = 'repaso';
+        } else if (pathname.includes('notas') || pathname.includes('notes')) {
+            activePage = 'notas';
         } else if (pathname.includes('library') || pathname.includes('biblioteca') || pathname.includes('resource')) {
             activePage = 'library';
         } else if (pathname.includes('profile')) {

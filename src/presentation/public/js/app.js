@@ -257,6 +257,7 @@ function updateHeaderUI(user) {
     ensureThemeToggleButton();
     const container = document.getElementById('user-session-controls');
     if (!container) return;
+    const isLandingHeader = document.body?.classList?.contains('landing-page');
 
     if (user) {
         console.log(`👤 Sesión Activa: ${user.email} | Rango: ${user.subscriptionTier} | Status: ${user.subscriptionStatus}`);
@@ -325,7 +326,7 @@ function updateHeaderUI(user) {
                         <span class="user-header-name">${safeName}</span>
                         <span class="user-header-tier ${tierClass}">${tierLabel}</span>
                     </div>
-                    <i class="fas fa-chevron-down user-header-chevron" aria-hidden="true"></i></div>
+                    ${isLandingHeader ? '' : '<i class="fas fa-chevron-down user-header-chevron" aria-hidden="true"></i>'}</div>
                 </button>
                 <div id="user-menu-dropdown" class="user-menu-dropdown">
                     <div class="user-menu-header">
@@ -340,7 +341,7 @@ function updateHeaderUI(user) {
 
                     <div class="user-menu-group">
                         <button id="logout-btn-action" class="user-menu-item logout-item">
-                            <i class="fas fa-sign-out-alt"></i> Cerrar Sesión
+                            ${isLandingHeader ? '' : '<i class="fas fa-sign-out-alt" aria-hidden="true"></i>'} Cerrar Sesión
                         </button>
                     </div>
                 </div>
@@ -385,9 +386,10 @@ function updateHeaderUI(user) {
         }
     } else {
         // --- MODO: INVITADO ---
+        const guestIcon = isLandingHeader ? '' : '<i class="fas fa-sign-in-alt" aria-hidden="true"></i>';
         container.innerHTML = `
             <button id="open-login-modal" class="btn-primary">
-                <i class="fas fa-sign-in-alt"></i> <span>Acceder</span>
+                ${guestIcon}<span>Acceder</span>
             </button>
         `;
         setupDirectLoginListener();

@@ -10,34 +10,37 @@
     <meta property="og:description" content="Noticias y papers seleccionados sobre inteligencia artificial en el Perú y el mundo.">
     <meta property="og:url" content="https://www.hubacademia.com/library">
     <meta property="og:type" content="website">
-    <meta property="og:image" content="https://www.hubacademia.com/assets/landing/images/v5/hero-desktop-1920.webp">
+    <meta property="og:image" content="https://www.hubacademia.com/assets/editorial/bulletin.webp">
     <link rel="canonical" href="https://www.hubacademia.com/library">
     <script type="application/ld+json">{"@context":"https://schema.org","@type":"CollectionPage","name":"Boletín IA | Hub Academia","url":"https://www.hubacademia.com/library","description":"Selección editorial de noticias y papers sobre inteligencia artificial en el Perú y el mundo.","publisher":{"@type":"Organization","name":"Hub Academia","url":"https://www.hubacademia.com"}}</script>
-    <link rel="icon" href="/favicon.ico?v=5df7c36bdf87">
+    <link rel="icon" href="/favicon.ico?v=1574d86f896f">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="/css/theme.css?v=5df7c36bdf87">
-    <link rel="stylesheet" href="/css/base.css?v=5df7c36bdf87">
-    <link rel="stylesheet" href="/css/header.css?v=5df7c36bdf87">
-    <link rel="stylesheet" href="/css/public-shell.css?v=5df7c36bdf87">
-    <link rel="stylesheet" href="/css/brand.css?v=5df7c36bdf87">
-    <link rel="stylesheet" href="/css/bulletin.css?v=5df7c36bdf87">
-    <link rel="stylesheet" href="/css/chat.css?v=5df7c36bdf87">
-    <link rel="stylesheet" href="/css/modal.css?v=5df7c36bdf87">
-    <script src="/js/config.js?v=5df7c36bdf87"></script>
-    <script src="/js/utils/themeManager.js?v=5df7c36bdf87"></script>
-    <script src="/js/ui/public-shell.js?v=5df7c36bdf87" defer></script>
-    <script src="/js/bulletin.js?v=5df7c36bdf87" defer></script>
-    <script src="/js/ui/hubiAvatar.js?v=5df7c36bdf87" defer></script>
-    <script src="/js/chat.js?v=5df7c36bdf87" defer></script>
+    <link rel="stylesheet" href="/css/theme.css?v=1574d86f896f">
+    <link rel="stylesheet" href="/css/base.css?v=1574d86f896f">
+    <link rel="stylesheet" href="/css/header.css?v=1574d86f896f">
+    <link rel="stylesheet" href="/css/public-shell.css?v=1574d86f896f">
+    <link rel="stylesheet" href="/css/brand.css?v=1574d86f896f">
+    <link rel="stylesheet" href="/css/bulletin.css?v=1574d86f896f">
+    <link rel="stylesheet" href="/css/chat.css?v=1574d86f896f">
+    <link rel="stylesheet" href="/css/modal.css?v=1574d86f896f">
+    <script src="/js/config.js?v=1574d86f896f"></script>
+    <script src="/js/utils/themeManager.js?v=1574d86f896f"></script>
+    <script src="/js/ui/public-shell.js?v=1574d86f896f" defer></script>
+    <script src="/js/bulletin.js?v=1574d86f896f" defer></script>
+    <script src="/js/ui/hubiAvatar.js?v=1574d86f896f" defer></script>
+    <script src="/js/chat.js?v=1574d86f896f" defer></script>
 </head>
 <body class="corporate-page bulletin-page">
     <header data-public-header></header>
     <main class="bulletin-main" id="main-content">
         <header class="bulletin-masthead">
-            <div class="bulletin-edition"><span>Una publicación de Hub Academia</span><span>Perú · Mundo</span></div>
-            <h1>Boletín <span>IA.</span></h1>
-            <div class="bulletin-intro"><h2>Entender lo que viene.</h2><p>Noticias e investigación para seguir los avances de la inteligencia artificial y su impacto en la educación, la ciencia y el trabajo.</p></div>
+            <div class="bulletin-masthead-copy">
+                <p class="bulletin-edition">Perú · Mundo</p>
+                <h1>Boletín <span>IA</span></h1>
+                <p class="bulletin-summary">Noticias e investigación sobre inteligencia artificial, con enlaces a sus fuentes originales.</p>
+            </div>
+            <img class="bulletin-cover" src="/assets/editorial/bulletin.webp" width="1280" height="720" alt="" decoding="async">
         </header>
         <section class="bulletin-latest" aria-label="Publicaciones del boletín">
             <div class="bulletin-toolbar">
@@ -51,15 +54,14 @@
             <p id="bulletin-status" class="bulletin-status" role="status" aria-live="polite">Cargando publicaciones…</p>
             <div class="bulletin-feed" id="bulletin-feed" aria-busy="true"></div>
         </section>
-        <aside class="bulletin-editorial-note"><strong>La fuente, siempre a un clic.</strong><p>Cada publicación enlaza a su origen. Los textos y hallazgos pertenecen a sus autores; aquí reunimos lecturas para comprender mejor la IA.</p></aside>
     </main>
     <footer class="public-footer" data-public-footer></footer>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="/js/services/networkService.js?v=5df7c36bdf87"></script>
-    <script src="/js/services/authApiService.js?v=5df7c36bdf87"></script>
-    <script src="/js/sessionManager.js?v=5df7c36bdf87"></script>
-    <script src="/js/ui/uiManager.js?v=5df7c36bdf87"></script>
-    <script src="/js/ui/confirmationModal.js?v=5df7c36bdf87"></script>
-    <script src="/js/app.js?v=5df7c36bdf87"></script>
+    <script src="/js/services/networkService.js?v=1574d86f896f"></script>
+    <script src="/js/services/authApiService.js?v=1574d86f896f"></script>
+    <script src="/js/sessionManager.js?v=1574d86f896f"></script>
+    <script src="/js/ui/uiManager.js?v=1574d86f896f"></script>
+    <script src="/js/ui/confirmationModal.js?v=1574d86f896f"></script>
+    <script src="/js/app.js?v=1574d86f896f"></script>
 </body>
 </html>

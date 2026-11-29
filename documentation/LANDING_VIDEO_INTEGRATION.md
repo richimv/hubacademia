@@ -1,5 +1,7 @@
 # Videos de la landing y actualización de acceso y Hubi
 
+> Registro histórico del vídeo controlado por scroll. La landing actual utiliza [una secuencia de partículas WebGL](LANDING_FRONTEND_GUIDE.md). Los MP4 y fotogramas retirados de `public` se conservan en el historial de Git y en el archivo local `.taste-skill/landing-media-archive/`.
+
 Actualización: 3 de noviembre de 2026. Implementado en archivos locales; la validación visual y funcional queda a cargo del usuario. No se ejecutaron pruebas, build, lint ni navegador.
 
 ## Exportación de videos

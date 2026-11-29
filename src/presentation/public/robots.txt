@@ -19,19 +19,13 @@ Allow: /js/
 Allow: /assets/
 Allow: /favicon.ico
 
-# 🚫 Rutas Obsoletas / Draft (Preservadas en código pero no indexables)
-Disallow: /login
-Disallow: /course
-Disallow: /resource
-Disallow: /simulators
-
-# 🚫 Rutas de Sesión Privada y Backend
+# 🚫 Endpoints Backend y Paneles Administrativos
+# Nota SEO: las rutas de sesión/obsoletas (/quiz, /profile, /login, /notas,
+# /flashcards, /deck-editor, /course, /resource) NO se bloquean aquí para que
+# Googlebot pueda leer su directiva HTTP X-Robots-Tag y <meta name="robots" content="noindex, nofollow">
+# (y las redirecciones 301 de /simulators) sin quedar atrapadas en "Bloqueada por robots.txt".
 Disallow: /admin
 Disallow: /dashboard
-Disallow: /deck-editor
-Disallow: /profile
-Disallow: /flashcards
-Disallow: /quiz
 Disallow: /api/
 
 # 🗺️ Mapa del Sitio Oficial

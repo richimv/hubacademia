@@ -56,10 +56,21 @@ describe('Fase 5: Asistente Guía Corporativo, Portada Hub Academia y Health CSS
             expect(indexHtml).toContain('/simulator-dashboard?context=EDUCACION');
             expect(indexHtml).toContain('/simulator-dashboard?context=MEDICINA');
             expect(indexHtml).toContain('/repaso');
+            expect(indexHtml).toContain('/notas');
             expect(indexHtml).toContain('/library');
-            expect(indexHtml).toContain('data-media-slot="hero"');
-            expect(indexHtml).toContain('id="tools-live-stage"');
-            expect(indexHtml).toContain('data-media-slot="boletin"');
+            expect(indexHtml).toContain('data-particle-scene="cloud"');
+            expect(indexHtml).toContain('data-particle-scene="docente"');
+            expect(indexHtml).toContain('data-particle-scene="medico"');
+            expect(indexHtml).toContain('data-particle-scene="flashcards"');
+            expect(indexHtml).toContain('data-particle-scene="tutor"');
+            expect(indexHtml).toContain('data-particle-scene="inicial"');
+            expect(indexHtml).toContain('data-particle-scene="boletin"');
+            expect(indexHtml).toContain('data-particle-scene="aprender"');
+            expect(indexHtml).toContain('id="landing-bulletin-preview"');
+            expect(indexHtml).toContain('id="boletin-section"');
+            expect(indexHtml).not.toContain('id="tools-live-stage"');
+            expect(indexHtml).not.toContain('id="inicial-demo"');
+            expect(indexHtml).not.toMatch(/stars\.webp|demos\.js|landing\/data\.js/i);
         });
 
         test('NO muestra herramientas futuras prohibidas en la interfaz (PCA, Unidades, Sesiones, Rúbricas)', () => {

@@ -2,7 +2,7 @@
 
 > **Dominio Oficial:** `https://www.hubacademia.com`  
 > **Estado Operativo:** Producción / Alta Visibilidad e Indexación en Google  
-> **Última Actualización:** 2026-08-21  
+> **Última Actualización:** 2026-11-28  
 
 ---
 
@@ -23,10 +23,13 @@ La infraestructura de posicionamiento orgánico de **Hub Academia** está diseñ
 | `/simulator-dashboard` | `simulator-dashboard.html` | Hub de Simulacros Oficiales MINEDU / MINSA con IA | `index, follow` | **0.9** | `weekly` |
 | `/repaso` | `repaso.html` | Centro de Repaso Espaciado SM-2 y Creador de Mazos | `index, follow` | **0.9** | `weekly` |
 | `/library` | `library.html` | Repositorio Digital de Balotarios, Normas y Recursos | `index, follow` | **0.8** | `weekly` |
-| `/pricing` | `pricing.html` | Planes de Acceso Premium (S/ 9.90 y S/ 24.90) | `index, follow` | **0.8** | `monthly` |
+| `/pricing` | `pricing.html` | Pases de Estudio (Simuladores, Flashcards, Notas y Tutor IA) | `index, follow` | **0.8** | `monthly` |
 | `/privacy` | `privacy.html` | Políticas de Privacidad y Tratamiento de Datos | `index, follow` | **0.3** | `monthly` |
 | `/terms` | `terms.html` | Términos y Condiciones del Servicio | `index, follow` | **0.3** | `monthly` |
-| `/simulators` | `simulators.html` | *Página Draft / Pendiente (Herramientas futuras)* | `noindex, nofollow` | **Excluido** | N/A |
+| `/notas` | `notas.html` | Libreta privada unificada de Mis Notas (`/notes` redirige `301`) | `noindex, nofollow` | **Excluido** | N/A |
+| `/simulators` | *Eliminada (`301` → `/simulator-dashboard`)* | Redirección permanente en `vercel.json` y `server.js` | N/A | **Excluido** | N/A |
+| `/my-vocabulary` | *Eliminada (`301` → `/repaso`)* | Redirección permanente en `vercel.json` y `server.js` (limpieza de 404 legacy) | N/A | **Excluido** | N/A |
+| `/language-tutor` | *Eliminada (`301` → `/simulator-dashboard`)* | Redirección permanente en `vercel.json` y `server.js` (limpieza de ruta legacy) | N/A | **Excluido** | N/A |
 | `/course` | `course.html` | *Página Draft / Obsoleta (Cursos deshabilitados)* | `noindex, nofollow` | **Excluido** | N/A |
 | `/login` | `login.html` | *Página Draft / Método Alternativo* | `noindex, nofollow` | **Excluido** | N/A |
 | `/resource` | `resource.html` | *Página Draft / Legacy* | `noindex, nofollow` | **Excluido** | N/A |
@@ -51,35 +54,33 @@ Todas las páginas públicas cuentan con:
 
 ## 4. 🧬 Datos Estructurados Schema.org (JSON-LD)
 
-Se han integrado esquemas validados para rich snippets en Google conforme a las actualizaciones técnicas ACT-05 y ACT-06:
+Se mantienen esquemas sobrios y fieles al producto real para evitar falsos positivos en *Fragmentos de productos* y *Fichas de comerciantes*:
 
 ### 4.1 Index (`index.html`)
-- `EducationalOrganization`: Entidad legal corporativa, logotipo, mercado atendido (`Peru`).
-- `WebSite`: Sitio web con declaración idiomática (`es-PE`).
-- `Product` (Planes Básico y Avanzado):
-  - **ACT-05 (Merchant Listings):** Campos mandatorios `hasMerchantReturnPolicy` (política de reembolso a 7 días sin costo) y `shippingDetails` (costo S/ 0.00, entrega digital instantánea en Perú `addressCountry: "PE"`).
-  - **ACT-06 (Product Snippets):** Métricas reales de `aggregateRating` (4.9/5 estrellas) y array de `review` con testimonio oficial de profesionales peruanos.
+- `@graph` con `Organization` y `WebSite` (`inLanguage: "es-PE"`, `areaServed: "Perú"`), sin `aggregateRating` ni `review` sintéticos.
 
 ### 4.2 Precios (`pricing.html`)
-- `Product` + `OfferCatalog`: Desglose formal de planes en Soles (PEN) para aparecer en Google Merchant y resultados comerciales, con `hasMerchantReturnPolicy` y `shippingDetails`.
-- `FAQPage`: Esquema de preguntas frecuentes para desplegar acordeones interactivos en los resultados de búsqueda de Google.
+- `WebPage` apuntando a `https://www.hubacademia.com/pricing`, sin `Product`/`aggregateRating`/`review` sintéticos.
 
-### 4.3 Repaso (`repaso.html`) y Simuladores (`simulator-dashboard.html`)
-- `WebApplication` / `EducationalApplication`: Mapeo de herramientas de software educativo para enriquecimiento visual en SERPs.
+### 4.3 Repaso (`repaso.html`), Simuladores (`simulator-dashboard.html`) y Boletín (`library.html`)
+- `repaso.html` y `simulator-dashboard.html`: `@type: "WebApplication"` con `applicationCategory: "EducationalApplication"`.
+- `library.html`: `@type: "CollectionPage"` para el Boletín IA.
 
 ---
 
-## 5. 🤖 Configuración de Rastreo (Robots.txt y Sitemap)
+## 5. 🤖 Configuración de Rastreo (`robots.txt`, `X-Robots-Tag` y `sitemap.xml`)
 
-### 5.1 `robots.txt`
-* Permite explícitamente el rastreo de todas las landing pages públicas y de los assets requeridos por Googlebot para el renderizado visual (`/css/`, `/js/`, `/assets/`, `/favicon.ico`).
-* Bloquea terminantemente rutas de sesión privada (`/admin`, `/dashboard`, `/deck-editor`, `/profile`, `/flashcards`, `/quiz`, `/api/`) y páginas obsoletas (`/login`, `/course`, `/resource`).
-* Vincula directamente el sitemap canónico: `https://www.hubacademia.com/sitemap.xml`.
+### 5.1 `robots.txt` y Headers HTTP `X-Robots-Tag` (Resolución de conflicto Search Console)
+* Permite explícitamente el rastreo de las landing pages públicas y de los assets requeridos por Googlebot para el renderizado visual (`/css/`, `/js/`, `/assets/`, `/favicon.ico`).
+* Bloquea en `robots.txt` únicamente `/admin`, `/dashboard` y `/api/`.
+* Las rutas de sesión privada y páginas draft (`/login`, `/course`, `/resource`, `/deck-editor`, `/profile`, `/flashcards`, `/quiz`, `/notas`) **no se bloquean en `robots.txt`** y envían tanto `<meta name="robots" content="noindex, nofollow">` como el header HTTP `X-Robots-Tag: noindex, nofollow, noarchive` (configurado en `vercel.json` y `src/infrastructure/config/server.js`). Así Googlebot puede leer la directiva `noindex` (y las redirecciones `301` de `/simulators`, `/my-vocabulary` y `/language-tutor`) sin quedar atascado en *"Bloqueada por robots.txt"* ni en *"Duplicada sin canónica"*.
+* Los enlaces públicos que apuntan a `/notas` y `/login` llevan `rel="nofollow"`.
+* Vincula directamente el sitemap canónico: `https://www.hubacademia.com/sitemap.xml` (enviado en Google Search Console para `sc-domain:hubacademia.com`).
+* **Subdominio externo `n8n.hubacademia.com`:** Apunta mediante registro `A` en Namecheap al servidor `34.136.200.105`; para impedir que aparezca en Search Console como *"La página se ha indexado sin contenido"*, el proxy inverso del servidor de n8n debe devolver `X-Robots-Tag: noindex, nofollow`.
 
 ### 5.2 `sitemap.xml`
-* Solo contiene rutas canónicas limpias (sin `.html`).
-* Integra `<lastmod>`, `<changefreq>` y `<priority>` estratégicas.
-* Se encuentra totalmente depurado de páginas draft o sin oferta comercial.
+* Solo contiene las 7 rutas canónicas limpias (sin `.html`), con `<lastmod>2026-11-28</lastmod>`, `<changefreq>` y `<priority>` estratégicas.
+* Registrado oficialmente en Google Search Console (`Indexación → Sitemaps`).
 
 ---
 

@@ -421,12 +421,12 @@ class QuizTutor {
 
             if (!response.ok) throw new Error("Error al guardar nota");
 
-            // Feedback visual exitoso apuntando a Repaso y Notas (/repaso?view=notes)
-            btn.innerHTML = '<i class="fas fa-check"></i> Guardada en Repaso y Notas';
-            btn.title = 'Abrir Mis Notas en Repaso';
+            // Feedback visual exitoso apuntando a Mis Notas (/notas)
+            btn.innerHTML = '<i class="fas fa-check"></i> Guardada en Mis Notas';
+            btn.title = 'Abrir Mis Notas';
             btn.classList.add('saved');
             btn.disabled = false;
-            btn.onclick = () => { window.location.href = '/repaso?view=notes'; };
+            btn.onclick = () => { window.location.href = '/notas'; };
 
             if (window.libraryService && typeof window.libraryService.loadFullLibrary === 'function') {
                 window.libraryService.loadFullLibrary();

@@ -181,10 +181,10 @@ Ubicado de manera responsiva a la derecha del gráfico lineal, el nuevo gráfico
 ### D. Diagnóstico Inteligente por IA (Patrones de Error) — "Extraer Insights IA"
 Integrado en la tarjeta `#ai-diagnosis-card` del panel de simuladores, este módulo detecta brechas cognitivas, sesgos de razonamiento y recomendaciones personalizadas segmentadas por nivel de suscripción:
 
-1. **Visitantes (Modo Prueba / Guest):**
-   - Procesa los resultados en memoria de su prueba demo (`GuestSessionManager`).
-   - Calcula el *Índice de Preparación Inicial* (Readiness Index) y clasifica su nivel de competencia.
-   - Genera un diagnóstico con fortalezas, áreas de intervención, un *Sprint Táctico en 3 Pasos* orientado al registro y un llamado a desbloquear el **Plan Avanzado**.
+1. **Visitantes (Modo Invitado / Sin Sesión):**
+   - No simula escaneos falsos ni genera HTML demo en el cliente (`simulator-dash.js`).
+   - La tarjeta muestra el estado inicial orientado al registro (`syncAIDiagnosticInitialState`) y, al pulsar el botón de acción (`runAIDiagnosis`), abre directamente la modal contextual de registro (`UIManager.showAuthPromptModal({ context: 'diagnostic' })`) con acceso directo de Google (o redirección a `/login?mode=register` si la modal no está disponible).
+   - Ante errores `401` en cuentas con sesión expirada, el controlador redirige al mismo flujo de autenticación contextual sin mostrar errores técnicos crudos.
 
 2. **Usuarios Gratuitos (Free) y Básicos (Basic) — Diagnóstico Heurístico Enriquecido:**
    - En el backend (`/api/analytics/diagnostic`), `AnalyticsService.generateHeuristicDiagnostic(stats, context)` procesa la matriz real de especialidades (`radar_data`), notas promedio y precisión global.

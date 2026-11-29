@@ -169,7 +169,8 @@ class RepasoManager {
         if (deckId) {
             this.loadFolder(deckId, false); // Deep link
         } else if (viewParam === 'notes') {
-            this.loadNotes(false);
+            window.location.replace('/notas');
+            return;
         } else if (viewParam === 'community' || categoryParam) {
             this.loadCommunity(false, categoryParam);
         } else if (viewParam === 'dashboard') {
@@ -183,9 +184,10 @@ class RepasoManager {
                 const savedView = localStorage.getItem('repaso_active_view');
                 if (savedView === 'community') {
                     this.loadCommunity(false, categoryParam);
-                } else if (savedView === 'notes') {
-                    this.loadNotes(false);
                 } else {
+                    if (savedView === 'notes') {
+                        localStorage.setItem('repaso_active_view', 'dashboard');
+                    }
                     this.loadDashboard(false);
                 }
             }
@@ -417,31 +419,8 @@ class RepasoManager {
         }
     }
 
-    loadNotes(pushState = true) {
-        document.getElementById('dashboard-view').style.display = 'none';
-        document.getElementById('folder-view').style.display = 'none';
-        const commView = document.getElementById('community-view');
-        if (commView) commView.style.display = 'none';
-        const notesView = document.getElementById('notes-view');
-        if (notesView) notesView.style.display = 'block';
-
-        this.currentDeck = null;
-        this.activeTab = 'notas';
-        this.explorer.setActive('NOTES');
-        this._syncViewSwitcher('notes');
-        localStorage.setItem('repaso_active_view', 'notes');
-
-        if (pushState && window.history.pushState) {
-            const url = new URL(window.location.href);
-            url.searchParams.set('view', 'notes');
-            url.searchParams.delete('deckId');
-            url.searchParams.delete('category');
-            window.history.pushState({ view: 'notes' }, 'Mis Notas', url.toString());
-        }
-
-        if (window.repasoNotesUI) {
-            window.repasoNotesUI.renderNotesBoard();
-        }
+    loadNotes() {
+        window.location.href = '/notas';
     }
 
     loadCommunity(pushState = true, category = null) {

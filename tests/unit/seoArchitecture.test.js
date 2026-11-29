@@ -15,7 +15,7 @@ describe('SEO Architecture & Indexing Test Suite', () => {
     ];
 
     const privateOrObsoletePages = [
-        'simulators.html',
+        'notas.html',
         'login.html',
         'course.html',
         'resource.html',
@@ -76,6 +76,15 @@ describe('SEO Architecture & Indexing Test Suite', () => {
             expect(content).not.toContain('"aggregateRating"');
             expect(content).not.toContain('"review"');
         });
+        test('simulator-dashboard.html uses valid WebApplication Schema.org JSON-LD', () => {
+            const content = fs.readFileSync(path.join(publicDir, 'simulator-dashboard.html'), 'utf8');
+            const match = content.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/i);
+            expect(match).not.toBeNull();
+            const parsed = JSON.parse(match[1]);
+            expect(parsed['@context']).toBe('https://schema.org');
+            expect(parsed['@type']).toBe('WebApplication');
+            expect(parsed.applicationCategory).toBe('EducationalApplication');
+        });
     });
 
     describe('2. Obsolete and Private Pages Noindex Enforcement', () => {
@@ -89,18 +98,43 @@ describe('SEO Architecture & Indexing Test Suite', () => {
         });
     });
 
-    describe('3. Robots.txt Directives Validation', () => {
-        test('robots.txt disallows obsolete/private routes and provides sitemap', () => {
+    describe('3. Robots.txt & Vercel X-Robots-Tag De-confliction Validation', () => {
+        test('robots.txt disallows backend/admin routes, avoids blocking noindex/301 routes, and declares sitemap', () => {
             const robotsPath = path.join(publicDir, 'robots.txt');
             expect(fs.existsSync(robotsPath)).toBe(true);
             const content = fs.readFileSync(robotsPath, 'utf8');
 
-            expect(content).toMatch(/Disallow:\s*\/login/);
-            expect(content).toMatch(/Disallow:\s*\/course/);
-            expect(content).toMatch(/Disallow:\s*\/resource/);
-            expect(content).toMatch(/Disallow:\s*\/simulators/);
             expect(content).toMatch(/Disallow:\s*\/admin/);
+            expect(content).toMatch(/Disallow:\s*\/dashboard/);
+            expect(content).toMatch(/Disallow:\s*\/api\//);
             expect(content).toMatch(/Sitemap:\s*https:\/\/www\.hubacademia\.com\/sitemap\.xml/);
+
+            // Routes carrying noindex or 301 redirects must remain crawlable so Googlebot reads the directive
+            ['/quiz', '/profile', '/notas', '/login', '/simulators', '/course', '/resource', '/flashcards', '/deck-editor']
+                .forEach(route => {
+                    expect(content).not.toMatch(new RegExp(`^Disallow:\\s*${route}\\b`, 'm'));
+                });
+        });
+
+        test('vercel.json sends X-Robots-Tag noindex on private/obsolete routes and 301 redirects retired routes', () => {
+            const vercelPath = path.join(__dirname, '../../vercel.json');
+            const vercelConfig = JSON.parse(fs.readFileSync(vercelPath, 'utf8'));
+
+            const noindexSources = vercelConfig.headers
+                .filter(rule => (rule.headers || []).some(h => h.key === 'X-Robots-Tag' && /noindex/i.test(h.value)))
+                .map(rule => rule.source)
+                .join(' ');
+            expect(noindexSources.length).toBeGreaterThan(0);
+            ['admin', 'dashboard', 'login', 'course', 'resource', 'deck-editor', 'profile', 'flashcards', 'quiz', 'notas']
+                .forEach(segment => {
+                    expect(noindexSources).toContain(segment);
+                });
+
+            const redirectSources = (vercelConfig.redirects || []).map(r => `${r.source}->${r.destination}:${r.permanent}`);
+            expect(redirectSources).toContain('/simulators->/simulator-dashboard:true');
+            expect(redirectSources).toContain('/notes->/notas:true');
+            expect(redirectSources).toContain('/my-vocabulary->/repaso:true');
+            expect(redirectSources).toContain('/language-tutor->/simulator-dashboard:true');
         });
     });
 

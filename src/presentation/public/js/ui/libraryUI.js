@@ -5,7 +5,7 @@
  * y la simplificación de /library para consulta directa sin fricción
  * (sin pestañas de Guardados, Favoritos ni drawer flotante), este módulo
  * mantiene únicamente:
- *  1. Redirección limpia de enlaces heredados (?tab=notes -> /repaso?view=notes).
+ *  1. Redirección limpia de enlaces heredados (?tab=notes -> /notas).
  *  2. Navegación segura de tarjetas con [data-library-resource].
  *  3. Compatibilidad defensiva para invocaciones heredadas (updateButtons, openNoteModal).
  */
@@ -20,7 +20,7 @@ class LibraryUI {
         try {
             const urlParams = new URLSearchParams(window.location.search);
             if (urlParams.get('tab') === 'notes') {
-                window.location.replace('/repaso?view=notes');
+                window.location.replace('/notas');
                 return;
             }
         } catch (_) {
@@ -49,13 +49,13 @@ class LibraryUI {
      */
     switchTab(tab) {
         if (tab === 'notes') {
-            window.location.href = '/repaso?view=notes';
+            window.location.href = '/notas';
         }
     }
 
     /**
      * Si algún componente externo invoca openNoteModal, delega al módulo unificado
-     * en Repaso o redirige limpiamente a /repaso?view=notes.
+     * o redirige limpiamente a /notas.
      * @param {string|null} noteId
      */
     openNoteModal(noteId = null) {
@@ -63,7 +63,7 @@ class LibraryUI {
             window.repasoNotesUI.openNoteModal(noteId);
             return;
         }
-        window.location.href = '/repaso?view=notes';
+        window.location.href = '/notas';
     }
 
     closeNoteModal() {

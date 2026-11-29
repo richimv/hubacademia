@@ -52,6 +52,7 @@ class ChatComponent {
 
     createChatInterface() {
         const user = window.sessionManager ? window.sessionManager.getUser() : null;
+        const invitationLabel = document.body.classList.contains('landing-page') ? 'Hablar con Hubi' : 'Hablar con Hubi ↗';
 
         const chatHTML = `
             <div id="chatbot-container" class="chatbot-container" role="dialog" aria-labelledby="chatbot-title-heading" aria-modal="false" aria-hidden="true" inert>
@@ -101,7 +102,7 @@ class ChatComponent {
             </button>
             
             <div id="chat-invitation-bubble" class="chat-invitation-bubble" aria-hidden="true" inert>
-                <button type="button" class="chat-invitation-open"><span>¿En qué puedo ayudarte?</span><span>Hablar con Hubi ↗</span></button>
+                <button type="button" class="chat-invitation-open"><span>¿En qué puedo ayudarte?</span><span>${invitationLabel}</span></button>
                 <button type="button" class="chat-invitation-close" aria-label="Cerrar invitación"><i class="fas fa-times" aria-hidden="true"></i></button>
             </div>
         `;
@@ -607,6 +608,7 @@ class ChatComponent {
 
         // Mostrar burbuja de invitación de forma diferida (2.5 segundos)
         setTimeout(() => {
+            if (document.body.classList.contains('landing-page') && window.matchMedia('(max-width: 960px)').matches) return;
             const bubble = document.getElementById('chat-invitation-bubble');
             const dismissed = sessionStorage.getItem('chat_invitation_dismissed');
             if (bubble && !dismissed && !this.isOpen) {

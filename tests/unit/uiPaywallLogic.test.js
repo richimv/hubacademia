@@ -86,7 +86,7 @@ function createDomEnvironment(pathname = '/dashboard') {
                 if (!byId.has(subId)) byId.set(subId, createDomEl(subId));
             }
         }
-        for (const knownId of ['status-pill-container', 'status-pill', 'status-text', 'auth-prompt-modal', 'video-player-modal', 'media-viewer-modal']) {
+        for (const knownId of ['status-pill-container', 'status-pill', 'status-text', 'auth-prompt-modal', 'auth-prompt-eyebrow', 'auth-prompt-title', 'auth-prompt-desc', 'video-player-modal', 'media-viewer-modal']) {
             if (html.includes(`id="${knownId}"`) && !byId.has(knownId)) {
                 byId.set(knownId, createDomEl(knownId));
             }
@@ -381,6 +381,22 @@ describe('UIManager Paywall, Freemium Status & Welcome Modal (Real Class)', () =
             });
             expect(domEnv.byId.get('welcome-freemium-modal')).toBeDefined();
             expect(uiManager.openModals.has('welcome-freemium-modal')).toBe(true);
+        });
+    });
+
+    describe('showAuthPromptModal contextual copy', () => {
+        test('applies diagnostic copy when context is "diagnostic" and resets to default on plain calls', () => {
+            global.window.location.pathname = '/simulator-dashboard';
+
+            uiManager.showAuthPromptModal({ context: 'diagnostic' });
+            expect(domEnv.byId.get('auth-prompt-modal').style.display).toBe('flex');
+            expect(domEnv.byId.get('auth-prompt-eyebrow').textContent).toBe('Diagnóstico Inteligente por IA');
+            expect(domEnv.byId.get('auth-prompt-title').textContent).toBe('Descubre qué temas frenan tu puntaje.');
+            expect(domEnv.byId.get('auth-prompt-desc').textContent).toContain('analizar tus patrones de error');
+
+            uiManager.showAuthPromptModal();
+            expect(domEnv.byId.get('auth-prompt-eyebrow').textContent).toBe('Tu cuenta en Hub Academia');
+            expect(domEnv.byId.get('auth-prompt-title').textContent).toBe('Tu estudio, en un solo lugar.');
         });
     });
 });

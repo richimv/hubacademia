@@ -41,10 +41,9 @@ class AsistenteGuiaKnowledge {
    - **Vertical Salud (SERUMS)**: Herramienta especializada con bancos oficiales del **MINSA**, Normas Técnicas de Salud (NTS) y Guías de Práctica Clínica (GPC) en modos Rápido (10q), Estudio (20q) y Real (100q).
    - [Ir a Simuladores de Exámenes](/simulator-dashboard?context=EDUCACION)
 
-3. **Repaso Espaciado (SM-2) y Notas Unificadas**
-   - **Flashcards con Algoritmo SuperMemo-2**: Optimiza tu retención evaluando cada tarjeta (*Olvidé*, *Difícil*, *Bien*, *Fácil*).
-   - **Mis Notas Integradas**: Crea apuntes personales y conserva explicaciones guardadas directamente desde el Tutor IA en un solo lugar.
-   - [Ir a Repaso y Notas](/repaso)
+3. **Repaso Espaciado (SM-2) y Mis Notas**
+   - **Flashcards con Algoritmo SuperMemo-2**: Optimiza tu retención evaluando cada tarjeta (*Olvidé*, *Difícil*, *Bien*, *Fácil*). [Ir a Flashcards](/repaso)
+   - **Mis Notas Unificadas**: Crea apuntes personales y conserva explicaciones guardadas desde el Tutor IA de simulacros y tarjetas en un solo lugar. [Ir a Mis Notas](/notas)
 
 4. **Boletín informativo de Inteligencia Artificial**
    - Contenidos, novedades y divulgación sobre inteligencia artificial en el Perú y el mundo, con foco en educación, ciencia y trabajo profesional.
@@ -54,9 +53,9 @@ class AsistenteGuiaKnowledge {
 
             precios: {
                 intencion: "informacion_precios",
-                respuesta: `### Planes Transparentes y Pago Exclusivo con Mercado Pago
+                respuesta: `### Pases de Estudio y Pago Exclusivo con Mercado Pago
 
-Todos nuestros planes de pago son de **pago único**, sin cargos recurrentes ni renovaciones automáticas, procesados al 100% de forma segura y con activación inmediata vía **Mercado Pago**:
+Todos nuestros pases corresponden a la **Suite de Estudio** (Simuladores, Flashcards, Mis Notas y Tutor IA), son de **pago único**, sin renovaciones automáticas y con activación inmediata vía **Mercado Pago** (Educación Inicial tiene su propia plataforma y los futuros cursos tendrán inscripción independiente):
 
 * **Plan Gratuito (Inicio)**:
   - **10 vidas mensuales** renovadas automáticamente cada 30 días para explorar simulacros oficiales.
@@ -72,7 +71,7 @@ Todos nuestros planes de pago son de **pago único**, sin cargos recurrentes ni 
   - **Tutor Académico Inteligente** con razonamiento profundo sobre normativa oficial en cada pregunta y tarjeta.
   - Diagnóstico estadístico avanzado por áreas.
 
-[Ver Planes y Activar con Mercado Pago](/pricing)`,
+[Ver Pases de Estudio y Activar con Mercado Pago](/pricing)`,
                 sugerencias: this.pills.visitor
             },
 

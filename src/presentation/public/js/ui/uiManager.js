@@ -1307,13 +1307,47 @@ class UIManager {
     }
 
     /**
-     * Muestra el modal de restricción "Soft Block".
+     * Aplica textos contextuales a la modal de acceso de visitantes sin duplicar markup.
+     * @param {string} context
      */
-    showAuthPromptModal(onClose = null) {
+    _applyAuthPromptCopy(context = 'default') {
+        const copyMap = {
+            default: {
+                eyebrow: 'Tu cuenta en Hub Academia',
+                title: 'Tu estudio, en un solo lugar.',
+                desc: 'Accede para dar continuidad a tu práctica y conservar lo que aprendes.'
+            },
+            diagnostic: {
+                eyebrow: 'Diagnóstico Inteligente por IA',
+                title: 'Descubre qué temas frenan tu puntaje.',
+                desc: 'Crea tu cuenta gratis para guardar tus simulacros y analizar tus patrones de error en tiempo real.'
+            }
+        };
+        const selected = copyMap[context] || copyMap.default;
+        const eyebrowEl = document.getElementById('auth-prompt-eyebrow');
+        const titleEl = document.getElementById('auth-prompt-title');
+        const descEl = document.getElementById('auth-prompt-desc');
+
+        if (eyebrowEl) eyebrowEl.textContent = selected.eyebrow;
+        if (titleEl) titleEl.textContent = selected.title;
+        if (descEl) descEl.textContent = selected.desc;
+    }
+
+    /**
+     * Muestra el modal de restricción "Soft Block".
+     * @param {Function|Object|null} onCloseOrOptions - Callback onClose o { context, onClose }.
+     * @param {Object|null} extraOptions - Opciones adicionales ({ context, onClose }).
+     */
+    showAuthPromptModal(onCloseOrOptions = null, extraOptions = null) {
+        const isOptsObj = Boolean(onCloseOrOptions && typeof onCloseOrOptions === 'object');
+        const options = isOptsObj ? onCloseOrOptions : (extraOptions || {});
+        const onClose = typeof onCloseOrOptions === 'function' ? onCloseOrOptions : options.onClose;
+
         if (typeof onClose === 'function') {
             this._authModalOnClose = onClose;
         }
         this.injectModalHTML();
+        this._applyAuthPromptCopy(options.context || 'default');
         const modal = document.getElementById(this.modalId);
         if (modal) {
             modal.style.display = 'flex';
@@ -1359,9 +1393,9 @@ class UIManager {
         const modalHTML = `
             <div id="${this.modalId}" class="auth-prompt-modal" role="dialog" aria-modal="true" aria-labelledby="auth-prompt-title">
                 <div class="modal-content access-modal-content">
-                    <div class="modal-header access-modal-header"><div><p class="access-modal-eyebrow">Tu cuenta en Hub Academia</p><h2 id="auth-prompt-title">Tu estudio, en un solo lugar.</h2></div><button type="button" class="modal-close-btn" aria-label="Cerrar" onclick="window.uiManager.hideAuthPromptModal()">×</button></div>
-                    <div class="modal-body access-modal-body"><p>Accede para dar continuidad a tu práctica y conservar lo que aprendes.</p><ul class="access-benefits"><li><i class="fas fa-chart-line" aria-hidden="true"></i><div><strong>Tu progreso a la vista</strong><span>Revisa tus simulacros y resultados.</span></div></li><li><i class="far fa-comment" aria-hidden="true"></i><div><strong>Aprende con el Tutor IA</strong><span>Profundiza en las respuestas de tus sesiones.</span></div></li><li><i class="far fa-bookmark" aria-hidden="true"></i><div><strong>Conserva tus ideas</strong><span>Reúne explicaciones y apuntes en tus Notas.</span></div></li></ul></div>
-                    <div class="modal-footer"><button type="button" class="btn-primary" onclick="window.triggerGoogleLogin(this)"><i class="fab fa-google" aria-hidden="true"></i> Continuar con Google</button><a href="/login" class="btn-secondary">Otras formas de acceso</a></div>
+                    <div class="modal-header access-modal-header"><div><p id="auth-prompt-eyebrow" class="access-modal-eyebrow">Tu cuenta en Hub Academia</p><h2 id="auth-prompt-title">Tu estudio, en un solo lugar.</h2></div><button type="button" class="modal-close-btn" aria-label="Cerrar" onclick="window.uiManager.hideAuthPromptModal()">×</button></div>
+                    <div class="modal-body access-modal-body"><p id="auth-prompt-desc">Accede para dar continuidad a tu práctica y conservar lo que aprendes.</p><ul class="access-benefits"><li><i class="fas fa-chart-line" aria-hidden="true"></i><div><strong>Tu progreso a la vista</strong><span>Revisa tus simulacros y resultados.</span></div></li><li><i class="far fa-comment" aria-hidden="true"></i><div><strong>Aprende con el Tutor IA</strong><span>Profundiza en las respuestas de tus sesiones.</span></div></li><li><i class="far fa-bookmark" aria-hidden="true"></i><div><strong>Conserva tus ideas</strong><span>Reúne explicaciones y apuntes en tus Notas.</span></div></li></ul></div>
+                    <div class="modal-footer"><button type="button" class="btn-primary" onclick="window.triggerGoogleLogin(this)"><i class="fab fa-google" aria-hidden="true"></i> Continuar con Google</button><a href="/login" rel="nofollow" class="btn-secondary">Otras formas de acceso</a></div>
                 </div>
             </div>`;
 

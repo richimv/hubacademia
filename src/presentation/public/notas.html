@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mis Notas de Estudio | Hub Academia</title>
+    <meta name="description" content="Centraliza tus apuntes personales y las explicaciones guardadas desde el Tutor IA en tus simulacros y flashcards.">
+    <meta name="author" content="Hub Academia">
+    <meta name="robots" content="noindex, nofollow">
+    <link rel="canonical" href="https://www.hubacademia.com/notas">
+
+    <meta name="theme-color" content="#050507">
+    <link rel="icon" href="/favicon.ico?v=1574d86f896f" type="image/x-icon">
+    <link rel="apple-touch-icon" href="/assets/logo.png?v=1574d86f896f">
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="dns-prefetch" href="https://cdnjs.cloudflare.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+
+    <link rel="stylesheet" href="/css/theme.css?v=1574d86f896f">
+    <link rel="stylesheet" href="/css/base.css?v=1574d86f896f">
+    <link rel="stylesheet" href="/css/header.css?v=1574d86f896f">
+    <link rel="stylesheet" href="/css/footer.css?v=1574d86f896f">
+    <link rel="stylesheet" href="/css/dashboard.css?v=1574d86f896f">
+    <link rel="stylesheet" href="/css/repaso.css?v=1574d86f896f">
+    <link rel="stylesheet" href="/css/modal.css?v=1574d86f896f">
+    <link rel="stylesheet" href="/css/sidebar.css?v=1574d86f896f">
+    <link rel="stylesheet" href="/css/components.css?v=1574d86f896f">
+    <link rel="stylesheet" href="/css/markdown-content.css?v=1574d86f896f">
+    <link rel="stylesheet" href="/css/workspace.css?v=1574d86f896f">
+    <link rel="stylesheet" href="/css/workspace-repaso.css?v=1574d86f896f">
+    <link rel="stylesheet" href="/css/brand.css?v=1574d86f896f">
+
+    <script src="/js/config.js?v=1574d86f896f"></script>
+    <script src="/js/utils/themeManager.js?v=1574d86f896f"></script>
+</head>
+
+<body class="hero-hidden workspace-page" data-workspace="notes">
+    <header class="main-header">
+        <div class="header-start">
+            <a href="/" class="logo brand-link" aria-label="Hub Academia, inicio"><span class="brand-wordmark" aria-hidden="true"><img class="brand-image brand-image--dark" src="/assets/hubacademiadark.png" alt="" width="168" height="44"><img class="brand-image brand-image--light" src="/assets/hubacademialight.png" alt="" width="168" height="44"></span></a>
+        </div>
+        <div class="header-nav">
+            <div id="user-session-controls">
+                <span class="loading-user">Cargando...</span>
+            </div>
+        </div>
+    </header>
+
+    <div class="dashboard-container">
+        <div id="loading" class="loading">
+            <i class="fas fa-circle-notch fa-spin fa-2x"></i>
+        </div>
+
+        <main id="main-content" class="notes-workspace-main" style="display: none;">
+            <div id="notes-view">
+                <!-- Injected by RepasoNotesUI -->
+            </div>
+        </main>
+    </div>
+
+    <footer class="main-footer">
+        <div class="footer-container">
+            <div class="footer-brand">
+                <a href="/" class="footer-logo brand-link" aria-label="Hub Academia, inicio"><span class="brand-wordmark" aria-hidden="true"><img class="brand-image brand-image--dark" src="/assets/hubacademiadark.png" alt="" width="168" height="44"><img class="brand-image brand-image--light" src="/assets/hubacademialight.png" alt="" width="168" height="44"></span></a>
+                <p class="footer-slogan">Inteligencia artificial aplicada al conocimiento profesional. Soluciones creadas en Perú para aprender, evaluar y trabajar mejor.</p>
+            </div>
+            <div class="footer-links-col">
+                <h4 class="footer-heading">Herramientas</h4>
+                <ul class="footer-links-list">
+                    <li><a href="https://docentes.hubacademia.com/" target="_blank" rel="noopener noreferrer" class="footer-link">Docentes Inicial</a></li>
+                    <li><a href="/simulator-dashboard" class="footer-link">Simuladores de Exámenes</a></li>
+                    <li><a href="/repaso" class="footer-link">Flashcards SM-2</a></li>
+                    <li><a href="/library" class="footer-link">Boletín IA</a></li>
+                    <li><a href="/pricing" class="footer-link">Pases de estudio</a></li>
+                </ul>
+            </div>
+            <div class="footer-links-col">
+                <h4 class="footer-heading">Legal y Soporte</h4>
+                <ul class="footer-links-list">
+                    <li><a href="/privacy" class="footer-link">Política de Privacidad</a></li>
+                    <li><a href="/terms" class="footer-link">Términos y Condiciones</a></li>
+                    <li><a href="mailto:soporte@hubacademia.com" class="footer-link">Contacto y Ayuda</a></li>
+                </ul>
+            </div>
+        </div>
+        <div class="footer-bottom">
+            <div class="copyright">© 2026 Hub Academia. Todos los derechos reservados.</div>
+        </div>
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+    <script src="/js/utils/markdown-renderer.js?v=1574d86f896f"></script>
+    <script src="/js/services/networkService.js?v=1574d86f896f"></script>
+    <script src="/js/services/authApiService.js?v=1574d86f896f"></script>
+    <script src="/js/services/analyticsApiService.js?v=1574d86f896f"></script>
+    <script src="/js/sessionManager.js?v=1574d86f896f"></script>
+    <script src="/js/ui/uiManager.js?v=1574d86f896f"></script>
+    <script src="/js/ui/components.js?v=1574d86f896f"></script>
+    <script src="/js/ui/sidebar.js?v=1574d86f896f"></script>
+    <script src="/js/app.js?v=1574d86f896f"></script>
+    <script src="/js/ui/confirmationModal.js?v=1574d86f896f"></script>
+    <script src="/js/services/libraryService.js?v=1574d86f896f"></script>
+    <script src="/js/ui/repasoNotesUI.js?v=1574d86f896f"></script>
+    <script src="/js/notas.js?v=1574d86f896f"></script>
+    <script src="/js/ui/workspace-shell.js?v=1574d86f896f" defer></script>
+</body>
+
+</html>

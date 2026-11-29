@@ -13,25 +13,33 @@
     border-radius: 0;
 }
 .workspace-page[data-workspace="simulator"] .context-hero-card {
+    display: grid;
+    align-items: center;
     margin: 0;
     padding: 24px;
     background: var(--bg-main);
     border: 0;
     border-radius: 0;
     box-shadow: none;
-    min-height: clamp(190px, 14vw, 250px);
-    background-image: url('/assets/fondo_simulador.png?v=2');
+    min-height: clamp(190px, 18vw, 265px);
+    background-image: linear-gradient(90deg, #0b1525 12%, #0b1525dc 44%, #0b152530 100%), var(--simulator-portrait);
     background-repeat: no-repeat;
-    /* Width-based framing compensates for the PNG's transparent vertical margins. */
-    background-position: right 35%;
-    background-size: 100% auto;
+    background-position: center 35%;
+    background-size: cover;
+}
+.workspace-page[data-workspace="simulator"] {
+    --simulator-portrait: url('/assets/editorial/education.webp');
+}
+.workspace-page[data-study-context="medicina"] {
+    --simulator-portrait: url('/assets/editorial/health.webp');
 }
 .workspace-page[data-workspace="simulator"] .context-hero-card:hover {
     transform: none;
 }
 .workspace-page[data-workspace="simulator"] .context-hero-content {
-    gap: 24px;
+    flex-direction: column;
     align-items: flex-start;
+    gap: 20px;
 }
 .workspace-page[data-workspace="simulator"] .context-hero-info {
     min-width: 0;
@@ -50,6 +58,10 @@
     color: var(--text-secondary);
     max-width: 58ch;
     line-height: 1.6;
+}
+@media (min-width: 1051px) {
+    .workspace-page[data-workspace="simulator"] .context-hero-title { color: #fff; }
+    .workspace-page[data-workspace="simulator"] .context-hero-subtitle { color: #e0e8f5; }
 }
 .workspace-page[data-workspace="simulator"] .context-hero-actions {
     max-width: none;
@@ -168,7 +180,7 @@
     flex-wrap: wrap;
     justify-content: space-between;
     align-items: baseline;
-    gap: 16px;
+    gap: 8px 12px;
 }
 .workspace-page[data-workspace="simulator"] .mode-purpose {
     font-size: .8125rem;
@@ -179,7 +191,7 @@
     border: 0;
     background: none;
     color: var(--text-main);
-    font: 400 clamp(1.25rem, 2vw, 1.75rem)/1.2 var(--font-main);
+    font: 500 clamp(1rem, 1.55vw, 1.375rem)/1.2 var(--font-main);
     letter-spacing: -.035em;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
@@ -206,8 +218,9 @@
     align-items: center;
     gap: 12px;
     background: none;
-    border: 0;
-    padding: 0;
+    border: 1px solid var(--input-border);
+    border-radius: 4px;
+    padding: 8px 12px;
     color: var(--primary-light);
     font-size: .875rem;
     font-weight: 600;
@@ -386,11 +399,7 @@
         background-image: none;
     }
     .workspace-page[data-workspace="simulator"] .context-hero-content {
-        flex-direction: column;
         align-items: stretch;
-    }
-    .workspace-page[data-workspace="simulator"] .context-hero-actions {
-        max-width: none;
     }
 }
 @media (max-width: 900px) {
@@ -423,7 +432,7 @@
         width: 100%;
     }
 }
-/* The actual study sequence adds orientation without decorative dashboard imagery. */
+/* Shared study tools. */
 .workspace-page[data-workspace="simulator"] .study-support-copy {
     flex: 1;
     min-width: 0;
@@ -438,32 +447,9 @@
     font-size: .8125rem;
     color: var(--text-muted);
 }
-.workspace-page[data-workspace="simulator"] .study-support-steps {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px 24px;
-    margin-top: 12px;
-    padding: 0;
-    list-style: none;
-    counter-reset: study-step;
-}
-.workspace-page[data-workspace="simulator"] .study-support-steps li {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    counter-increment: study-step;
-    color: var(--text-secondary);
-    font-size: .875rem;
-}
-.workspace-page[data-workspace="simulator"] .study-support-steps li::before {
-    content: counter(study-step, decimal-leading-zero);
-    color: var(--primary-light);
-    font-variant-numeric: tabular-nums;
-    font-size: .75rem;
-}
-@media(max-width:768px) {
-    .workspace-page[data-workspace="simulator"] .study-support-steps {
-        flex-direction: column;
-        gap: 8px;
-    }
+.workspace-page[data-workspace="simulator"] .study-support-strip a {
+    padding: 8px 12px;
+    border: 1px solid var(--input-border);
+    border-radius: 4px;
+    text-decoration: none;
 }

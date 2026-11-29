@@ -21,7 +21,7 @@ window.StudyTutorView = (() => {
                     <button type="button" id="${prefix}-close" class="tutor-close-btn" aria-label="Cerrar tutor">&times;</button>
                 </div>
             </div>
-            <div class="tutor-notes-link"><span>Guarda las respuestas que quieras conservar.</span><a href="/repaso?view=notes" target="_blank" rel="noopener noreferrer">Mis Notas ↗</a></div>
+            <div class="tutor-notes-link"><span>Guarda las respuestas que quieras conservar.</span><a href="/notas" target="_blank" rel="noopener noreferrer">Mis Notas ↗</a></div>
             <div id="${prefix}-messages" class="tutor-messages-area" role="log" aria-live="polite" aria-relevant="additions"></div>
             <div class="tutor-input-area">
                 <label class="tutor-sr-only" for="${prefix}-input">Tu pregunta para el Tutor IA</label>

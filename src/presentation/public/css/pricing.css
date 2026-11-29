@@ -172,6 +172,70 @@
     flex-basis: 100%;
     color: var(--warning);
 }
+.pricing-suite-strip {
+    margin-top: 72px;
+}
+.pricing-suite-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px 32px;
+    margin-bottom: 24px;
+}
+.pricing-suite-header h2 {
+    margin: 0;
+    color: var(--text-main);
+    font-size: clamp(1.35rem, 2.2vw, 1.85rem);
+    font-weight: 600;
+    letter-spacing: -.03em;
+}
+.pricing-suite-header p {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: .9375rem;
+}
+.pricing-suite-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+}
+.pricing-suite-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    padding: 20px;
+    border-radius: 6px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    text-decoration: none;
+    transition: border-color 160ms ease, background-color 160ms ease;
+}
+.pricing-suite-card:hover {
+    background: var(--bg-tertiary);
+    border-color: var(--primary-light);
+}
+.pricing-suite-card:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 3px;
+}
+.pricing-suite-card strong {
+    color: var(--text-main);
+    font-size: 1rem;
+    font-weight: 600;
+}
+.pricing-suite-card span {
+    color: var(--text-secondary);
+    font-size: .875rem;
+    line-height: 1.5;
+}
+.pricing-suite-card .pricing-suite-link {
+    margin-top: auto;
+    padding-top: 6px;
+    color: var(--primary-light);
+    font-weight: 500;
+}
 .pricing-workflow {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -269,6 +333,9 @@
     .plan-tile {
         padding: 24px 20px;
     }
+    .pricing-suite-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
     .pricing-workflow,.pricing-faq {
         gap: 32px;
     }
@@ -281,7 +348,7 @@
         grid-template-columns: 1fr;
         gap: 24px;
     }
-    .planes-grid {
+    .planes-grid, .pricing-suite-grid {
         grid-template-columns: 1fr;
     }
     .plan-tile {

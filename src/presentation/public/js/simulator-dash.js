@@ -1720,16 +1720,6 @@ const SimulatorDash = (() => {
 
             // --- Render Doughnut Chart (Distribución por Áreas / Topics Reales) ---
             renderDoughnutChart(aggregateDoughnutData(kpis.radar_data));
-
-            // --- AI Diagnostic Strengths / Weaknesses ---
-            const strengthsEl = document.getElementById('ai-strengths-content');
-            const weaknessesEl = document.getElementById('ai-weaknesses-content');
-            if (strengthsEl && kpis.strengths) {
-                strengthsEl.innerHTML = kpis.strengths;
-            }
-            if (weaknessesEl && kpis.weaknesses) {
-                weaknessesEl.innerHTML = kpis.weaknesses;
-            }
         } catch (err) {
             console.error('Error fetching statistics:', err);
         }
@@ -2055,12 +2045,200 @@ const SimulatorDash = (() => {
         if (content) content.style.display = 'block';
     }
 
+    let diagnosticAuthSubBound = false;
+
+    const DIAGNOSTIC_INITIAL_COPY = {
+        guest: {
+            heading: 'Diagnóstico Inteligente con tu Cuenta',
+            desc: 'Regístrate gratis para guardar tus simulacros, detectar patrones de error y recibir un plan de refuerzo personalizado.',
+            btnHtml: '<i class="fas fa-lock" aria-hidden="true"></i><span>Regístrate gratis para analizar</span>'
+        },
+        authenticated: {
+            heading: 'Análisis Inteligente Disponible',
+            desc: 'Haz clic en "Extraer Insights IA" para procesar tu matriz histórica de respuestas, detectar temas con sesgo de error y obtener un plan de acción sugerido.',
+            btnHtml: '<i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i><span>Extraer Insights IA</span>'
+        }
+    };
+
+    const READINESS_HEADER_BY_CONTEXT = {
+        EDUCACION: {
+            title: 'Precisión global de la práctica',
+            desc: 'Resume tus aciertos; no mide dominio por ejes ni una probabilidad de aprobación.'
+        },
+        MEDICINA: {
+            title: 'Índice de Preparación para la Prueba Oficial',
+            desc: 'Basado en la correlación de tus aciertos con el peso ponderado del temario.'
+        }
+    };
+
+    function isUserAuthenticated() {
+        const hasToken = typeof localStorage !== 'undefined' && Boolean(localStorage.getItem('authToken'));
+        const hasSessionUser = Boolean(
+            typeof window !== 'undefined' &&
+            window.sessionManager &&
+            typeof window.sessionManager.isLoggedIn === 'function' &&
+            window.sessionManager.isLoggedIn()
+        );
+        return hasToken || hasSessionUser;
+    }
+
+    function promptDiagnosticAuth() {
+        if (typeof window !== 'undefined' && window.uiManager && typeof window.uiManager.showAuthPromptModal === 'function') {
+            window.uiManager.showAuthPromptModal({ context: 'diagnostic' });
+            return;
+        }
+        if (typeof window !== 'undefined' && window.location) {
+            window.location.href = '/login?mode=register';
+        }
+    }
+
+    function syncAIDiagnosticInitialState() {
+        const headingEl = document.getElementById('ai-initial-heading') || document.querySelector('#ai-initial-state .ai-initial-heading');
+        const descEl = document.getElementById('ai-initial-desc') || document.querySelector('#ai-initial-state .ai-initial-desc');
+        const btnAnalyze = document.getElementById('btn-analyze-ai');
+        const copy = isUserAuthenticated() ? DIAGNOSTIC_INITIAL_COPY.authenticated : DIAGNOSTIC_INITIAL_COPY.guest;
+
+        if (headingEl) headingEl.textContent = copy.heading;
+        if (descEl) descEl.textContent = copy.desc;
+        if (btnAnalyze) btnAnalyze.innerHTML = copy.btnHtml;
+    }
+
+    function setAIDiagnosticViewState(view) {
+        const initialState = document.getElementById('ai-initial-state');
+        const loadingState = document.getElementById('ai-loading-state');
+        const resultsState = document.getElementById('ai-results-state');
+
+        if (initialState) initialState.style.display = view === 'initial' ? 'flex' : 'none';
+        if (loadingState) loadingState.style.display = view === 'loading' ? 'flex' : 'none';
+        if (resultsState) resultsState.style.display = view === 'results' ? 'block' : 'none';
+    }
+
+    function buildDiagnosticPayload() {
+        const scoreText = document.getElementById('stat-score')?.textContent || '0';
+        const accuracyText = document.getElementById('stat-accuracy')?.textContent || '0';
+        const masteryText = document.getElementById('stat-mastery')?.textContent || '0';
+
+        const payload = cachedStats ? { ...cachedStats } : {
+            avg_score: scoreText,
+            accuracy: parseInt(accuracyText, 10) || 0,
+            mastered_cards: parseInt(masteryText, 10) || 0,
+            radar_data: []
+        };
+
+        if (!Array.isArray(payload.radar_data)) {
+            payload.radar_data = [];
+        }
+
+        if (currentContext === 'EDUCACION') {
+            payload.targetScale = activeConfig?.targetScale || 2;
+            payload.target = activeConfig?.target || 'ASCENSO';
+        }
+        return payload;
+    }
+
+    function renderDiagnosisUI(data, isAdvancedUser) {
+        const strengthsEl = document.getElementById('ai-strengths');
+        const weaknessesEl = document.getElementById('ai-weaknesses');
+        const strategyTextEl = document.getElementById('ai-strategy-text');
+        const readinessNumEl = document.getElementById('ai-readiness-number');
+        const readinessLevelEl = document.getElementById('ai-readiness-level');
+        const readinessTitleEl = document.getElementById('ai-readiness-title');
+        const readinessDescEl = document.getElementById('ai-readiness-desc');
+        const tierTextEl = document.getElementById('ai-tier-text');
+        const tierIndicatorEl = document.getElementById('ai-tier-indicator');
+        const strategyBadgeEl = document.getElementById('ai-strategy-badge');
+        const highYieldBoxEl = document.getElementById('ai-highyield-box');
+        const highYieldTextEl = document.getElementById('ai-highyield-text');
+        const sprintGridEl = document.getElementById('ai-sprint-grid');
+
+        if (strengthsEl && data.strengths) strengthsEl.innerHTML = data.strengths;
+        if (weaknessesEl && data.weaknesses) weaknessesEl.innerHTML = data.weaknesses;
+        if (strategyTextEl && data.strategy) strategyTextEl.textContent = data.strategy;
+        if (readinessNumEl) readinessNumEl.textContent = `${data.readinessIndex ?? 0}%`;
+
+        const headerCopy = READINESS_HEADER_BY_CONTEXT[currentContext] || READINESS_HEADER_BY_CONTEXT.MEDICINA;
+        if (readinessTitleEl) readinessTitleEl.textContent = headerCopy.title;
+        if (readinessDescEl) readinessDescEl.textContent = headerCopy.desc;
+
+        const isAdvanced = data.source ? data.source === 'ai' : Boolean(isAdvancedUser);
+        if (readinessLevelEl) readinessLevelEl.textContent = data.readinessLevel || 'Nivel Competente';
+        if (tierTextEl) tierTextEl.textContent = isAdvanced ? '👑 Diagnóstico con IA' : 'Diagnóstico Estático';
+        if (tierIndicatorEl) tierIndicatorEl.classList.toggle('badge-advanced', isAdvanced);
+
+        if (strategyBadgeEl) {
+            strategyBadgeEl.textContent = currentContext === 'EDUCACION'
+                ? (isAdvanced ? 'Análisis global con IA' : 'Análisis global de resultados')
+                : (isAdvanced ? 'Auditoría Cognitiva IA' : 'Motor Heurístico Multi-Área');
+        }
+
+        if (highYieldBoxEl && highYieldTextEl) {
+            if (data.highYieldTip) {
+                highYieldBoxEl.style.display = 'block';
+                highYieldTextEl.textContent = data.highYieldTip;
+            } else {
+                highYieldBoxEl.style.display = 'none';
+            }
+        }
+
+        if (sprintGridEl) {
+            const sprintSteps = Array.isArray(data.sprint) && data.sprint.length > 0 ? data.sprint : [
+                { step: 1, title: 'Refuerzo Conceptual', desc: 'Repasa los fundamentos del área con mayor margen de error.' },
+                { step: 2, title: 'Modo Estudio (20q)', desc: 'Entrena con justificaciones completas para fijar el aprendizaje.' },
+                { step: 3, title: 'Simulacro Rápido (10q)', desc: 'Evalúa tu retención y velocidad antes de la prueba final.' }
+            ];
+            sprintGridEl.innerHTML = sprintSteps.map((s, idx) => `
+                <div class="ai-step-card">
+                    <span class="ai-step-badge">Paso ${s.step || idx + 1}</span>
+                    <h6 class="ai-step-title">${s.title || 'Acción de Refuerzo'}</h6>
+                    <p class="ai-step-desc">${s.desc || ''}</p>
+                </div>
+            `).join('');
+        }
+    }
+
+    function handleDiagnosticError(error) {
+        if (error?.status === 401) {
+            promptDiagnosticAuth();
+            return;
+        }
+
+        const msg = String(error?.message || '');
+        const isPaywallError = Boolean(error?.paywall) || error?.status === 403 || (
+            msg.includes('vidas') ||
+            msg.includes('plan') ||
+            msg.includes('límite') ||
+            msg.includes('agotado') ||
+            msg.includes('cuota')
+        );
+
+        if (isPaywallError && window.uiManager && typeof window.uiManager.showPaywallModal === 'function') {
+            window.uiManager.showPaywallModal(error.message, 'diagnostic');
+            return;
+        }
+
+        const fallbackMsg = error?.message || 'No se pudo generar el diagnóstico con IA. Inténtalo de nuevo.';
+        if (window.confirmationModal && typeof window.confirmationModal.showAlert === 'function') {
+            window.confirmationModal.showAlert(fallbackMsg, 'Diagnóstico IA', 'Entendido');
+        } else if (window.Swal) {
+            window.Swal.fire({ icon: 'warning', title: 'Diagnóstico IA', text: fallbackMsg });
+        } else if (typeof alert === 'function') {
+            alert(fallbackMsg);
+        }
+    }
+
     /**
      * Configura los listeners para el botón de extracción de Diagnóstico Inteligente por IA.
      */
     function setupAIDiagnostic() {
         const btnAnalyze = document.getElementById('btn-analyze-ai');
         const btnAgain = document.getElementById('btn-analyze-again');
+
+        syncAIDiagnosticInitialState();
+
+        if (!diagnosticAuthSubBound && typeof window !== 'undefined' && window.sessionManager && typeof window.sessionManager.onStateChange === 'function') {
+            diagnosticAuthSubBound = true;
+            window.sessionManager.onStateChange(() => syncAIDiagnosticInitialState());
+        }
 
         if (btnAnalyze && !btnAnalyze.dataset.bound) {
             btnAnalyze.dataset.bound = 'true';
@@ -2080,296 +2258,48 @@ const SimulatorDash = (() => {
     }
 
     /**
-     * Ejecuta el análisis de diagnóstico con IA:
-     * - Visitante: Muestra análisis demostrativo contextual con simulación de escaneo.
-     * - Free / Basic: Genera diagnóstico estructurado y aviso de activación para Plan Avanzado.
-     * - Advanced / Admin: Obtiene análisis personalizado en tiempo real mediante Gemini con sus métricas.
+     * Ejecuta el diagnóstico de simulacros:
+     * - Visitante: abre la modal contextual de registro sin simular resultados ni consumir IA.
+     * - Autenticado: valida cuota freemium y consulta `/api/analytics/diagnostic`.
      */
     async function runAIDiagnosis() {
-        const initialState = document.getElementById('ai-initial-state');
-        const loadingState = document.getElementById('ai-loading-state');
-        const resultsState = document.getElementById('ai-results-state');
-        const strengthsEl = document.getElementById('ai-strengths');
-        const weaknessesEl = document.getElementById('ai-weaknesses');
-        const strategyTextEl = document.getElementById('ai-strategy-text');
-        const readinessNumEl = document.getElementById('ai-readiness-number');
-        const readinessLevelEl = document.getElementById('ai-readiness-level');
-        const tierTextEl = document.getElementById('ai-tier-text');
-        const tierIndicatorEl = document.getElementById('ai-tier-indicator');
-        const strategyBadgeEl = document.getElementById('ai-strategy-badge');
-        const highYieldBoxEl = document.getElementById('ai-highyield-box');
-        const highYieldTextEl = document.getElementById('ai-highyield-text');
-        const sprintGridEl = document.getElementById('ai-sprint-grid');
+        if (!isUserAuthenticated()) {
+            setAIDiagnosticViewState('initial');
+            syncAIDiagnosticInitialState();
+            promptDiagnosticAuth();
+            return;
+        }
 
-        const renderDiagnosisUI = (data, isAdvanced) => {
-            if (strengthsEl && data.strengths) strengthsEl.innerHTML = data.strengths;
-            if (weaknessesEl && data.weaknesses) weaknessesEl.innerHTML = data.weaknesses;
-            if (strategyTextEl && data.strategy) strategyTextEl.textContent = data.strategy;
-
-            if (readinessNumEl) readinessNumEl.textContent = (data.readinessIndex ?? 0) + '%';
-            const title = document.getElementById('ai-readiness-title');
-            const description = document.getElementById('ai-readiness-desc');
-            if (currentContext === 'EDUCACION') {
-                if (title) title.textContent = 'Precisión global de la práctica';
-                if (description) description.textContent = 'Resume tus aciertos; no mide dominio por ejes ni una probabilidad de aprobación.';
-            }
-            if (data.source) isAdvanced = data.source === 'ai';
-            if (readinessLevelEl) readinessLevelEl.textContent = data.readinessLevel || 'Nivel Competente';
-
-            if (tierTextEl) {
-                tierTextEl.textContent = isAdvanced ? '👑 Diagnóstico con IA' : 'Diagnóstico Estático';
-            }
-            if (tierIndicatorEl) {
-                if (isAdvanced) {
-                    tierIndicatorEl.classList.add('badge-advanced');
-                } else {
-                    tierIndicatorEl.classList.remove('badge-advanced');
-                }
-            }
-            if (strategyBadgeEl) {
-                strategyBadgeEl.textContent = currentContext === 'EDUCACION'
-                    ? (isAdvanced ? 'Análisis global con IA' : 'Análisis global de resultados')
-                    : (isAdvanced ? 'Auditoría Cognitiva IA' : 'Motor Heurístico Multi-Área');
-            }
-
-            if (highYieldBoxEl && highYieldTextEl) {
-                if (data.highYieldTip) {
-                    highYieldBoxEl.style.display = 'block';
-                    highYieldTextEl.textContent = data.highYieldTip;
-                } else {
-                    highYieldBoxEl.style.display = 'none';
-                }
-            }
-
-            if (sprintGridEl) {
-                const sprintSteps = Array.isArray(data.sprint) && data.sprint.length > 0 ? data.sprint : [
-                    { step: 1, title: "Refuerzo Conceptual", desc: "Repasa los fundamentos del área con mayor margen de error." },
-                    { step: 2, title: "Modo Estudio (20q)", desc: "Entrena con justificaciones completas para fijar el aprendizaje." },
-                    { step: 3, title: "Simulacro Rápido (10q)", desc: "Evalúa tu retención y velocidad antes de la prueba final." }
-                ];
-                sprintGridEl.innerHTML = sprintSteps.map((s, idx) => `
-                    <div class="ai-step-card">
-                        <span class="ai-step-badge">Paso ${s.step || idx + 1}</span>
-                        <h6 class="ai-step-title">${s.title || 'Acción de Refuerzo'}</h6>
-                        <p class="ai-step-desc">${s.desc || ''}</p>
-                    </div>
-                `).join('');
-            }
-        };
-
-        if (initialState) initialState.style.display = 'none';
-        if (resultsState) resultsState.style.display = 'none';
-        if (loadingState) loadingState.style.display = 'flex';
-
-        const token = localStorage.getItem('authToken');
-
-        try {
-            if (!token) {
-                // Modo Visitante: Simulación de escaneo con datos demo o historial local
-                await new Promise(r => setTimeout(r, 800));
-
-                const guestStats = (window.GuestSessionManager && typeof window.GuestSessionManager.getGuestStats === 'function') 
-                    ? window.GuestSessionManager.getGuestStats(currentContext) 
-                    : null;
-                if (currentContext === 'EDUCACION') {
-                    const correct = Math.max(0, Number(guestStats?.correct) || 0);
-                    const incorrect = Math.max(0, Number(guestStats?.incorrect) || 0);
-                    const total = correct + incorrect;
-                    const accuracy = total ? Math.round(correct / total * 100) : 0;
-                    renderDiagnosisUI({
-                        source: 'heuristic',
-                        strengths: total
-                            ? '<p>Registraste <strong>' + correct + ' aciertos de ' + total + ' preguntas</strong>, con una precisión de <strong>' + accuracy + '%</strong>.</p>'
-                            : '<p>Aún no hay una práctica guardada en este dispositivo para analizar.</p>',
-                        weaknesses: total
-                            ? '<p>Revisa las ' + incorrect + ' respuestas incorrectas u omitidas. No se infieren dificultades por ejes temáticos.</p>'
-                            : '<p>Completa una práctica para establecer tu punto de partida.</p>',
-                        strategy: total ? 'Revisa tus errores y compara tus resultados en la siguiente sesión. Accede para continuar con modo estudio, Tutor IA y Notas.' : 'Inicia un simulacro rápido para obtener resultados propios.',
-                        readinessIndex: accuracy,
-                        readinessLevel: total ? 'Resultado global de práctica' : 'Sin historial',
-                        sprint: [
-                            { step: 1, title: 'Resuelve una práctica', desc: 'Usa el mismo modo para comparar tus resultados.' },
-                            { step: 2, title: 'Revisa tus respuestas', desc: 'Consulta la explicación cuando exista y profundiza tus dudas con el Tutor IA al acceder.' },
-                            { step: 3, title: 'Conserva lo aprendido', desc: 'Guarda tus conclusiones en Notas y revisa tu progreso.' }
-                        ]
-                    }, false);
-                    return;
-                }
-                let guestStrengths = '';
-                let guestWeaknesses = '';
-                let guestStrategy = '';
-                let guestSprint = [];
-                let guestIndex = 50;
-                let guestLevel = 'Nivel Inicial / Prueba';
-
-                if (hasAreaAnalytics() && guestStats && guestStats.areaStats && Object.keys(guestStats.areaStats).length > 0) {
-                    const guestRadar = Object.entries(guestStats.areaStats).map(([subject, data]) => ({
-                        subject,
-                        accuracy: data.total > 0 ? Math.round((data.correct / data.total) * 100) : 0,
-                        correct: data.correct,
-                        total: data.total
-                    }));
-
-                    guestRadar.sort((a, b) => b.accuracy - a.accuracy);
-                    const best1 = guestRadar[0];
-                    const worst1 = guestRadar[guestRadar.length - 1];
-
-                    guestIndex = Math.min(Math.max(Math.round(best1.accuracy * 0.7 + (parseFloat(guestStats.avgScore || 0) / 20 * 100) * 0.3), 35), 90);
-                    guestLevel = guestIndex >= 70 ? 'Nivel Competente' : 'Nivel en Desarrollo';
-
-                    {
-                        guestStrengths = `
-                            <div style="display:inline-flex; align-items:center; gap:0.4rem; padding:0.25rem 0.65rem; border-radius:6px; background:var(--surface-hover); border:1px solid var(--border-color); color:var(--primary); font-size:0.75rem; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; margin-bottom:0.75rem;"><i class="fas fa-arrow-trend-up"></i> MODO PRUEBA DEMO</div>
-                            <p style="color:var(--text-secondary); font-size:0.85rem; line-height:1.6; margin-bottom:1rem;">Tu perfil de prueba muestra buen razonamiento clínico inicial:</p>
-                            <ul style="margin:0; padding:0; list-style:none;">
-                                <li style="display:flex; align-items:start; gap:0.75rem; margin-bottom:0.75rem; color:var(--text-main); font-size:0.85rem; line-height:1.4;">
-                                    <i class="fas fa-check-circle" style="color:var(--primary); margin-top:2px;"></i>
-                                    <span>Buen acierto en <strong>${best1.subject}</strong> con <strong>${best1.accuracy}%</strong> de precisión (${best1.correct}/${best1.total} correctas).</span>
-                                </li>
-                            </ul>
-                        `;
-                        guestWeaknesses = `
-                            <div style="display:inline-flex; align-items:center; gap:0.4rem; padding:0.25rem 0.65rem; border-radius:6px; background:var(--surface-hover); border:1px solid var(--border-color); color:var(--text-muted); font-size:0.75rem; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; margin-bottom:0.75rem;"><i class="fas fa-crosshairs"></i> FOCO CLÍNICO</div>
-                            <p style="color:var(--text-secondary); font-size:0.85rem; line-height:1.6; margin-bottom:1rem;">Área prioritaria de mejora según tu sesión de prueba:</p>
-                            <ul style="margin:0; padding:0; list-style:none;">
-                                <li style="display:flex; align-items:start; gap:0.75rem; margin-bottom:0.75rem; color:var(--text-main); font-size:0.85rem; line-height:1.4;">
-                                    <i class="fas fa-crosshairs" style="color:var(--text-muted); margin-top:2px;"></i>
-                                    <span>Efectividad del <strong>${worst1.accuracy}%</strong> en <strong>${worst1.subject}</strong> (${worst1.total - worst1.correct} errores). Conviene repasar protocolos clínicos.</span>
-                                </li>
-                            </ul>
-                        `;
-                        guestStrategy = `Regístrate para continuar practicando y desbloquear análisis avanzados en ${worst1.subject}.`;
-                        guestSprint = [
-                            { step: 1, title: "Registro Gratuito", desc: "Guarda tu historial de aciertos y accede a 10 vidas mensuales." },
-                            { step: 2, title: `Clínica de ${worst1.subject}`, desc: "Revisa normas técnicas y algoritmos diagnósticos oficiales." },
-                            { step: 3, title: "Simulacros Oficiales", desc: "Mide tu puntaje en simulacros reales de medicina (SERUMS/ENAM)." }
-                        ];
-                    }
-                } else {
-                    {
-                        guestStrengths = `
-                            <p style="color:var(--text-secondary); font-size:0.85rem; line-height:1.6; margin-bottom:1rem;">Las pruebas oficiales médicas ponderan con alta carga las siguientes especialidades:</p>
-                            <ul style="margin:0; padding:0; list-style:none;">
-                                <li style="display:flex; align-items:start; gap:0.75rem; margin-bottom:0.75rem; color:var(--text-main); font-size:0.85rem; line-height:1.4;">
-                                    <i class="fas fa-check-circle" style="color:var(--primary); margin-top:2px;"></i>
-                                    <span>Diagnóstico diferencial y terapéutica en <strong>Medicina Interna</strong> y <strong>Pediatría</strong>.</span>
-                                </li>
-                                <li style="display:flex; align-items:start; gap:0.75rem; margin-bottom:0.75rem; color:var(--text-main); font-size:0.85rem; line-height:1.4;">
-                                    <i class="fas fa-check-circle" style="color:var(--primary); margin-top:2px;"></i>
-                                    <span>Algoritmos de urgencia y guías clínicas basadas en evidencia.</span>
-                                </li>
-                            </ul>
-                        `;
-                        guestWeaknesses = `
-                            <p style="color:var(--text-secondary); font-size:0.85rem; line-height:1.6; margin-bottom:1rem;">Realiza tu prueba gratuita para medir tu tasa de acierto por especialidad:</p>
-                            <ul style="margin:0; padding:0; list-style:none;">
-                                <li style="display:flex; align-items:start; gap:0.75rem; margin-bottom:0.75rem; color:var(--text-main); font-size:0.85rem; line-height:1.4;">
-                                    <i class="fas fa-crosshairs" style="color:var(--text-muted); margin-top:2px;"></i>
-                                    <span>Toma de decisiones rápidas en <strong>Salud Pública, Epidemiología y Ginecología</strong>.</span>
-                                </li>
-                            </ul>
-                        `;
-                        guestStrategy = "Realiza tu prueba diaria gratuita de 10 preguntas para activar tu diagnóstico inicial.";
-                    }
-                }
-
-                const guestUpgradeCallout = `
-                    <div style="margin-top:1.25rem; padding:1rem 1.15rem; background:var(--surface-hover); border:1px solid var(--border-color); border-radius:10px;">
-                        <span style="font-weight:700; color:var(--text-main); font-size:0.75rem; text-transform:uppercase; letter-spacing:0.04em; display:flex; align-items:center; gap:0.4rem; margin-bottom:0.35rem;"><i class="fas fa-sparkles" style="color:var(--primary);"></i> Acceso Avanzado con IA</span>
-                        <p style="color:var(--text-secondary); margin:0 0 0.75rem 0; font-size:0.82rem; line-height:1.5;">Regístrate de forma gratuita para guardar tu historial o activa el <strong>Plan Avanzado</strong> para desbloquear diagnósticos en tiempo real generados por IA basados en tus propios simulacros.</p>
-                        <a href="/login" style="display:inline-flex; align-items:center; gap:0.35rem; font-size:0.78rem; font-weight:700; color:var(--primary); text-decoration:none;">Crear Cuenta Gratis <i class="fas fa-arrow-right"></i></a>
-                    </div>
-                `;
-                guestWeaknesses += guestUpgradeCallout;
-
-                renderDiagnosisUI({
-                    strengths: guestStrengths,
-                    weaknesses: guestWeaknesses,
-                    strategy: guestStrategy,
-                    readinessIndex: guestIndex,
-                    readinessLevel: guestLevel,
-                    sprint: guestSprint
-                }, false);
-            } else {
-                if (window.uiManager && typeof window.uiManager.validateFreemiumAction === 'function') {
-                    if (!window.uiManager.validateFreemiumAction(null, 'diagnostic')) {
-                        if (loadingState) loadingState.style.display = 'none';
-                        if (initialState) initialState.style.display = 'flex';
-                        return;
-                    }
-                }
-
-                const currentUser = window.sessionManager.getUser();
-                const tier = String(currentUser?.subscriptionTier || currentUser?.subscription_tier || 'free').toLowerCase();
-                const status = String(currentUser?.subscriptionStatus || currentUser?.subscription_status || 'pending').toLowerCase();
-                const isAdvanced = (tier === 'advanced' || currentUser?.role === 'admin') && (status === 'active' || currentUser?.role === 'admin');
-
-                const scoreText = document.getElementById('stat-score')?.textContent || '0';
-                const accuracyText = document.getElementById('stat-accuracy')?.textContent || '0';
-                const masteryText = document.getElementById('stat-mastery')?.textContent || '0';
-
-                const statsPayload = cachedStats ? { ...cachedStats } : {
-                    avg_score: scoreText,
-                    accuracy: parseInt(accuracyText, 10) || 0,
-                    mastered_cards: parseInt(masteryText, 10) || 0,
-                    radar_data: []
-                };
-
-                if (!statsPayload.radar_data) {
-                    statsPayload.radar_data = [];
-                }
-
-                if (currentContext === 'EDUCACION') {
-                    statsPayload.targetScale = activeConfig.targetScale || 2;
-                    statsPayload.target = activeConfig.target || 'ASCENSO';
-                }
-
-                const result = await window.AnalyticsApiService.getAIDiagnostic(statsPayload, currentContext);
-                if (result && result.success) {
-                    renderDiagnosisUI(result, isAdvanced);
-                    if (window.sessionManager && typeof window.sessionManager.refreshUser === 'function') {
-                        window.sessionManager.refreshUser().catch(() => {});
-                    }
-                } else {
-                    throw new Error(result?.error || "Respuesta inválida del servicio de analítica");
-                }
-            }
-
-            if (loadingState) loadingState.style.display = 'none';
-            if (resultsState) resultsState.style.display = 'block';
-        } catch (error) {
-            console.error("Error al extraer diagnóstico IA:", error);
-            if (loadingState) loadingState.style.display = 'none';
-            if (initialState) initialState.style.display = 'flex';
-
-            const isPaywallError = error.paywall || error.status === 403 || (error.message && (
-                error.message.includes('vidas') || 
-                error.message.includes('plan') || 
-                error.message.includes('límite') ||
-                error.message.includes('agotado') ||
-                error.message.includes('cuota')
-            ));
-
-            if (isPaywallError && window.uiManager && typeof window.uiManager.showPaywallModal === 'function') {
-                window.uiManager.showPaywallModal(error.message, 'diagnostic');
+        if (window.uiManager && typeof window.uiManager.validateFreemiumAction === 'function') {
+            if (!window.uiManager.validateFreemiumAction(null, 'diagnostic')) {
+                setAIDiagnosticViewState('initial');
                 return;
             }
+        }
 
-            if (window.confirmationModal && typeof window.confirmationModal.showAlert === 'function') {
-                window.confirmationModal.showAlert(
-                    error.message || "No se pudo generar el diagnóstico con IA. Inténtalo de nuevo.",
-                    "Diagnóstico IA",
-                    "Entendido"
-                );
-            } else if (window.Swal) {
-                window.Swal.fire({
-                    icon: 'warning',
-                    title: 'Diagnóstico IA',
-                    text: error.message || 'No se pudo generar el diagnóstico. Inténtalo nuevamente.'
-                });
-            } else {
-                alert(error.message || "No se pudo generar el diagnóstico IA.");
+        setAIDiagnosticViewState('loading');
+
+        try {
+            const currentUser = window.sessionManager?.getUser?.();
+            const tier = String(currentUser?.subscriptionTier || currentUser?.subscription_tier || 'free').toLowerCase();
+            const status = String(currentUser?.subscriptionStatus || currentUser?.subscription_status || 'pending').toLowerCase();
+            const isAdvanced = (tier === 'advanced' || currentUser?.role === 'admin') && (status === 'active' || currentUser?.role === 'admin');
+
+            const result = await window.AnalyticsApiService.getAIDiagnostic(buildDiagnosticPayload(), currentContext);
+            if (!result || !result.success) {
+                throw new Error(result?.error || 'Respuesta inválida del servicio de analítica');
             }
+
+            renderDiagnosisUI(result, isAdvanced);
+            if (window.sessionManager && typeof window.sessionManager.refreshUser === 'function') {
+                window.sessionManager.refreshUser().catch(() => {});
+            }
+
+            setAIDiagnosticViewState('results');
+        } catch (error) {
+            console.error('Error al extraer diagnóstico IA:', error);
+            setAIDiagnosticViewState('initial');
+            handleDiagnosticError(error);
         }
     }
 
@@ -2410,7 +2340,7 @@ const SimulatorDash = (() => {
         return doughnutData;
     }
 
-    return { init, aggregateRadarMap, aggregateDoughnutData };
+    return { init, aggregateRadarMap, aggregateDoughnutData, runAIDiagnosis, syncAIDiagnosticInitialState };
 })();
 
 if (typeof document !== 'undefined') {

@@ -17,7 +17,7 @@
         if (header.querySelector('.workspace-nav, .workspace-return')) return;
         const scope = document.createElement('span');
         scope.className = 'workspace-scope';
-        scope.textContent = ({ simulator: 'Simuladores', quiz: 'Sesión de examen', repaso: 'Repaso y Notas', flashcards: 'Flashcards', library: 'Boletín IA', profile: 'Mi cuenta', admin: 'Gestión', dashboard: 'Analítica', resource: 'Lectura' })[page] || 'Estudio';
+        scope.textContent = ({ simulator: 'Simuladores', quiz: 'Sesión de examen', repaso: 'Flashcards', notes: 'Mis Notas', flashcards: 'Flashcards', library: 'Boletín IA', profile: 'Mi cuenta', admin: 'Gestión', dashboard: 'Analítica', resource: 'Lectura' })[page] || 'Estudio';
         header.querySelector('.header-start')?.append(scope);
         if (focusedStudy) {
             // Move the original control: its pause/exit handler remains the owner.
@@ -39,8 +39,9 @@
         const items = [
             ['simulator', '/simulator-dashboard', 'Simuladores'],
             ['repaso', '/repaso', 'Flashcards'],
-            ['notes', '/repaso?view=notes', 'Notas'],
-            ['library', '/library', 'Boletín IA']
+            ['notes', '/notas', 'Notas'],
+            ['library', '/library', 'Boletín IA'],
+            ['pricing', '/pricing', 'Pases']
         ];
         items.forEach(([id, href, label]) => {
             const link = document.createElement('a');
@@ -50,9 +51,8 @@
             navigation.append(link);
         });
         header.insertBefore(navigation, header.querySelector('.header-nav'));
-        function markCurrent(view) {
-            const notes = page === 'repaso' && (typeof view === 'string' ? view === 'notes' : new URLSearchParams(location.search).get('view') === 'notes');
-            const active = notes ? 'notes' : page === 'resource' ? 'library' : page;
+        function markCurrent() {
+            const active = page === 'notes' ? 'notes' : (page === 'resource' ? 'library' : page);
             navigation.querySelectorAll('a').forEach((link) => {
                 if (link.dataset.workspaceLink === active) link.setAttribute('aria-current', 'page');
                 else link.removeAttribute('aria-current');
@@ -60,7 +60,6 @@
         }
         markCurrent();
         window.addEventListener('popstate', markCurrent);
-        document.addEventListener('repaso:view-changed', (event) => markCurrent(event.detail.view));
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });
     else init();

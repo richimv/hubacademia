@@ -148,4 +148,51 @@ describe('RepasoNotesUI Unit Tests', () => {
         expect(deleteBtn.disabled).toBe(false);
         expect(deleteBtn.innerHTML).toBe('Eliminar');
     });
+
+    test('setSourceFilter filtra notas por origen (quiz, flashcard, manual y all)', () => {
+        const { RepasoNotesUI } = require('../../src/presentation/public/js/ui/repasoNotesUI');
+
+        const listContainer = { innerHTML: '' };
+        const pills = [
+            { dataset: { sourceFilter: 'all' }, classList: { toggle: jest.fn() }, setAttribute: jest.fn() },
+            { dataset: { sourceFilter: 'quiz' }, classList: { toggle: jest.fn() }, setAttribute: jest.fn() },
+            { dataset: { sourceFilter: 'flashcard' }, classList: { toggle: jest.fn() }, setAttribute: jest.fn() },
+            { dataset: { sourceFilter: 'manual' }, classList: { toggle: jest.fn() }, setAttribute: jest.fn() }
+        ];
+
+        global.document = {
+            getElementById: jest.fn((id) => (id === 'notes-list-container' ? listContainer : null)),
+            querySelectorAll: jest.fn((sel) => (sel === '.notes-source-pill' ? pills : []))
+        };
+        global.window = { escapeHtml: (s) => String(s || '') };
+
+        const instance = new RepasoNotesUI();
+        instance.service = {
+            getLibraryData: () => ({
+                notes: [
+                    { id: 'n1', title: 'Casuística CNEB', content: 'A', source_type: 'quiz', created_at: '2026-11-01' },
+                    { id: 'n2', title: 'Tarjeta SM-2', content: 'B', source_type: 'flashcard', created_at: '2026-11-02' },
+                    { id: 'n3', title: 'Apunte propio', content: 'C', created_at: '2026-11-03' }
+                ]
+            })
+        };
+
+        instance.setSourceFilter('quiz');
+        expect(listContainer.innerHTML).toContain('Casuística CNEB');
+        expect(listContainer.innerHTML).not.toContain('Tarjeta SM-2');
+        expect(listContainer.innerHTML).not.toContain('Apunte propio');
+
+        instance.setSourceFilter('flashcard');
+        expect(listContainer.innerHTML).toContain('Tarjeta SM-2');
+        expect(listContainer.innerHTML).not.toContain('Casuística CNEB');
+
+        instance.setSourceFilter('manual');
+        expect(listContainer.innerHTML).toContain('Apunte propio');
+        expect(listContainer.innerHTML).not.toContain('Casuística CNEB');
+
+        instance.setSourceFilter('all');
+        expect(listContainer.innerHTML).toContain('Casuística CNEB');
+        expect(listContainer.innerHTML).toContain('Tarjeta SM-2');
+        expect(listContainer.innerHTML).toContain('Apunte propio');
+    });
 });

@@ -91,3 +91,10 @@ El título, Guía, configuración y recorrido de estudio comparten `simulator-in
 
 - **Superficies oscuras neutras sin fondo azul:** `theme.css` alinea `--bg-main: #050507`, `--bg-secondary: #0d0d10`, `--bg-tertiary: #141418`, vidrio ahumado neutro `--glass-bg` y tokens `--border-gradient-surface` / `--border-gradient-teal`.
 - **Jerarquía y microinteracciones (`workspace.css`, `workspace-simulator.css`, `workspace-study.css`, `workspace-repaso.css`, `bulletin.css`, `pricing.css`):** Cabecera de trabajo con desenfoque sutil traslúcido, borde gradiente de 1 px únicamente en tarjetas focales (`.mode-card--study` con variante teal en `data-study-context="medicina"`, y `.plan-tile--featured` en `/pricing`), retroalimentación táctil breve al presionar (`scale`) respetando `prefers-reduced-motion` y preservando intacta la lectura limpia de exámenes y tarjetas.
+
+## Separación de `/notas`, retiro de `simulators.html` y enfoque de `/pricing` — 28 de noviembre de 2026
+
+- **Página dedicada `/notas` (`notas.html` + `js/notas.js`):** Mis Notas deja de vivir dentro del explorador de mazos de `repaso.html` y pasa a su propia ruta (`/notas`, `data-workspace="notes"`), reutilizando `RepasoNotesUI` + `LibraryService` con filtros rápidos por origen (`Todas`, `Simulador`, `Flashcards`, `Tutor IA`, `Manuales`), sin `TinyMCE` ni árbol de mazos.
+- **Limpieza de `/repaso` (`repaso.html`, `repaso.js`, `deck-explorer.js`):** Queda dedicado exclusivamente a Flashcards SM-2 (`Mis Mazos` y `Comunidad`); `/repaso?view=notes` y `/notes` redirigen a `/notas`.
+- **Retiro de `simulators.html` y redirecciones 301:** Eliminados `simulators.html` y `js/simulatorsHub.js`; `vercel.json` y `server.js` redirigen permanentemente (`301`) `/simulators` a `/simulator-dashboard` (traduciendo `?domain=`) y `/notes` a `/notas`.
+- **Navegación y `/pricing` («Pases de Estudio»):** `workspace-shell.js` incorpora el enlace directo `Pases` → `/pricing` junto a `Simuladores`, `Flashcards`, `Notas` y `Boletín IA`; `pricing.html` añade `.pricing-suite-strip` con las 4 herramientas incluidas en el pase, aclarando el alcance separado de Educación Inicial y futuros cursos.

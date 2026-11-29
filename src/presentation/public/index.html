@@ -23,35 +23,34 @@
         <meta name="twitter:title" content="Hub Academia | Inteligencia Artificial aplicada">
         <meta name="twitter:description" content="Tecnología peruana al servicio del conocimiento profesional.">
         <meta name="twitter:image" content="https://www.hubacademia.com/assets/logo.png">
-        <link rel="icon" href="/favicon.ico?v=5df7c36bdf87" type="image/x-icon">
-        <link rel="apple-touch-icon" href="/assets/logo.png?v=5df7c36bdf87">
+        <link rel="icon" href="/favicon.ico?v=1574d86f896f" type="image/x-icon">
+        <link rel="apple-touch-icon" href="/assets/logo.png?v=1574d86f896f">
         <link rel="preconnect" href="https://fonts.googleapis.com">
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
         <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-        <link rel="stylesheet" href="/css/theme.css?v=5df7c36bdf87">
-        <link rel="stylesheet" href="/css/base.css?v=5df7c36bdf87">
-        <link rel="stylesheet" href="/css/header.css?v=5df7c36bdf87">
-        <link rel="stylesheet" href="/css/modal.css?v=5df7c36bdf87">
-        <link rel="stylesheet" href="/css/chat.css?v=5df7c36bdf87">
-        <link rel="stylesheet" href="/css/footer.css?v=5df7c36bdf87">
-        <link rel="stylesheet" href="/css/markdown-content.css?v=5df7c36bdf87">
+        <link rel="stylesheet" href="/css/theme.css?v=1574d86f896f">
+        <link rel="stylesheet" href="/css/base.css?v=1574d86f896f">
+        <link rel="stylesheet" href="/css/header.css?v=1574d86f896f">
+        <link rel="stylesheet" href="/css/modal.css?v=1574d86f896f">
+        <link rel="stylesheet" href="/css/chat.css?v=1574d86f896f">
+        <link rel="stylesheet" href="/css/footer.css?v=1574d86f896f">
+        <link rel="stylesheet" href="/css/markdown-content.css?v=1574d86f896f">
         <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-        <link rel="stylesheet" href="/css/public-shell.css?v=5df7c36bdf87">
-        <link rel="stylesheet" href="/css/landing-home.css?v=5df7c36bdf87">
-        <script src="/js/config.js?v=5df7c36bdf87"></script>
-        <script src="/js/utils/themeManager.js?v=5df7c36bdf87"></script>
+        <link rel="stylesheet" href="/css/public-shell.css?v=1574d86f896f">
+        <link rel="stylesheet" href="/css/landing-home.css?v=1574d86f896f">
+        <script src="/js/config.js?v=1574d86f896f"></script>
+        <script src="/js/utils/themeManager.js?v=1574d86f896f"></script>
         <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js" defer></script>
         <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js" defer></script>
-        <script src="/js/utils/markdown-renderer.js?v=5df7c36bdf87" defer></script>
+        <script src="/js/utils/markdown-renderer.js?v=1574d86f896f" defer></script>
         <script type="application/ld+json">
         {"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://www.hubacademia.com/#organization","name":"Hub Academia","url":"https://www.hubacademia.com/","logo":"https://www.hubacademia.com/assets/logo.png","description":"Empresa peruana de inteligencia artificial aplicada al conocimiento profesional.","areaServed":{"@type":"Country","name":"Perú"}},{"@type":"WebSite","@id":"https://www.hubacademia.com/#website","url":"https://www.hubacademia.com/","name":"Hub Academia","inLanguage":"es-PE","publisher":{"@id":"https://www.hubacademia.com/#organization"}}]}
         </script>
-        <link rel="stylesheet" href="/css/brand.css?v=5df7c36bdf87">
-</head>
+        <link rel="stylesheet" href="/css/brand.css?v=1574d86f896f">
+    </head>
     <body class="corporate-page landing-page">
         <canvas id="landing-webgl-stage" class="landing-webgl-stage" aria-hidden="true"></canvas>
-        <div class="home-progressive-blur" aria-hidden="true"><span></span><span></span><span></span></div>
         <a class="home-skip" href="#main-content">
             Saltar al contenido
         </a>
@@ -71,8 +70,8 @@
                     <a href="#vision-section" class="exec-nav-link">
                         Visión
                     </a>
-                    <a href="#planes-section" class="exec-nav-link">
-                        Pases de acceso
+                    <a href="/pricing" class="exec-nav-link">
+                        Pases de estudio
                     </a>
                 </nav>
                 <div class="exec-header-actions">
@@ -87,8 +86,7 @@
                 </div>
             </div>
             <div class="home-reading-progress" aria-hidden="true">
-                <span id="home-reading-progress">
-                </span>
+                <span id="home-reading-progress"></span>
             </div>
         </header>
         <nav id="exec-mobile-drawer" class="exec-mobile-drawer" aria-label="Navegación móvil" hidden>
@@ -104,650 +102,189 @@
             <a href="#vision-section">
                 Nuestra visión
             </a>
-            <a href="#planes-section">
-                Pases de acceso
+            <a href="/pricing">
+                Pases de estudio
             </a>
         </nav>
         <main id="main-content" tabindex="-1">
-            <!-- S01 / CORPORATE HERO — Interactive Applied AI WebGL Core -->
-            <div id="hero-scroll-scene" class="home-hero-scene">
-                <section id="hero-section" class="home-hero" data-hero-stage aria-labelledby="home-title">
-                    <div class="home-hero-media" data-hero-media data-media-slot="hero" aria-hidden="true">
-                        <picture>
-                            <source media="(max-width: 640px)" type="image/webp" srcset="/assets/landing/images/v6/hero-planet-mobile-768.webp" sizes="100vw">
-                            <source type="image/webp" srcset="/assets/landing/images/v6/hero-planet-desktop-1376.webp" sizes="100vw">
-                            <img src="/assets/landing/images/v6/hero-planet-desktop-1376.webp" alt="Planeta obsidiana de inteligencia artificial aplicada en órbita" width="1376" height="768" fetchpriority="high" decoding="async" class="hero-optical-plate">
-                        </picture>
-                    </div>
-                    <div class="home-hero-scrim" aria-hidden="true">
-                    </div>
-                    <div class="home-wrap home-hero-grid">
-                        <div class="home-hero-copy">
-                            <p class="home-origin" data-entrance>
-                                Empresa peruana de inteligencia artificial
-                            </p>
-                            <h1 id="home-title">
-                                <span class="home-line">
-                                    <span>
-                                        IA aplicada.
-                                    </span>
-                                </span>
-                                <span class="home-line">
-                                    <span>
-                                        Impacto real.
-                                    </span>
-                                </span>
-                            </h1>
-                            <p class="home-hero-lead" data-entrance>
-                                Divulgamos información verificada sobre inteligencia artificial y construimos herramientas aplicadas para docentes, investigadores y profesionales en el Perú.
-                            </p>
-                            <div class="home-actions" data-entrance>
-                                <a href="#herramientas-section" class="home-button">
-                                    Explorar soluciones
-                                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                                        <path d="M5 12h14m-6-6 6 6-6 6"/>
-                                    </svg>
-                                </a>
-                                <a href="/library" class="home-link home-link-on-dark">
-                                    Leer Boletín IA ↗
-                                </a>
-                            </div>
+            <!-- S01 / PORTADA -->
+            <section id="hero-section" class="home-hero" aria-labelledby="home-title">
+                <div class="home-wrap home-hero-grid">
+                    <div class="home-hero-copy">
+                        <p class="home-origin" data-entrance>Empresa peruana de inteligencia artificial</p>
+                        <h1 id="home-title">
+                            <span class="home-line"><span>IA aplicada.</span></span>
+                            <span class="home-line"><span>Impacto real.</span></span>
+                        </h1>
+                        <p class="home-hero-lead" data-entrance>
+                            Simuladores, repaso y herramientas de IA para docentes y profesionales de la salud en el Perú.
+                        </p>
+                        <div class="home-actions" data-entrance>
+                            <a href="#herramientas-section" class="home-button">Explorar soluciones</a>
+                            <a href="/library" class="home-link">Leer Boletín IA</a>
                         </div>
                     </div>
-                    <div class="home-hero-foot home-wrap">
-                        <span>
-                            Tecnología con criterio humano.
-                        </span>
-                        <div class="hero-foot-controls">
-                            <span class="hero-orbit-hint">Arrastra la escena en 3D</span>
-                            <button type="button" class="hero-motion-btn" data-motion-toggle aria-pressed="false">
-                                Pausar animación
-                            </button>
-                            <a href="#herramientas-section" aria-label="Descubrir las soluciones de Hub Academia">
-                                <svg viewBox="0 0 24 24" aria-hidden="true">
-                                    <path d="M12 4v16m-6-6 6 6 6-6"/>
-                                </svg>
-                            </a>
-                        </div>
+                    <div class="particle-slot hero-particles" data-particle-scene="cloud" aria-hidden="true">
+                        <img class="particle-still" src="/assets/landing/particles/cloud.webp" alt="" width="900" height="700" fetchpriority="high" decoding="async">
                     </div>
+                    <div class="home-hero-foot">
+                        <button type="button" class="hero-motion-btn" data-motion-toggle aria-pressed="false" hidden>Pausar animación</button>
+                        <span class="hero-orbit-hint">Arrastra la nube para girarla</span>
+                    </div>
+                </div>
+            </section>
 
-                </section>
-            </div>
-            <!-- S02 / SOLUTIONS — Docentes, Salud, Flashcards; Tutor and Notes are shared. -->
+            <!-- S02 / SOLUCIONES -->
             <section id="herramientas-section" class="home-section home-products" aria-labelledby="products-title">
                 <div class="home-wrap">
-                    <header class="home-section-heading">
-                        <h2 id="products-title" data-reveal="rise">
-                            IA para tu trabajo.
-                        </h2>
-                        <p data-reveal="rise">
-                            Simulador docente, simulador médico y Flashcards. Tres formas de estudiar con Tutor IA y una libreta de Notas compartida.
-                        </p>
+                    <header class="section-intro" data-reveal="rise">
+                        <h2 id="products-title">Herramientas para tu práctica</h2>
+                        <p>Prepárate para tu examen, repasa con tarjetas y conserva tus explicaciones en un solo lugar.</p>
                     </header>
-                    <div class="product-story" id="product-story">
-                        <div class="product-stage-wrap">
-                            <div class="product-stage" id="tools-live-stage" data-ui>
-                                <div class="product-tabs" role="tablist" aria-label="Demostraciones de productos">
-                                    <button id="tab-docente" type="button" role="tab" aria-selected="true" aria-controls="peek-docente" data-product-tab="docente">
-                                        Docentes
-                                    </button>
-                                    <button id="tab-medico" type="button" role="tab" aria-selected="false" aria-controls="peek-medico" data-product-tab="medico" tabindex="-1">
-                                        Salud
-                                    </button>
-                                    <button id="tab-repaso" type="button" role="tab" aria-selected="false" aria-controls="peek-repaso" data-product-tab="repaso" tabindex="-1">
-                                        Flashcards
-                                    </button>
-                                </div>
-                                <div id="peek-docente" class="product-peek" role="tabpanel" aria-labelledby="tab-docente" tabindex="0" data-product-panel="docente">
-                                    <div class="preview-heading">
-                                        <span>
-                                            Simulador de exámenes docentes
-                                        </span>
-                                        <span class="demo-label">
-                                            Ejemplo de recorrido
-                                        </span>
-                                    </div>
-                                    <p class="preview-title">
-                                        Del caso pedagógico
-                                        <br>
-                                        al razonamiento.
-                                    </p>
-                                    <ol class="study-preview-flow">
-                                        <li>
-                                            <span>
-                                                Practica
-                                            </span>
-                                            <p>
-                                                Resuelve una casuística y revisa la explicación al estudiar o terminar el examen.
-                                            </p>
-                                        </li>
-                                        <li>
-                                            <span>
-                                                Profundiza con el Tutor IA
-                                            </span>
-                                            <p>
-                                                Pregunta por el fundamento de una alternativa o por la idea que necesitas reforzar.
-                                            </p>
-                                        </li>
-                                        <li>
-                                            <span>
-                                                Conserva tus apuntes
-                                            </span>
-                                            <p>
-                                                Guarda las respuestas del tutor en tus Notas para volver a ellas.
-                                            </p>
-                                        </li>
-                                    </ol>
-                                    <a class="home-link" href="/simulator-dashboard?context=EDUCACION">
-                                        Abrir simulador docente
-                                    </a>
-                                </div>
-                                <div id="peek-medico" class="product-peek" role="tabpanel" aria-labelledby="tab-medico" tabindex="0" data-product-panel="medico" hidden>
-                                    <div class="preview-heading">
-                                        <span>
-                                            Simulador de exámenes médicos
-                                        </span>
-                                        <span class="demo-label">
-                                            Ejemplo de recorrido
-                                        </span>
-                                    </div>
-                                    <p class="preview-title">
-                                        Entrena el criterio.
-                                        <br>
-                                        Revisa tus decisiones.
-                                    </p>
-                                    <ol class="study-preview-flow">
-                                        <li>
-                                            <span>
-                                                Prepara tu examen
-                                            </span>
-                                            <p>
-                                                Practica con el banco de preguntas del simulador de Salud y preparación SERUMS.
-                                            </p>
-                                        </li>
-                                        <li>
-                                            <span>
-                                                Consulta al Tutor IA
-                                            </span>
-                                            <p>
-                                                Profundiza en la explicación del caso durante el estudio o en la revisión del examen.
-                                            </p>
-                                        </li>
-                                        <li>
-                                            <span>
-                                                Construye tus Notas
-                                            </span>
-                                            <p>
-                                                Conserva los conceptos y explicaciones que quieras estudiar otra vez.
-                                            </p>
-                                        </li>
-                                    </ol>
-                                    <a class="home-link" href="/simulator-dashboard?context=MEDICINA">
-                                        Abrir simulador médico
-                                    </a>
-                                </div>
-                                <div id="peek-repaso" class="product-peek" role="tabpanel" aria-labelledby="tab-repaso" tabindex="0" data-product-panel="repaso" hidden>
-                                    <div class="preview-heading">
-                                        <span>
-                                            Repaso con Flashcards
-                                        </span>
-                                        <span class="demo-label">
-                                            Prueba una tarjeta
-                                        </span>
-                                    </div>
-                                    <div class="memory-card" id="memory-card">
-                                        <span id="memory-side">
-                                            Pregunta de ejemplo
-                                        </span>
-                                        <p id="memory-content">
-                                            ¿Qué busca la retroalimentación por descubrimiento?
-                                        </p>
-                                        <button type="button" id="memory-flip" class="preview-control" aria-pressed="false">
-                                            Ver respuesta
-                                        </button>
-                                    </div>
-                                    <div class="memory-schedule" aria-label="Ejemplo ilustrativo de intervalos de repaso">
-                                        <span>
-                                            Hoy
-                                        </span>
-                                        <span>
-                                            Próximo repaso
-                                        </span>
-                                        <span>
-                                            Memoria a largo plazo
-                                        </span>
-                                    </div>
-                                    <p class="preview-note">
-                                        En tus sesiones de repaso puedes consultar al Tutor IA sobre la tarjeta y guardar sus explicaciones en Notas. Esta tarjeta es solo una demostración local.
-                                    </p>
-                                </div>
-                            </div>
-                            <div class="product-story-meter" aria-hidden="true">
-                                <span>
-                                </span>
-                            </div>
+                    <article class="story-row story-row--docente">
+                        <div class="story-copy" data-reveal="rise">
+                            <p class="scene-label">Nombramiento y ascenso</p>
+                            <h3>Simulador docente</h3>
+                            <p>Practica con casuísticas pedagógicas y revisa el fundamento de las alternativas.</p>
+                            <a href="/simulator-dashboard?context=EDUCACION" class="home-link">Abrir simulador docente</a>
                         </div>
-                        <div class="product-chapters">
-                            <article class="product-chapter is-current" data-product-chapter="docente">
-                                <h3 data-reveal="rise">
-                                    Simulador
-                                    <br>
-                                    docente.
-                                </h3>
-                                <p data-reveal="rise">
-                                    Prepárate para los concursos del magisterio con casuísticas pedagógicas. Revisa tus respuestas, consulta al Tutor IA cuando el modo de estudio lo permita y guarda sus explicaciones en Notas.
-                                </p>
-                                <a href="/simulator-dashboard?context=EDUCACION" class="home-link">
-                                    Practicar para mi examen
-                                </a>
-                            </article>
-                            <article class="product-chapter" data-product-chapter="medico">
-                                <h3 data-reveal="rise">
-                                    Simulador
-                                    <br>
-                                    médico.
-                                </h3>
-                                <p data-reveal="rise">
-                                    Entrena para el SERUMS y refuerza tus conocimientos de Salud. Profundiza con el Tutor IA durante el estudio o al revisar el examen y conserva lo aprendido en tus Notas.
-                                </p>
-                                <a href="/simulator-dashboard?context=MEDICINA" class="home-link">
-                                    Practicar en Salud
-                                </a>
-                            </article>
-                            <article class="product-chapter" data-product-chapter="repaso">
-                                <h3 data-reveal="rise">
-                                    Repaso con
-                                    <br>
-                                    Flashcards.
-                                </h3>
-                                <p data-reveal="rise">
-                                    Estudia con tarjetas y repetición espaciada SM-2. Resuelve tus dudas con el Tutor IA integrado a cada sesión y guarda sus explicaciones en la misma libreta de Notas de tus simuladores.
-                                </p>
-                                <a href="/repaso?view=dashboard" class="home-link">
-                                    Abrir mis tarjetas
-                                </a>
-                            </article>
+                        <div class="story-visual particle-slot" data-particle-scene="docente" aria-hidden="true">
+                            <img class="particle-still" src="/assets/landing/particles/docente.webp" alt="" width="900" height="700" loading="lazy" decoding="async">
                         </div>
-                    </div>
-                    <div class="shared-study-tools" aria-label="Herramientas compartidas de estudio">
-                        <div>
-                            <h3>
-                                Tutor IA integrado
-                            </h3>
-                            <p>
-                                Acompaña el estudio en ambos simuladores y en tus sesiones de Flashcards, con el contexto de la pregunta o tarjeta que estás revisando.
-                            </p>
+                    </article>
+                    <article class="story-row story-row--medical">
+                        <div class="story-copy" data-reveal="rise">
+                            <p class="scene-label">Preparación para el SERUMS</p>
+                            <h3>Simulador médico</h3>
+                            <p>Resuelve casos clínicos y usa el análisis de tus respuestas para identificar las áreas que necesitas reforzar.</p>
+                            <a href="/simulator-dashboard?context=MEDICINA" class="home-link">Abrir simulador médico</a>
                         </div>
-                        <div>
-                            <h3>
-                                Tus Notas, conectadas
-                            </h3>
-                            <p>
-                                Las respuestas que guardes desde cualquiera de los tutores se reúnen en una sola libreta personal.
-                            </p>
-                            <a class="home-link" href="/repaso?view=notes">
-                                Abrir mis Notas
-                            </a>
+                        <div class="story-visual particle-slot" data-particle-scene="medico" aria-hidden="true">
+                            <img class="particle-still" src="/assets/landing/particles/medico.webp" alt="" width="900" height="700" loading="lazy" decoding="async">
                         </div>
-                    </div>
+                    </article>
+                    <article class="story-row story-row--flashcards">
+                        <div class="story-copy" data-reveal="rise">
+                            <h3>Repaso con Flashcards</h3>
+                            <p>Estudia con tus propios mazos o explora los de la comunidad. Cada respuesta ayuda a programar el próximo repaso.</p>
+                            <span class="scene-chip">Repetición espaciada SM-2</span>
+                            <a href="/repaso?view=dashboard" class="home-link">Abrir mis tarjetas</a>
+                        </div>
+                        <div class="story-visual particle-slot" data-particle-scene="flashcards" aria-hidden="true">
+                            <img class="particle-still" src="/assets/landing/particles/flashcards.webp" alt="" width="900" height="700" loading="lazy" decoding="async">
+                        </div>
+                    </article>
+                    <article class="story-row story-row--tutor">
+                        <div class="story-copy" data-reveal="rise">
+                            <h3>Tutor IA y Notas</h3>
+                            <p>Consulta dudas mientras estudias en los simuladores o en Flashcards. Puedes guardar las explicaciones del Tutor IA en tu libreta de Notas.</p>
+                            <a href="/notas" class="home-link">Abrir mis Notas</a>
+                        </div>
+                        <div class="story-visual particle-slot" data-particle-scene="tutor" aria-hidden="true">
+                            <img class="particle-still" src="/assets/landing/particles/tutor.webp" alt="" width="900" height="700" loading="lazy" decoding="async">
+                        </div>
+                    </article>
                 </div>
             </section>
-            <!-- S03 / EARLY CHILDHOOD -->
+
+            <!-- S03 / EDUCACIÓN INICIAL -->
             <section id="inicial-section" class="home-section home-inicial" aria-labelledby="inicial-title">
-                <div class="home-wrap inicial-intro">
-                    <h2 id="inicial-title" data-reveal="rise">
-                        Cada infancia,
-                        <br>
-                        su propio ritmo.
-                    </h2>
-                    <div>
-                        <p data-reveal="rise">
-                            IA al servicio de las maestras de Inicial. Conclusiones descriptivas para el Ciclo II, a partir de evidencias y con la mirada profesional de la docente.
-                        </p>
-                        <a href="https://docentes.hubacademia.com/" class="home-link" target="_blank" rel="noopener noreferrer">
-                            Explorar plataforma
-                            <span aria-hidden="true">
-                                ↗
-                            </span>
-                        </a>
+                <div class="home-wrap inicial-layout">
+                    <div class="inicial-intro" data-reveal="rise">
+                        <span class="scene-chip">Ciclo II · 3, 4 y 5 años</span>
+                        <h2 id="inicial-title">Educación Inicial</h2>
+                        <p>Organiza evidencias del aula por competencia y prepara conclusiones descriptivas para revisar y editar con tu criterio docente.</p>
+                        <a href="https://docentes.hubacademia.com/" class="home-button" target="_blank" rel="noopener noreferrer">Explorar plataforma Inicial</a>
                     </div>
-                </div>
-                <div class="inicial-scene home-wrap">
-                    <figure class="inicial-visual" data-reveal="image">
-                        <div class="editorial-media" data-media-slot="inicial">
-                            <picture>
-                                <source media="(max-width: 640px)" type="image/webp" srcset="/assets/landing/posters/web-v1/inicial-mobile.webp" sizes="100vw">
-                                <source type="image/webp" srcset="/assets/landing/posters/web-v1/inicial-desktop.webp" sizes="(min-width: 961px) 65vw, 100vw">
-                                <img src="/assets/landing/posters/web-v1/inicial-desktop.webp" alt="Escena ilustrativa de una docente que organiza sus observaciones de aprendizaje" width="1920" height="1080" loading="lazy" decoding="async" data-image-drift>
-                            </picture>
+                    <div class="story-visual particle-slot inicial-particles" data-particle-scene="inicial" aria-hidden="true">
+                        <img class="particle-still" src="/assets/landing/particles/inicial.webp" alt="" width="900" height="700" loading="lazy" decoding="async">
+                    </div>
+                    <dl class="inicial-example" aria-label="Ejemplo de conclusión descriptiva">
+                        <div>
+                            <dt>Observación de ejemplo</dt>
+                            <dd>Agrupa bloques por tamaño y explica por qué dejó una pieza aparte.</dd>
                         </div>
-                        <figcaption>
-                            Observar, registrar y acompañar.
-                            
-                        </figcaption>
-                    </figure>
-                    <form class="inicial-demo" id="inicial-demo" data-ui aria-labelledby="demo-title">
-                        <div class="preview-heading">
-                            <span id="demo-title">
-                                Conclusiones descriptivas
-                            </span>
-                            <span class="demo-label">
-                                Demo local
-                            </span>
+                        <div>
+                            <dt>Borrador para revisión docente</dt>
+                            <dd>Clasifica objetos por tamaño y explica el criterio que usó para agruparlos.</dd>
                         </div>
-                        <fieldset>
-                            <legend>
-                                Edad
-                            </legend>
-                            <div class="age-options">
-                                <label>
-                                    <input type="radio" name="demo-age" value="3">
-                                    <span>
-                                        3 años
-                                    </span>
-                                </label>
-                                <label>
-                                    <input type="radio" name="demo-age" value="4" checked>
-                                    <span>
-                                        4 años
-                                    </span>
-                                </label>
-                                <label>
-                                    <input type="radio" name="demo-age" value="5">
-                                    <span>
-                                        5 años
-                                    </span>
-                                </label>
-                            </div>
-                        </fieldset>
-                        <label class="demo-field" for="demo-competency">
-                            Competencia
-                            <select id="demo-competency" name="competency">
-                                <option value="identidad">
-                                    Construye su identidad
-                                </option>
-                                <option value="comunicacion">
-                                    Se comunica oralmente en su lengua materna
-                                </option>
-                                <option value="matematica">
-                                    Resuelve problemas de cantidad
-                                </option>
-                            </select>
-                        </label>
-                        <div class="demo-evidence">
-                            <span>
-                                Observación de ejemplo
-                            </span>
-                            <p id="demo-evidence">
-                                Reconoce cómo se siente y expresa sus preferencias durante el juego con sus compañeros.
-                            </p>
-                        </div>
-                        <button type="submit" class="home-button">
-                            Ver conclusión de ejemplo
-                        </button>
-                        <div class="demo-conclusion" role="status" aria-live="polite" aria-atomic="true">
-                            <span>
-                                Borrador para revisión docente
-                            </span>
-                            <p id="demo-conclusion">
-                                Reconoce algunas de sus emociones y comunica sus preferencias con mayor confianza. Continúa desarrollando recursos para expresar lo que necesita durante el juego compartido; se sugiere acompañarlo con preguntas y escucha atenta.
-                            </p>
-                        </div>
-                        <p class="preview-note">
-                            Ejemplos preparados para esta demo. La plataforma completa trabaja con tus evidencias; esta vista no envía datos ni genera una evaluación real.
-                        </p>
-                    </form>
+                    </dl>
                 </div>
             </section>
-            <!-- S04 / AI BULLETIN -->
+
+            <!-- S04 / BOLETÍN IA -->
             <section id="boletin-section" class="home-section home-bulletin" aria-labelledby="bulletin-title">
                 <div class="home-wrap bulletin-layout">
-                    <div class="bulletin-intro">
-                        <h2 id="bulletin-title" data-reveal="rise">
-                            Comprender la IA.
-                            <br>
-                            Decidir mejor.
-                        </h2>
-                        <p data-reveal="rise">
-                            Boletín de Inteligencia Artificial: noticias, investigación y lecturas para comprender su impacto en el Perú y el mundo.
-                        </p>
-                        <a class="home-link" href="/library">
-                            Explorar el Boletín IA
-                            <span aria-hidden="true">
-                                ↗
-                            </span>
+                    <div class="bulletin-intro" data-reveal="rise">
+                        <h2 id="bulletin-title">Boletín IA</h2>
+                        <p>Noticias y estudios sobre inteligencia artificial en el Perú y el mundo.</p>
+                    </div>
+                    <div class="story-visual particle-slot bulletin-particles" data-particle-scene="boletin" aria-hidden="true">
+                        <img class="particle-still" src="/assets/landing/particles/boletin.webp" alt="" width="900" height="700" loading="lazy" decoding="async">
+                    </div>
+                    <div id="landing-bulletin-preview" class="bulletin-preview-grid" aria-label="Publicaciones destacadas del Boletín IA">
+                        <a class="bulletin-preview-card bulletin-preview-card--lead" href="/library?type=noticia">
+                            <div class="bulletin-card-body">
+                                <span class="bulletin-card-meta">Noticias</span>
+                                <h3 class="bulletin-card-title">Novedades de inteligencia artificial</h3>
+                                <p class="bulletin-card-excerpt">Consulta las noticias y sus fuentes originales.</p>
+                            </div>
+                        </a>
+                        <a class="bulletin-preview-card" href="/library?type=paper">
+                            <div class="bulletin-card-body">
+                                <span class="bulletin-card-meta">Investigación</span>
+                                <h3 class="bulletin-card-title">Estudios sobre IA</h3>
+                                <p class="bulletin-card-excerpt">Explora los papers seleccionados para el boletín.</p>
+                            </div>
                         </a>
                     </div>
-                    <figure class="bulletin-art" data-reveal="image">
-                        <div class="editorial-media" data-media-slot="boletin">
-                            <picture>
-                                <source media="(max-width: 640px)" type="image/webp" srcset="/assets/landing/posters/web-v1/boletin-mobile.webp" sizes="100vw">
-                                <source type="image/webp" srcset="/assets/landing/posters/web-v1/boletin-desktop.webp" sizes="(min-width: 961px) 60vw, 100vw">
-                                <img src="/assets/landing/posters/web-v1/boletin-desktop.webp" alt="Composición editorial de documentos de investigación sobre papel y una mesa de grafito" width="1920" height="1080" loading="lazy" decoding="async" data-image-drift>
-                            </picture>
-                        </div>
-                        
-                    </figure>
-                    <div class="bulletin-topics">
-                        <article data-reveal="rise">
-                            <span>
-                                Gobernanza y ética
-                            </span>
-                            <h3>
-                                Las reglas también
-                                <br>
-                                construyen el futuro.
-                            </h3>
-                            <p>
-                                Leyes, políticas públicas y uso responsable de la inteligencia artificial, explicados con contexto y fuentes.
-                            </p>
-                        </article>
-                        <article data-reveal="rise">
-                            <span>
-                                Educación
-                            </span>
-                            <h3>
-                                El criterio docente
-                                <br>
-                                en la era de la IA.
-                            </h3>
-                            <p>
-                                Lecturas y experiencias sobre cómo integrar herramientas inteligentes sin perder la mirada pedagógica.
-                            </p>
-                        </article>
-                        <article data-reveal="rise">
-                            <span>
-                                Ciencia y salud
-                            </span>
-                            <h3>
-                                Avances que merecen
-                                <br>
-                                una buena explicación.
-                            </h3>
-                            <p>
-                                Investigación, nuevos modelos y aplicaciones profesionales, con atención a sus alcances y limitaciones.
-                            </p>
-                        </article>
-                    </div>
+                    <a class="home-link bulletin-more" href="/library">Leer el boletín completo</a>
                 </div>
             </section>
-            <!-- S05 / ROADMAP -->
-            <section id="vision-section" class="home-section home-vision" aria-labelledby="vision-title">
+
+            <!-- S05 / VISIÓN -->
+            <section id="vision-section" class="home-section home-vision" aria-labelledby="vision-title" data-active-stage="hoy">
                 <div class="home-wrap vision-layout">
-                    <div class="vision-anchor">
-                        <h2 id="vision-title" data-reveal="rise">
-                            Una visión
-                            <br>
-                            que crece.
-                        </h2>
-                        <p data-reveal="rise">
-                            Empezamos por herramientas útiles. Avanzamos hacia la formación y el desarrollo de soluciones de IA para instituciones y profesionales.
-                        </p>
-                        <div class="vision-dial" aria-hidden="true">
-                            <svg viewBox="0 0 200 200">
-                                <circle class="vision-dial-track" cx="100" cy="100" r="84"/>
-                                <circle class="vision-dial-fill" cx="100" cy="100" r="84"/>
-                            </svg>
-                            <span id="vision-dial-word">
-                                Aplicar
-                            </span>
+                    <div class="vision-intro" data-reveal="rise">
+                        <h2 id="vision-title">Nuestra visión</h2>
+                        <p>De las herramientas de estudio a la formación y al trabajo con instituciones peruanas.</p>
+                    </div>
+                    <div class="vision-visual" aria-hidden="true">
+                        <div class="particle-slot vision-particles" data-particle-scene="aprender">
+                            <img class="particle-still" src="/assets/landing/particles/aprender.webp" alt="" width="900" height="700" loading="lazy" decoding="async">
                         </div>
+                        <div class="vision-branch-light"></div>
                     </div>
-                    <ol class="vision-timeline">
-                        <li data-vision-step="Aplicar" class="is-current">
-                            <span class="vision-state">
-                                Disponible hoy
-                            </span>
-                            <h3>
-                                Soluciones
-                                <br>
-                                que ya puedes usar.
-                            </h3>
-                            <p>
-                                Educación Inicial, simuladores de exámenes, Tutor IA y Repaso con Notas: el punto de partida de nuestro ecosistema.
-                            </p>
-                            <a href="#herramientas-section" class="home-link">
-                                Conocer las herramientas
-                            </a>
-                        </li>
-                        <li data-vision-step="Aprender">
-                            <span class="vision-state">
-                                En nuestra hoja de ruta
-                            </span>
-                            <h3>
-                                Un campus
-                                <br>
-                                para aprender IA.
-                            </h3>
-                            <p>
-                                Formación asíncrona y talleres prácticos para llevar la inteligencia artificial al trabajo docente y profesional, con criterio y propósito.
-                            </p>
-                            <p class="vision-note">
-                                Próximamente. Todavía no disponible para inscripción.
-                            </p>
-                        </li>
-                        <li data-vision-step="Construir">
-                            <span class="vision-state">
-                                Proyección empresarial
-                            </span>
-                            <h3>
-                                Construir
-                                <br>
-                                junto a tu institución.
-                            </h3>
-                            <p>
-                                Asesorías, divulgación y un laboratorio de soluciones aplicadas al contexto peruano. Tecnología construida alrededor de necesidades concretas.
-                            </p>
-                            <a href="mailto:soporte@hubacademia.com?subject=Consulta%20institucional%20sobre%20IA" class="home-link">
-                                Conversar sobre tu proyecto
-                            </a>
-                        </li>
-                    </ol>
-                </div>
-            </section>
-            <!-- S06 / ACCESS PASSES -->
-            <section id="planes-section" class="home-section home-access" aria-labelledby="access-title">
-                <div class="home-wrap">
-                    <header class="home-section-heading">
-                        <h2 id="access-title" data-reveal="rise">
-                            Elige cómo avanzar.
-                        </h2>
-                        <p data-reveal="rise">
-                            Pases para Simuladores y Repaso con IA. Pago único vía Mercado Pago, sin renovación automática.
-                        </p>
-                    </header>
-                    <div class="access-plans">
-                        <article class="access-plan" data-reveal="rise">
-                            <h3>
-                                Acceso Libre
-                            </h3>
-                            <p class="access-price">
-                                <span>
-                                    S/
-                                </span>
-                                0
-                            </p>
-                            <p>
-                                Comienza con una cuenta gratuita.
-                            </p>
-                            <ul>
-                                <li>
-                                    10 créditos mensuales de práctica
-                                </li>
-                                <li>
-                                    Simulacros de prueba en modo estudio
-                                </li>
-                                <li>
-                                    Conoce las herramientas antes de elegir
-                                </li>
-                            </ul>
-                            <a href="/simulator-dashboard?context=EDUCACION" class="home-button home-button-secondary">
-                                Comenzar gratis
-                            </a>
-                        </article>
-                        <article class="access-plan" data-reveal="rise">
-                            <h3>
-                                Pase Bimestral
-                            </h3>
-                            <p class="access-price">
-                                <span>
-                                    S/
-                                </span>
-                                9.90
-                            </p>
-                            <p>
-                                60 días para construir tu hábito.
-                            </p>
-                            <ul>
-                                <li>
-                                    Simulacros ilimitados por 2 meses
-                                </li>
-                                <li>
-                                    Repaso SM-2 con mazos oficiales
-                                </li>
-                                <li>
-                                    Libreta de notas personales
-                                </li>
-                            </ul>
-                            <a href="/pricing" class="home-button home-button-secondary">
-                                Ver Pase Bimestral
-                            </a>
-                        </article>
-                        <article class="access-plan access-plan-featured" data-reveal="rise">
-                            <h3>
-                                Pase Cuatrimestral
-                            </h3>
-                            <p class="access-price">
-                                <span>
-                                    S/
-                                </span>
-                                24.90
-                            </p>
-                            <p>
-                                120 días de preparación acompañada.
-                            </p>
-                            <ul>
-                                <li>
-                                    Herramientas del Bimestral por 4 meses
-                                </li>
-                                <li>
-                                    Acompañamiento del Tutor IA
-                                </li>
-                                <li>
-                                    Analítica diagnóstica para tu práctica
-                                </li>
-                            </ul>
-                            <a href="/pricing" class="home-button">
-                                Ver Pase Cuatrimestral
-                            </a>
-                        </article>
+                    <div class="vision-roadmap">
+                        <ol aria-label="Etapas de Hub Academia">
+                            <li>
+                                <button class="vision-step" type="button" data-vision-stage="hoy" aria-pressed="true" disabled>
+                                    <span class="vision-status">Disponible hoy</span>
+                                    <span class="vision-step-title">Herramientas de estudio</span>
+                                    <span class="vision-step-detail">Evaluaciones, flashcards y Tutor IA con Notas.</span>
+                                </button>
+                            </li>
+                            <li>
+                                <button class="vision-step" type="button" data-vision-stage="formacion" aria-pressed="false" disabled>
+                                    <span class="vision-status">En preparación</span>
+                                    <span class="vision-step-title">Formación en IA aplicada</span>
+                                    <span class="vision-step-detail">Cursos y talleres para docentes y profesionales.</span>
+                                </button>
+                            </li>
+                            <li>
+                                <button class="vision-step" type="button" data-vision-stage="instituciones" aria-pressed="false" disabled>
+                                    <span class="vision-status">Proyección institucional</span>
+                                    <span class="vision-step-title">Soluciones para instituciones</span>
+                                    <span class="vision-step-detail">Proyectos adaptados a colegios y redes académicas.</span>
+                                </button>
+                            </li>
+                        </ol>
+                        <a href="mailto:soporte@hubacademia.com?subject=Consulta%20institucional%20sobre%20IA" class="home-link">Conversar sobre tu proyecto</a>
                     </div>
-                    <p class="access-scope">
-                        Estos pases corresponden a Simuladores y Repaso. Las condiciones de Educación Inicial se consultan en su propia plataforma.
-                    </p>
                 </div>
             </section>
         </main>
+
         <footer class="main-footer home-footer">
             <div class="footer-container footer-container--four">
                 <div class="footer-brand">
@@ -781,7 +318,12 @@
                         </li>
                         <li>
                             <a class="footer-link" href="/repaso">
-                                Repaso y Notas
+                                Flashcards SM-2
+                            </a>
+                        </li>
+                        <li>
+                            <a class="footer-link" href="/notas" rel="nofollow">
+                                Mis Notas
                             </a>
                         </li>
                     </ul>
@@ -815,7 +357,7 @@
                     <ul class="footer-links-list">
                         <li>
                             <a class="footer-link" href="/pricing">
-                                Pases de acceso
+                                Pases de estudio
                             </a>
                         </li>
                         <li>
@@ -849,17 +391,17 @@
         </footer>
         <!-- ChatComponent owns Hubi's dialog and floating button. Do not duplicate its IDs here. -->
         <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
-        <script src="/js/services/networkService.js?v=5df7c36bdf87" defer></script>
-        <script src="/js/services/authApiService.js?v=5df7c36bdf87" defer></script>
-        <script src="/js/services/analyticsApiService.js?v=5df7c36bdf87" defer></script>
-        <script src="/js/sessionManager.js?v=5df7c36bdf87" defer></script>
-        <script src="/js/ui/uiManager.js?v=5df7c36bdf87" defer></script>
-        <script src="/js/ui/hubiAvatar.js?v=5df7c36bdf87" defer></script>
-        <script src="/js/chat.js?v=5df7c36bdf87" defer></script>
-        <script src="/js/vendor/gsap-3.15.0/gsap.min.js?v=5df7c36bdf87" defer></script>
-        <script src="/js/vendor/gsap-3.15.0/ScrollTrigger.min.js?v=5df7c36bdf87" defer></script>
-        <script src="/js/app.js?v=5df7c36bdf87" defer></script>
+        <script src="/js/services/networkService.js?v=1574d86f896f" defer></script>
+        <script src="/js/services/authApiService.js?v=1574d86f896f" defer></script>
+        <script src="/js/services/analyticsApiService.js?v=1574d86f896f" defer></script>
+        <script src="/js/sessionManager.js?v=1574d86f896f" defer></script>
+        <script src="/js/ui/uiManager.js?v=1574d86f896f" defer></script>
+        <script src="/js/ui/hubiAvatar.js?v=1574d86f896f" defer></script>
+        <script src="/js/chat.js?v=1574d86f896f" defer></script>
+        <script src="/js/vendor/gsap-3.15.0/gsap.min.js?v=1574d86f896f" defer></script>
+        <script src="/js/vendor/gsap-3.15.0/ScrollTrigger.min.js?v=1574d86f896f" defer></script>
+        <script src="/js/app.js?v=1574d86f896f" defer></script>
         <!-- Landing modules; session and Hubi above remain shared with the application. -->
-        <script type="module" src="/js/landing-home.js?v=5df7c36bdf87"></script>
+        <script type="module" src="/js/landing-home.js?v=1574d86f896f"></script>
     </body>
 </html>
