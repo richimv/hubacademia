@@ -19,11 +19,15 @@ window.MarkdownRenderer = {
 
         let html = '';
         
-        // Determinar si el contenido ya es HTML (generado por TinyMCE u otro origen)
+        // Determinar si el contenido ya es HTML ANTES de normalizar negritas (evita falsos positivos si inicia con **...**)
         const isHtml = typeof processedText === 'string' && processedText.trimStart().startsWith('<');
 
+        // Normalizar delimitadores de negrita adyacentes a puntuación/comillas (ej. **'do'**, **'-s'**, **Texto**:)
+        // protegiendo bloques de código, código inline y etiquetas HTML.
+        const normalizedInput = this._normalizeStrongDelimiters(processedText);
+
         if (isHtml) {
-            html = processedText;
+            html = normalizedInput;
         } else if (window.marked && typeof window.marked.parse === 'function') {
             window.marked.setOptions({
                 gfm: true,
@@ -32,13 +36,13 @@ window.MarkdownRenderer = {
                 mangle: false
             });
             try {
-                html = window.marked.parse(processedText);
+                html = window.marked.parse(normalizedInput);
             } catch (err) {
                 console.error('❌ [MarkdownRenderer] Error con marked:', err);
-                html = this._basicRender(processedText);
+                html = this._basicRender(normalizedInput);
             }
         } else {
-            html = this._basicRender(processedText);
+            html = this._basicRender(normalizedInput);
         }
 
         // Pre-procesar tablas markdown contenidas en el HTML (TinyMCE/IA mix)
@@ -243,31 +247,81 @@ window.MarkdownRenderer = {
     },
 
     /**
+     * Normaliza negritas Markdown (***...*** y **...**) que tocan comillas o puntuación
+     * (ej. **'do'**, **'-s'**, **"texto"**, **El Verbo Auxiliar 'Do'**:) donde CommonMark/marked
+     * puede dejar asteriscos literales. Protege bloques de código, código inline y tags HTML.
+     */
+    _normalizeStrongDelimiters(text) {
+        if (!text || typeof text !== 'string' || !text.includes('**')) return text || '';
+
+        const protectedSegments = [];
+        const protect = (match) => {
+            const token = `%%STRONG_PROTECT_${protectedSegments.length}%%`;
+            protectedSegments.push(match);
+            return token;
+        };
+
+        // 1. Proteger bloques HTML <pre> y <code>, bloques cercados ``` / ~~~, código inline `...` y etiquetas HTML
+        let working = text
+            .replace(/<pre\b[^>]*>[\s\S]*?<\/pre>/gi, protect)
+            .replace(/<code\b[^>]*>[\s\S]*?<\/code>/gi, protect)
+            .replace(/(^|\n)(`{3,}|~{3,})[^\n]*\n[\s\S]*?\n\2[ \t]*(?=\n|$)/g, protect)
+            .replace(/(`+)([^\n`]+?)\1/g, protect)
+            .replace(/<[^>]+>/g, protect);
+
+        // 2. Convertir ***negrita+cursiva*** y **negrita** en una sola línea (sin espacios pegados a los asteriscos)
+        working = working
+            .replace(/(?<!\*)\*\*\*(?!\s)((?:[^*\n]|\*(?!\*\*))+?)(?<!\s)\*\*\*(?!\*)/g, '<strong><em>$1</em></strong>')
+            .replace(/(?<!\*)\*\*(?!\s)((?:[^*\n]|\*(?!\*))+?)(?<!\s)\*\*(?!\*)/g, '<strong>$1</strong>');
+
+        // 3. Restaurar segmentos protegidos en orden inverso
+        for (let i = protectedSegments.length - 1; i >= 0; i--) {
+            working = working.replace(`%%STRONG_PROTECT_${i}%%`, () => protectedSegments[i]);
+        }
+
+        return working;
+    },
+
+    /**
      * Renderizador básico (Regex) si marked.js no está cargado.
      */
     _basicRender(text) {
+        const codePlaceholders = [];
+        const stashCode = (html) => {
+            const token = `%%BASIC_CODE_${codePlaceholders.length}%%`;
+            codePlaceholders.push(html);
+            return token;
+        };
+
         let parsed = text
+            .replace(/```(?:[a-zA-Z0-9_-]*)\n?([\s\S]*?)```/g, (_, code) => stashCode(`<pre><code>${code}</code></pre>`))
+            .replace(/`([^`\n]+)`/g, (_, code) => stashCode(`<code>${code}</code>`))
             .replace(/\n{3,}/g, '\n\n')
             .replace(/^### (.*)$/gm, '<h3>$1</h3>')
             .replace(/^## (.*)$/gm, '<h2>$1</h2>')
             .replace(/^# (.*)$/gm, '<h1>$1</h1>')
-            .replace(/```([\s\S]*?)```/g, '<pre><code>$1</code></pre>')
             .replace(/^> (.*)$/gm, '<blockquote>$1</blockquote>')
-            // Listas ordenadas (1., 2., 3.)
-            .replace(/^\d+\.\s+(.*)$/gm, '<li>$1</li>')
-            .replace(/((?:<li>[\s\S]*?<\/li>\n?)+)/g, '<ol>$1</ol>')
+            // Listas ordenadas (1., 2., 3.) — marcador temporal para no colisionar con listas no ordenadas
+            .replace(/^\d+\.\s+(.*)$/gm, '<oli>$1</oli>')
+            .replace(/((?:<oli>[\s\S]*?<\/oli>\n?)+)/g, (block) => `<ol>${block.replace(/<\/?oli>/g, (t) => (t === '<oli>' ? '<li>' : '</li>'))}</ol>`)
             // Listas no ordenadas (anidadas y nivel 1) con soporte para guiones, asteriscos, más y viñetas
             .replace(/^(?: {4,}|\t\t)[\*\-\+\•·⁃◦] (.*)$/gm, '<li class="li-l3">$1</li>')
             .replace(/((?:<li class="li-l3">[\s\S]*?<\/li>)+)/g, '<ul class="ul-l3">$1</ul>')
             .replace(/^(?: {2,}|\t)[\*\-\+\•·⁃◦] (.*)$/gm, '<li class="li-l2">$1</li>')
             .replace(/((?:<li class="li-l2">[\s\S]*?<\/li>(?:<ul class="ul-l3">[\s\S]*?<\/ul>)?)+)/g, '<ul class="ul-l2">$1</ul>')
-            .replace(/^[\*\-\+\•·⁃◦] (.*)$/gm, '<li>$1</li>')
-            .replace(/((?:<li>[\s\S]*?<\/li>\n?)+)/g, '<ul>$1</ul>')
-            .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-            .replace(/\*(.*?)\*/g, '<em>$1</em>');
+            .replace(/^[\*\-\+\•·⁃◦] (.*)$/gm, '<uli>$1</uli>')
+            .replace(/((?:<uli>[\s\S]*?<\/uli>\n?)+)/g, (block) => `<ul>${block.replace(/<\/?uli>/g, (t) => (t === '<uli>' ? '<li>' : '</li>'))}</ul>`)
+            .replace(/(?<!\*)\*\*(?!\s)((?:[^*\n]|\*(?!\*))+?)(?<!\s)\*\*(?!\*)/g, '<strong>$1</strong>')
+            .replace(/(?<!\*)\*(?!\s)([^*\n]+?)(?<!\s)\*(?!\*)/g, '<em>$1</em>');
 
         // Reemplazar saltos de línea restantes que no estén dentro de listas o encabezados
-        return parsed.replace(/\n(?!(?:<\/li>|<\/ol>|<\/ul>|<\/h[1-6]>|<\/pre>))/g, '<br>');
+        parsed = parsed.replace(/\n(?!(?:<\/li>|<\/ol>|<\/ul>|<\/h[1-6]>|<\/pre>))/g, '<br>');
+
+        for (let i = codePlaceholders.length - 1; i >= 0; i--) {
+            parsed = parsed.replace(`%%BASIC_CODE_${i}%%`, () => codePlaceholders[i]);
+        }
+
+        return parsed;
     },
 
     /**
@@ -529,6 +583,7 @@ window.MarkdownRenderer = {
 
         mathExpressions.forEach(item => {
             let renderedMath = '';
+            let renderedByKatex = false;
 
             if (typeof window !== 'undefined' && window.katex && typeof window.katex.renderToString === 'function') {
                 try {
@@ -539,6 +594,7 @@ window.MarkdownRenderer = {
                         strict: 'ignore',
                         output: 'html'
                     });
+                    renderedByKatex = true;
                 } catch (err) {
                     console.warn('⚠️ [MarkdownRenderer] Error renderizando con KaTeX:', err.message);
                     renderedMath = `<span class="katex-math" data-math="${encodeURIComponent(item.expr)}" data-display="${item.display}">$${item.expr}$</span>`;
@@ -550,7 +606,9 @@ window.MarkdownRenderer = {
             }
 
             if (item.display) {
-                renderedMath = `<div class="katex-display-wrapper">${renderedMath}</div>`;
+                renderedMath = `<div class="katex-display-wrapper" data-latex="${encodeURIComponent(item.expr)}" contenteditable="false">${renderedMath}</div>`;
+            } else if (renderedByKatex) {
+                renderedMath = `<span class="katex-inline-wrapper" data-latex="${encodeURIComponent(item.expr)}" contenteditable="false">${renderedMath}</span>`;
             }
 
             restored = restored.replace(item.id, () => renderedMath);
@@ -578,9 +636,9 @@ window.MarkdownRenderer = {
                         strict: 'ignore',
                         output: 'html'
                     });
-                    el.outerHTML = isDisplay 
-                        ? `<div class="katex-display-wrapper">${rendered}</div>`
-                        : rendered;
+                    el.outerHTML = isDisplay
+                        ? `<div class="katex-display-wrapper" data-latex="${encodeURIComponent(raw)}" contenteditable="false">${rendered}</div>`
+                        : `<span class="katex-inline-wrapper" data-latex="${encodeURIComponent(raw)}" contenteditable="false">${rendered}</span>`;
                 } catch (e) {
                     console.warn('⚠️ [MarkdownRenderer] Error en renderMathInElement:', e);
                 }

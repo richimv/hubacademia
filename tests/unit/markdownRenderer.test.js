@@ -261,6 +261,63 @@ describe('MarkdownRenderer URL safety', () => {
         expect(renderedUnicode).toContain('<li>Punto dos</li>');
         expect(renderedUnicode).toContain('<li>Punto tres</li>');
     });
+
+    it('renders punctuation-adjacent bold asterisks (**\'do\'**, **\'-s\'**, **doesn\'t**, **El Verbo Auxiliar \'Do\'**:) with zero stray **', () => {
+        const userNote = [
+            '¡Excelente pregunta! Es fundamental entender por qué usamos **doesn\'t** en lugar de "not plays".',
+            '',
+            'La clave está en la estructura del **Present Simple** en inglés para oraciones negativas e interrogativas.',
+            '',
+            '1. **El Verbo Auxiliar \'Do\'**: En inglés, para formar oraciones negativas e interrogativas en **Present Simple**, necesitamos un verbo auxiliar. Este auxiliar es **\'do\'** (o su forma **\'does\'** para la tercera persona del singular: he, she, it).',
+            '',
+            '2. **La Regla de la \'-s\'**: El **Present Simple** tiene una regla especial: para la tercera persona del singular (he, she, it), el verbo principal en oraciones afirmativas se le añade una **\'-s\'**.'
+        ].join('\n');
+
+        // Simular marked.js estricto con CommonMark (que NO convierte **'do'** ni **'-s'** por puntuación adyacente)
+        window.marked = {
+            setOptions: jest.fn(),
+            parse: jest.fn((md) => `<p>${md}</p>`)
+        };
+
+        const rendered = window.MarkdownRenderer.render(userNote);
+        expect(rendered).toContain("<strong>doesn't</strong>");
+        expect(rendered).toContain('<strong>Present Simple</strong>');
+        expect(rendered).toContain("<strong>El Verbo Auxiliar 'Do'</strong>:");
+        expect(rendered).toContain("<strong>'do'</strong>");
+        expect(rendered).toContain("<strong>'does'</strong>");
+        expect(rendered).toContain("<strong>La Regla de la '-s'</strong>:");
+        expect(rendered).toContain("<strong>'-s'</strong>.");
+        expect(rendered).not.toContain('**');
+
+        // Nota que inicia directamente con **...** no debe disparar isHtml=true y saltarse marked.parse
+        const startsWithBold = '**Present Simple**: Tiempo verbal de rutinas.';
+        const renderedStart = window.MarkdownRenderer.render(startsWithBold);
+        expect(window.marked.parse).toHaveBeenCalledWith('<strong>Present Simple</strong>: Tiempo verbal de rutinas.');
+        expect(renderedStart).toContain('<strong>Present Simple</strong>: Tiempo verbal de rutinas.');
+    });
+
+    it('preserves literal ** inside inline code, fenced code blocks, LaTeX math, and spaced operators', () => {
+        window.katex = {
+            renderToString: jest.fn((expr) => `<span class="katex">${expr}</span>`)
+        };
+
+        const input = [
+            'Usa **usa `npm test` aquí** y ***"clave"*** en el texto.',
+            'Código inline: `**literal_inline**` y operador 2 ** 3 = 8.',
+            'Fórmula: $x^{**} + a ** b$.',
+            '```js',
+            'const label = "**\'do\'**";',
+            '```'
+        ].join('\n');
+
+        const rendered = window.MarkdownRenderer.render(input);
+        expect(rendered).toContain('<strong>usa <code>npm test</code> aquí</strong>');
+        expect(rendered).toContain('<strong><em>"clave"</em></strong>');
+        expect(rendered).toContain('<code>**literal_inline**</code>');
+        expect(rendered).toContain('2 ** 3 = 8');
+        expect(rendered).toContain('data-latex="x%5E%7B**%7D%20%2B%20a%20**%20b"');
+        expect(rendered).toContain('const label = "**\'do\'**";');
+    });
 });
 
 

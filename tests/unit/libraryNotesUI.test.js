@@ -227,8 +227,13 @@ describe('RepasoNotesUI Unit Tests', () => {
         expect(createdModal.attrs['aria-labelledby']).toBe('note-modal-header-text');
         expect(createdModal.innerHTML).not.toContain('max-width: 650px');
         expect(createdModal.innerHTML).toContain('note-modal-color-dot');
+        expect(createdModal.innerHTML).toContain('note-editor-rich');
+        expect(createdModal.innerHTML).toContain('contenteditable="true"');
+        expect(createdModal.innerHTML).toContain('note-editor-backing');
         expect(createdModal.innerHTML).toContain('note-editor-hint');
-        expect(createdModal.innerHTML).toContain("insertFormat('`', '`')");
+        expect(createdModal.innerHTML).not.toContain('Markdown');
+        expect(createdModal.innerHTML).toContain("applyRichFormat('code')");
+        expect(createdModal.innerHTML).toContain("applyRichFormat('ol')");
     });
 
     test('openNoteEditor renderiza cabecera editorial con metadatos y permite abrir directo en edición', () => {
@@ -353,5 +358,224 @@ describe('RepasoNotesUI Unit Tests', () => {
         listeners.keydown({ key: 'Escape', preventDefault: preventedNote });
         expect(preventedNote).toHaveBeenCalled();
         expect(closeSpy).toHaveBeenCalledTimes(1);
+    });
+
+    test('editor WYSIWYG muestra formato visual sin asteriscos ** crudos y preserva ida y vuelta al guardar', async () => {
+        jest.resetModules();
+
+        class MiniNode {
+            constructor(tagName = 'DIV') {
+                this.tagName = tagName.toUpperCase();
+                this.nodeType = this.tagName === '#TEXT' ? 3 : 1;
+                this.nodeValue = '';
+                this.childNodes = [];
+                this.parentNode = null;
+                this._attrs = new Map();
+                this.style = { setProperty: jest.fn() };
+                this._classes = new Set();
+                this.classList = {
+                    add: (...cls) => cls.forEach((c) => this._classes.add(c)),
+                    remove: (...cls) => cls.forEach((c) => this._classes.delete(c)),
+                    toggle: (c, force) => (force ? this._classes.add(c) : this._classes.delete(c)),
+                    contains: (c) => this._classes.has(c)
+                };
+                this.scrollTop = 0;
+            }
+            get className() { return Array.from(this._classes).join(' '); }
+            set className(val) { this._classes = new Set(String(val || '').split(/\s+/).filter(Boolean)); }
+            get children() { return this.childNodes.filter((n) => n.nodeType === 1); }
+            setAttribute(k, v) {
+                const key = k.toLowerCase();
+                if (key === 'class') this.className = v;
+                this._attrs.set(key, String(v));
+            }
+            getAttribute(k) { return this._attrs.get(k.toLowerCase()) || null; }
+            removeAttribute(k) { this._attrs.delete(k.toLowerCase()); }
+            get attributes() { return Array.from(this._attrs, ([name, value]) => ({ name, value })); }
+            appendChild(node) { node.parentNode = this; this.childNodes.push(node); }
+            removeChild(node) {
+                const idx = this.childNodes.indexOf(node);
+                if (idx > -1) { this.childNodes.splice(idx, 1); node.parentNode = null; }
+            }
+            insertBefore(node, ref) {
+                const idx = this.childNodes.indexOf(ref);
+                node.parentNode = this;
+                if (idx > -1) this.childNodes.splice(idx, 0, node);
+                else this.childNodes.push(node);
+            }
+            remove() { if (this.parentNode) this.parentNode.removeChild(this); }
+            contains(target) {
+                if (target === this) return true;
+                return this.childNodes.some((c) => c === target || (typeof c.contains === 'function' && c.contains(target)));
+            }
+            get textContent() {
+                if (this.nodeType === 3) return this.nodeValue;
+                return this.childNodes.map((c) => c.textContent).join('');
+            }
+            set textContent(val) {
+                this.childNodes = [];
+                const t = new MiniNode('#TEXT');
+                t.nodeValue = String(val || '');
+                this.appendChild(t);
+            }
+            set innerHTML(html) {
+                this.childNodes = [];
+                const str = String(html || '');
+                const stack = [this];
+                const tokenRegex = /<\/([a-zA-Z0-9]+)>|<([a-zA-Z0-9]+)([^>]*?)(\/?)>|([^<]+)/g;
+                let m;
+                const voidTags = new Set(['BR', 'HR', 'IMG', 'INPUT']);
+                while ((m = tokenRegex.exec(str)) !== null) {
+                    const top = stack[stack.length - 1];
+                    if (m[5]) {
+                        const txt = new MiniNode('#TEXT');
+                        txt.nodeValue = m[5];
+                        top.appendChild(txt);
+                    } else if (m[1]) {
+                        const closing = m[1].toUpperCase();
+                        for (let i = stack.length - 1; i > 0; i--) {
+                            if (stack[i].tagName === closing) {
+                                stack.length = i;
+                                break;
+                            }
+                        }
+                    } else if (m[2]) {
+                        const node = new MiniNode(m[2]);
+                        const attrRegex = /([a-zA-Z0-9:-]+)="([^"]*)"/g;
+                        let am;
+                        while ((am = attrRegex.exec(m[3] || '')) !== null) {
+                            node.setAttribute(am[1], am[2]);
+                        }
+                        top.appendChild(node);
+                        if (!m[4] && !voidTags.has(node.tagName)) {
+                            stack.push(node);
+                        }
+                    }
+                }
+            }
+            get innerHTML() {
+                if (this.nodeType === 3) return this.nodeValue;
+                const voidTags = new Set(['BR', 'HR', 'IMG', 'INPUT']);
+                return this.childNodes.map((c) => {
+                    if (c.nodeType === 3) return c.nodeValue;
+                    const attrs = c.attributes.map((a) => `${a.name}="${a.value}"`).join(' ');
+                    const attrStr = attrs ? ` ${attrs}` : '';
+                    if (voidTags.has(c.tagName)) return `<${c.tagName.toLowerCase()}${attrStr}>`;
+                    return `<${c.tagName.toLowerCase()}${attrStr}>${c.innerHTML}</${c.tagName.toLowerCase()}>`;
+                }).join('');
+            }
+            querySelectorAll(selector) {
+                const tags = selector.split(',').map((s) => s.trim().toLowerCase());
+                const out = [];
+                const walk = (n) => {
+                    if (n.nodeType === 1) {
+                        const tag = n.tagName.toLowerCase();
+                        if (tags.includes('*') || tags.includes(tag) || tags.some((sel) => sel.startsWith('.') && n.classList.contains(sel.slice(1)))) {
+                            out.push(n);
+                        }
+                    }
+                    n.childNodes.forEach(walk);
+                };
+                this.childNodes.forEach(walk);
+                return out;
+            }
+            querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
+            focus() {}
+        }
+
+        const elements = {};
+        [
+            'note-modal-overlay', 'note-modal-viewer', 'note-modal-editor',
+            'note-modal-header-text', 'note-modal-color-dot', 'note-modal-close',
+            'note-editor-title', 'note-editor-rich', 'note-editor-textarea',
+            'note-color-picker', 'note-view-actions', 'note-edit-actions',
+            'note-modal-save', 'note-modal-cancel'
+        ].forEach((id) => {
+            const el = new MiniNode('DIV');
+            el.id = id;
+            el.value = '';
+            elements[id] = el;
+        });
+
+        let savedPayload = null;
+        const execCommandMock = jest.fn();
+
+        global.document = {
+            activeElement: null,
+            createElement: (tag) => new MiniNode(tag),
+            getElementById: (id) => elements[id] || null,
+            querySelector: () => null,
+            querySelectorAll: () => [],
+            execCommand: execCommandMock,
+            queryCommandState: () => false,
+            body: { classList: { add: jest.fn(), remove: jest.fn() }, appendChild: jest.fn() }
+        };
+        global.window = {
+            location: { origin: 'https://www.hubacademia.com' },
+            escapeHtml: (s) => String(s || ''),
+            AppConfig: { API_URL: 'http://test' },
+            NetworkService: {
+                fetch: jest.fn(async (_url, opts) => {
+                    savedPayload = JSON.parse(opts.body);
+                    return { ok: true };
+                })
+            },
+            katex: {
+                renderToString: (expr) => `<span class="katex">${expr}</span>`
+            },
+            uiManager: { pushModalState: jest.fn(), popModalState: jest.fn(), showToast: jest.fn() }
+        };
+
+        require('../../src/presentation/public/js/utils/markdown-renderer');
+        const { RepasoNotesUI } = require('../../src/presentation/public/js/ui/repasoNotesUI');
+
+        const noteContent = [
+            "Usamos **doesn't** en **Present Simple** con fórmula $x^2 + 1$.",
+            "1. **El Verbo Auxiliar 'Do'**: Este auxiliar es **'do'** y **'does'**.",
+            "2. **La Regla de la '-s'**: Se añade una **'-s'**."
+        ].join('\n');
+
+        const instance = new RepasoNotesUI();
+        instance.service = {
+            loadFullLibrary: jest.fn().mockResolvedValue({ notes: [] }),
+            getLibraryData: () => ({
+                notes: [{
+                    id: 'n-grammar',
+                    title: 'Present Simple',
+                    content: noteContent,
+                    source_type: 'flashcard',
+                    color: '#10b981',
+                    created_at: '2026-11-29T12:00:00Z'
+                }]
+            })
+        };
+
+        // 1. Abrir directamente en edición: el editor visual NO debe mostrar asteriscos ** crudos
+        instance.openNoteEditor('n-grammar', { startInEditor: true });
+        expect(elements['note-editor-rich'].innerHTML).toContain("<strong>doesn't</strong>");
+        expect(elements['note-editor-rich'].innerHTML).toContain("<strong>'do'</strong>");
+        expect(elements['note-editor-rich'].innerHTML).toContain("<strong>'-s'</strong>");
+        expect(elements['note-editor-rich'].innerHTML).toContain('<ol>');
+        expect(elements['note-editor-rich'].innerHTML).not.toContain('**');
+
+        // 2. Botón de barra aplica formato visual real (execCommand) sin inyectar ** en el DOM
+        instance.applyRichFormat('bold');
+        expect(execCommandMock).toHaveBeenCalledWith('bold', false, null);
+
+        // 3. Guardar convierte el DOM enriquecido a Markdown limpio y conserva LaTeX y listas
+        await instance.saveNote();
+        expect(savedPayload).not.toBeNull();
+        expect(savedPayload.content).toContain("**doesn't**");
+        expect(savedPayload.content).toContain("**'do'**");
+        expect(savedPayload.content).toContain("**'-s'**");
+        expect(savedPayload.content).toContain('$x^2 + 1$');
+        expect(savedPayload.content).toContain("1. **El Verbo Auxiliar 'Do'**:");
+
+        // 4. Al volver a renderizar el contenido guardado, cero asteriscos ** visibles
+        const reRendered = window.MarkdownRenderer.render(savedPayload.content);
+        expect(reRendered).toContain("<strong>doesn't</strong>");
+        expect(reRendered).toContain("<strong>'do'</strong>");
+        expect(reRendered).toContain("<strong>'-s'</strong>");
+        expect(reRendered).not.toContain('**');
     });
 });

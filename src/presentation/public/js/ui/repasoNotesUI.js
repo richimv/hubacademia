@@ -19,6 +19,16 @@ const NOTE_COLOR_OPTIONS = [
     { hex: '#f59e0b', label: 'Ámbar' }
 ];
 
+const LEGACY_FORMAT_MAP = {
+    '**': 'bold',
+    '*': 'italic',
+    '### ': 'heading',
+    '- ': 'ul',
+    '1. ': 'ol',
+    '> ': 'quote',
+    '`': 'code'
+};
+
 class RepasoNotesUI {
     constructor() {
         this.service = window.libraryService;
@@ -107,6 +117,60 @@ class RepasoNotesUI {
                     this.openNoteEditor(noteId);
                 }
             }
+        });
+    }
+
+    _bindRichEditorEvents(richEl) {
+        if (!richEl || typeof richEl.addEventListener !== 'function') return;
+
+        richEl.addEventListener('input', () => {
+            this._syncRichToBacking();
+            this._updateToolbarStates();
+        });
+
+        richEl.addEventListener('keyup', () => this._updateToolbarStates());
+        richEl.addEventListener('mouseup', () => this._updateToolbarStates());
+        richEl.addEventListener('focus', () => this._updateToolbarStates());
+
+        richEl.addEventListener('keydown', (e) => {
+            const mod = e.ctrlKey || e.metaKey;
+            if (!mod) return;
+            const key = String(e.key || '').toLowerCase();
+            if (key === 'b') {
+                e.preventDefault();
+                this.applyRichFormat('bold');
+            } else if (key === 'i') {
+                e.preventDefault();
+                this.applyRichFormat('italic');
+            } else if (key === 'enter') {
+                e.preventDefault();
+                this.saveNote();
+            }
+        });
+
+        richEl.addEventListener('paste', (e) => {
+            e.preventDefault();
+            const text = e.clipboardData?.getData('text/plain') || '';
+            if (!text) return;
+
+            try {
+                if (typeof document.execCommand === 'function') {
+                    document.execCommand('insertText', false, text);
+                } else {
+                    const sel = window.getSelection?.();
+                    if (sel && sel.rangeCount > 0) {
+                        const range = sel.getRangeAt(0);
+                        range.deleteContents();
+                        range.insertNode(document.createTextNode(text));
+                        range.collapse(false);
+                    }
+                }
+            } catch (_) {
+                richEl.textContent = `${richEl.textContent || ''}${text}`;
+            }
+
+            this._syncRichToBacking();
+            this._updateToolbarStates();
         });
     }
 
@@ -260,7 +324,8 @@ class RepasoNotesUI {
     }
 
     _createNoteItemHTML(note) {
-        const preview = (note.content || '').substring(0, 140).replace(/[*#>\-\[\]`]/g, '').trim();
+        const plainPreview = this._toPlainPreview(note.content);
+        const preview = plainPreview.substring(0, 140).trim();
         const sourceMeta = this._getSourceMeta(note.source_type);
         const dateStr = this._formatNoteDate(note.created_at || note.updated_at, false);
         const color = this._resolveNoteColor(note);
@@ -280,13 +345,22 @@ class RepasoNotesUI {
                         </button>
                     </div>
                 </div>
-                <p class="note-card-preview">${this._escape(preview || 'Sin contenido...')}${note.content && note.content.length > 140 ? '...' : ''}</p>
+                <p class="note-card-preview">${this._escape(preview || 'Sin contenido...')}${plainPreview.length > 140 ? '...' : ''}</p>
                 <div class="note-card-footer">
                     <span class="note-card-badge">${sourceMeta.label}</span>
                     <span class="note-card-date">${dateStr}</span>
                 </div>
             </article>
         `;
+    }
+
+    _toPlainPreview(content) {
+        if (!content || typeof content !== 'string') return '';
+        return content
+            .replace(/<[^>]+>/g, ' ')
+            .replace(/[*#>`_~\[\]]/g, '')
+            .replace(/\s+/g, ' ')
+            .trim();
     }
 
     _escape(value) {
@@ -331,8 +405,7 @@ class RepasoNotesUI {
     }
 
     _estimateReadMinutes(content) {
-        if (!content || typeof content !== 'string') return 0;
-        const plain = content.replace(/[#>*`_\-\[\]()]/g, ' ').trim();
+        const plain = this._toPlainPreview(content);
         if (!plain) return 0;
         const words = plain.split(/\s+/).filter(Boolean).length;
         return Math.max(1, Math.ceil(words / 200));
@@ -376,19 +449,21 @@ class RepasoNotesUI {
                     <input type="text" id="note-editor-title" class="note-editor-title form-input" placeholder="Título de la nota" aria-label="Título de la nota">
                     <div class="note-editor-toolbar" role="toolbar" aria-label="Formato y color de la nota">
                         <div class="note-toolbar-group">
-                            <button type="button" class="note-toolbar-btn" onclick="window.repasoNotesUI.insertFormat('**', '**')" title="Negrita" aria-label="Negrita"><i class="fas fa-bold" aria-hidden="true"></i></button>
-                            <button type="button" class="note-toolbar-btn" onclick="window.repasoNotesUI.insertFormat('*', '*')" title="Cursiva" aria-label="Cursiva"><i class="fas fa-italic" aria-hidden="true"></i></button>
-                            <button type="button" class="note-toolbar-btn" onclick="window.repasoNotesUI.insertFormat('### ', '')" title="Subtítulo" aria-label="Subtítulo"><i class="fas fa-heading" aria-hidden="true"></i></button>
-                            <button type="button" class="note-toolbar-btn" onclick="window.repasoNotesUI.insertFormat('- ', '')" title="Lista" aria-label="Lista"><i class="fas fa-list-ul" aria-hidden="true"></i></button>
-                            <button type="button" class="note-toolbar-btn" onclick="window.repasoNotesUI.insertFormat('> ', '')" title="Cita" aria-label="Cita"><i class="fas fa-quote-left" aria-hidden="true"></i></button>
-                            <button type="button" class="note-toolbar-btn" onclick="window.repasoNotesUI.insertFormat('\`', '\`')" title="Código" aria-label="Código"><i class="fas fa-code" aria-hidden="true"></i></button>
+                            <button type="button" class="note-toolbar-btn" data-format-cmd="bold" aria-pressed="false" onmousedown="event.preventDefault()" onclick="window.repasoNotesUI.applyRichFormat('bold')" title="Negrita (Ctrl+B)" aria-label="Negrita"><i class="fas fa-bold" aria-hidden="true"></i></button>
+                            <button type="button" class="note-toolbar-btn" data-format-cmd="italic" aria-pressed="false" onmousedown="event.preventDefault()" onclick="window.repasoNotesUI.applyRichFormat('italic')" title="Cursiva (Ctrl+I)" aria-label="Cursiva"><i class="fas fa-italic" aria-hidden="true"></i></button>
+                            <button type="button" class="note-toolbar-btn" data-format-cmd="heading" aria-pressed="false" onmousedown="event.preventDefault()" onclick="window.repasoNotesUI.applyRichFormat('heading')" title="Subtítulo" aria-label="Subtítulo"><i class="fas fa-heading" aria-hidden="true"></i></button>
+                            <button type="button" class="note-toolbar-btn" data-format-cmd="ul" aria-pressed="false" onmousedown="event.preventDefault()" onclick="window.repasoNotesUI.applyRichFormat('ul')" title="Lista con viñetas" aria-label="Lista con viñetas"><i class="fas fa-list-ul" aria-hidden="true"></i></button>
+                            <button type="button" class="note-toolbar-btn" data-format-cmd="ol" aria-pressed="false" onmousedown="event.preventDefault()" onclick="window.repasoNotesUI.applyRichFormat('ol')" title="Lista numerada" aria-label="Lista numerada"><i class="fas fa-list-ol" aria-hidden="true"></i></button>
+                            <button type="button" class="note-toolbar-btn" data-format-cmd="quote" aria-pressed="false" onmousedown="event.preventDefault()" onclick="window.repasoNotesUI.applyRichFormat('quote')" title="Cita" aria-label="Cita"><i class="fas fa-quote-left" aria-hidden="true"></i></button>
+                            <button type="button" class="note-toolbar-btn" data-format-cmd="code" aria-pressed="false" onmousedown="event.preventDefault()" onclick="window.repasoNotesUI.applyRichFormat('code')" title="Código" aria-label="Código"><i class="fas fa-code" aria-hidden="true"></i></button>
                         </div>
                         <div class="note-color-picker" id="note-color-picker" role="group" aria-label="Color de etiqueta">
                             <input type="hidden" id="note-editor-color" value="">
                         </div>
                     </div>
-                    <textarea id="note-editor-textarea" class="note-editor-textarea form-input" placeholder="Escribe aquí tu nota..." aria-label="Contenido de la nota"></textarea>
-                    <p class="note-editor-hint">Admite formato Markdown y fórmulas matemáticas con LaTeX ($...$).</p>
+                    <div id="note-editor-rich" class="note-editor-rich markdown-content is-empty" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Contenido de la nota" data-placeholder="Escribe aquí tu nota..."></div>
+                    <textarea id="note-editor-textarea" class="note-editor-textarea note-editor-backing" aria-hidden="true" tabindex="-1"></textarea>
+                    <p class="note-editor-hint">Usa la barra superior para dar formato al texto (negrita, cursiva, subtítulos, listas o citas).</p>
                 </div>
 
                 <div class="modal-footer note-modal-footer">
@@ -412,6 +487,57 @@ class RepasoNotesUI {
                 if (e.target === modal) this.closeNoteModal();
             });
         }
+
+        const richEl = typeof document.getElementById === 'function' ? document.getElementById('note-editor-rich') : null;
+        this._bindRichEditorEvents(richEl);
+    }
+
+    _setEditorContent(rawContent = '') {
+        const content = String(rawContent || '');
+        const textareaInput = document.getElementById('note-editor-textarea');
+        const richEl = document.getElementById('note-editor-rich');
+
+        if (textareaInput) textareaInput.value = content;
+        if (richEl) {
+            richEl.innerHTML = content.trim() ? this._renderMarkdown(content) : '';
+            richEl.scrollTop = 0;
+            this._refreshRichEmptyState(richEl);
+        }
+    }
+
+    _refreshRichEmptyState(richEl) {
+        if (!richEl || !richEl.classList) return;
+        const hasMedia = typeof richEl.querySelector === 'function' && Boolean(richEl.querySelector('img, .katex, .katex-math, table, hr'));
+        const text = String(richEl.textContent || '').replace(/\u200B/g, '').trim();
+        const isEmpty = !text && !hasMedia;
+        if (typeof richEl.classList.toggle === 'function') {
+            richEl.classList.toggle('is-empty', isEmpty);
+        }
+    }
+
+    _syncRichToBacking() {
+        const richEl = document.getElementById('note-editor-rich');
+        const textareaInput = document.getElementById('note-editor-textarea');
+        if (!richEl) return;
+
+        this._refreshRichEmptyState(richEl);
+        const markdown = this._htmlToMarkdown(richEl);
+        if (textareaInput) {
+            textareaInput.value = markdown;
+        }
+        return markdown;
+    }
+
+    _getEditorContent() {
+        const richEl = document.getElementById('note-editor-rich');
+        const textareaInput = document.getElementById('note-editor-textarea');
+
+        if (richEl) {
+            const serialized = this._htmlToMarkdown(richEl).trim();
+            if (textareaInput) textareaInput.value = serialized;
+            return serialized;
+        }
+        return textareaInput ? String(textareaInput.value || '').trim() : '';
     }
 
     openNoteModal(noteId = null) {
@@ -430,7 +556,6 @@ class RepasoNotesUI {
         const viewer = document.getElementById('note-modal-viewer');
         const headerText = document.getElementById('note-modal-header-text');
         const titleInput = document.getElementById('note-editor-title');
-        const textareaInput = document.getElementById('note-editor-textarea');
 
         if (noteId) {
             const data = this.service ? this.service.getLibraryData() : { notes: [] };
@@ -443,7 +568,7 @@ class RepasoNotesUI {
             const readMins = this._estimateReadMinutes(note.content);
 
             if (titleInput) titleInput.value = note.title || '';
-            if (textareaInput) textareaInput.value = note.content || '';
+            this._setEditorContent(note.content || '');
             this._renderColorOptions(note.color || resolvedColor);
             this._setModalAccent(resolvedColor);
 
@@ -475,7 +600,7 @@ class RepasoNotesUI {
             }
         } else {
             if (titleInput) titleInput.value = '';
-            if (textareaInput) textareaInput.value = '';
+            this._setEditorContent('');
             this._renderColorOptions('#64748b');
             this._setModalAccent('#64748b');
             if (headerText) headerText.textContent = 'Nueva Nota';
@@ -568,6 +693,7 @@ class RepasoNotesUI {
         if (titleInput && typeof titleInput.focus === 'function') {
             titleInput.focus();
         }
+        this._updateToolbarStates();
     }
 
     switchToViewer() {
@@ -586,34 +712,420 @@ class RepasoNotesUI {
         if (viewActions?.style) viewActions.style.display = 'flex';
         if (editActions?.style) editActions.style.display = 'none';
 
-        if (headerText && this.service) {
+        if (this.service) {
             const data = this.service.getLibraryData() || {};
             const note = (data.notes || []).find((n) => n.id == this.editingNoteId);
             if (note) {
-                headerText.textContent = this._getSourceMeta(note.source_type).modalTitle;
+                if (headerText) headerText.textContent = this._getSourceMeta(note.source_type).modalTitle;
                 this._setModalAccent(this._resolveNoteColor(note));
+                const titleInput = document.getElementById('note-editor-title');
+                if (titleInput) titleInput.value = note.title || '';
+                this._setEditorContent(note.content || '');
             }
         }
     }
 
-    insertFormat(prefix, suffix) {
+    /**
+     * Aplica formato visual directamente sobre el editor enriquecido (#note-editor-rich).
+     * @param {'bold'|'italic'|'heading'|'ul'|'ol'|'quote'|'code'} command
+     */
+    applyRichFormat(command) {
+        const richEl = document.getElementById('note-editor-rich');
+        if (!richEl) return;
+
+        this._ensureSelectionInsideEditor(richEl);
+
+        try {
+            switch (command) {
+                case 'bold':
+                    if (typeof document.execCommand === 'function') document.execCommand('bold', false, null);
+                    break;
+                case 'italic':
+                    if (typeof document.execCommand === 'function') document.execCommand('italic', false, null);
+                    break;
+                case 'ul':
+                    if (typeof document.execCommand === 'function') document.execCommand('insertUnorderedList', false, null);
+                    break;
+                case 'ol':
+                    if (typeof document.execCommand === 'function') document.execCommand('insertOrderedList', false, null);
+                    break;
+                case 'heading': {
+                    const existingHeading = this._closestInEditor(richEl, 'H1,H2,H3,H4');
+                    if (typeof document.execCommand === 'function') {
+                        document.execCommand('formatBlock', false, existingHeading ? 'P' : 'H3');
+                    }
+                    break;
+                }
+                case 'quote': {
+                    const existingQuote = this._closestInEditor(richEl, 'BLOCKQUOTE');
+                    if (existingQuote) {
+                        this._unwrapElement(existingQuote);
+                    } else if (typeof document.execCommand === 'function') {
+                        document.execCommand('formatBlock', false, 'BLOCKQUOTE');
+                    }
+                    break;
+                }
+                case 'code':
+                    this._toggleInlineCode(richEl);
+                    break;
+                default:
+                    break;
+            }
+        } catch (err) {
+            console.warn('[RepasoNotesUI] No se pudo aplicar formato:', command, err);
+        }
+
+        this._syncRichToBacking();
+        this._updateToolbarStates();
+    }
+
+    /**
+     * Compatibilidad con invocaciones previas basadas en prefijos Markdown.
+     */
+    insertFormat(prefix, suffix = '') {
+        const richEl = document.getElementById('note-editor-rich');
+        const mappedCmd = LEGACY_FORMAT_MAP[prefix];
+        if (richEl && mappedCmd) {
+            this.applyRichFormat(mappedCmd);
+            return;
+        }
+
         const textarea = document.getElementById('note-editor-textarea');
         if (!textarea) return;
-        const start = textarea.selectionStart;
-        const end = textarea.selectionEnd;
-        const text = textarea.value;
+        const start = textarea.selectionStart || 0;
+        const end = textarea.selectionEnd || 0;
+        const text = textarea.value || '';
         const selected = text.substring(start, end);
 
         textarea.value = text.substring(0, start) + prefix + selected + suffix + text.substring(end);
-        textarea.focus();
-        textarea.setSelectionRange(start + prefix.length, end + prefix.length);
+        textarea.focus?.();
+        textarea.setSelectionRange?.(start + prefix.length, end + prefix.length);
+    }
+
+    _ensureSelectionInsideEditor(richEl) {
+        if (!richEl) return;
+        if (typeof richEl.focus === 'function') richEl.focus();
+
+        const sel = typeof window !== 'undefined' ? window.getSelection?.() : null;
+        if (!sel) return;
+
+        const isInside = sel.rangeCount > 0 && richEl.contains?.(sel.anchorNode);
+        if (!isInside && typeof document.createRange === 'function') {
+            const range = document.createRange();
+            range.selectNodeContents(richEl);
+            range.collapse(false);
+            sel.removeAllRanges();
+            sel.addRange(range);
+        }
+    }
+
+    _closestInEditor(richEl, selector) {
+        const sel = typeof window !== 'undefined' ? window.getSelection?.() : null;
+        if (!sel || !sel.anchorNode) return null;
+        const node = sel.anchorNode.nodeType === 3 ? sel.anchorNode.parentNode : sel.anchorNode;
+        if (!node || typeof node.closest !== 'function') return null;
+        const found = node.closest(selector);
+        return found && richEl.contains?.(found) && found !== richEl ? found : null;
+    }
+
+    _unwrapElement(el) {
+        if (!el || !el.parentNode) return;
+        const parent = el.parentNode;
+        while (el.firstChild) {
+            parent.insertBefore(el.firstChild, el);
+        }
+        parent.removeChild(el);
+    }
+
+    _toggleInlineCode(richEl) {
+        const existingCode = this._closestInEditor(richEl, 'CODE');
+        if (existingCode && existingCode.parentNode?.tagName !== 'PRE') {
+            this._unwrapElement(existingCode);
+            return;
+        }
+
+        const sel = typeof window !== 'undefined' ? window.getSelection?.() : null;
+        if (!sel || sel.rangeCount === 0) return;
+
+        const range = sel.getRangeAt(0);
+        if (!richEl.contains?.(range.commonAncestorContainer)) return;
+
+        const codeEl = document.createElement('code');
+        if (range.collapsed) {
+            codeEl.textContent = 'código';
+            range.insertNode(codeEl);
+            const innerRange = document.createRange();
+            innerRange.selectNodeContents(codeEl);
+            sel.removeAllRanges();
+            sel.addRange(innerRange);
+        } else {
+            const fragment = range.extractContents();
+            codeEl.appendChild(fragment);
+            range.insertNode(codeEl);
+            const afterRange = document.createRange();
+            afterRange.setStartAfter(codeEl);
+            afterRange.collapse(true);
+            sel.removeAllRanges();
+            sel.addRange(afterRange);
+        }
+    }
+
+    _updateToolbarStates() {
+        if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return;
+        const richEl = document.getElementById('note-editor-rich');
+        if (!richEl) return;
+
+        const queryState = (cmd) => {
+            try {
+                return typeof document.queryCommandState === 'function' ? Boolean(document.queryCommandState(cmd)) : false;
+            } catch (_) {
+                return false;
+            }
+        };
+
+        const states = {
+            bold: queryState('bold'),
+            italic: queryState('italic'),
+            ul: queryState('insertUnorderedList'),
+            ol: queryState('insertOrderedList'),
+            heading: Boolean(this._closestInEditor(richEl, 'H1,H2,H3,H4')),
+            quote: Boolean(this._closestInEditor(richEl, 'BLOCKQUOTE')),
+            code: Boolean(this._closestInEditor(richEl, 'CODE'))
+        };
+
+        document.querySelectorAll('.note-toolbar-btn[data-format-cmd]').forEach((btn) => {
+            const cmd = btn.dataset?.formatCmd;
+            const active = Boolean(states[cmd]);
+            btn.classList?.toggle('is-active', active);
+            btn.setAttribute?.('aria-pressed', active ? 'true' : 'false');
+        });
+    }
+
+    /**
+     * Convierte el DOM visual del editor enriquecido a Markdown limpio preservando
+     * negrita, cursiva, encabezados, listas, citas, código, tablas y fórmulas LaTeX.
+     * @param {HTMLElement|string} source
+     * @returns {string}
+     */
+    _htmlToMarkdown(source) {
+        if (!source) return '';
+
+        let root = source;
+        if (typeof source === 'string') {
+            if (typeof document === 'undefined' || typeof document.createElement !== 'function') {
+                return source.trim();
+            }
+            const wrapper = document.createElement('div');
+            wrapper.innerHTML = source;
+            root = wrapper;
+        } else if (!Array.isArray(source.childNodes) && (!source.childNodes || typeof source.childNodes.length !== 'number')) {
+            if (typeof source.innerHTML === 'string' && typeof document?.createElement === 'function') {
+                const wrapper = document.createElement('div');
+                wrapper.innerHTML = source.innerHTML;
+                root = wrapper;
+            } else {
+                return String(source.textContent || '').trim();
+            }
+        }
+
+        const raw = this._serializeChildren(root, { inStrong: false, inEm: false, listDepth: 0 });
+        return raw
+            .replace(/\r\n/g, '\n')
+            .replace(/[ \t]+\n/g, '\n')
+            .replace(/\n{3,}/g, '\n\n')
+            .trim();
+    }
+
+    _serializeChildren(node, ctx) {
+        if (!node || !node.childNodes) return '';
+        const children = Array.from(node.childNodes);
+        return children.map((child, idx) => this._serializeNode(child, ctx, idx === children.length - 1)).join('');
+    }
+
+    _wrapInlineMarker(text, marker) {
+        if (!text || !text.trim()) return text || '';
+        const leading = (text.match(/^\s*/) || [''])[0];
+        const trailing = (text.match(/\s*$/) || [''])[0];
+        const core = text.trim();
+        return `${leading}${marker}${core}${marker}${trailing}`;
+    }
+
+    _serializeTable(tableNode, ctx) {
+        if (!tableNode || typeof tableNode.querySelectorAll !== 'function') return '';
+        const rows = Array.from(tableNode.querySelectorAll('tr'));
+        if (rows.length === 0) return '';
+
+        const grid = rows.map((tr) =>
+            Array.from(tr.children || tr.childNodes || [])
+                .filter((cell) => /^(TH|TD)$/i.test(cell.tagName || ''))
+                .map((cell) => this._serializeChildren(cell, ctx).replace(/\n+/g, '<br>').replace(/\|/g, '\\|').trim())
+        ).filter((r) => r.length > 0);
+
+        if (grid.length === 0) return '';
+
+        const colCount = Math.max(...grid.map((r) => r.length));
+        const padRow = (r) => {
+            const cells = [...r];
+            while (cells.length < colCount) cells.push('');
+            return `| ${cells.join(' | ')} |`;
+        };
+
+        const header = padRow(grid[0]);
+        const separator = `| ${Array(colCount).fill('---').join(' | ')} |`;
+        const body = grid.slice(1).map(padRow);
+
+        return `\n\n${[header, separator, ...body].join('\n')}\n\n`;
+    }
+
+    _serializeList(listNode, ordered, ctx) {
+        const directChildren = Array.from(listNode.childNodes || []);
+        const indent = '  '.repeat(ctx.listDepth || 0);
+        const lines = [];
+        let itemNumber = 0;
+
+        directChildren.forEach((child) => {
+            const tag = (child.tagName || '').toUpperCase();
+            if (tag === 'LI') {
+                itemNumber += 1;
+                const marker = ordered ? `${itemNumber}. ` : '- ';
+                const innerChildren = Array.from(child.childNodes || []);
+                const mainParts = [];
+                const nestedParts = [];
+
+                innerChildren.forEach((sub) => {
+                    const subTag = (sub.tagName || '').toUpperCase();
+                    if (subTag === 'UL' || subTag === 'OL') {
+                        nestedParts.push(this._serializeList(sub, subTag === 'OL', { ...ctx, listDepth: (ctx.listDepth || 0) + 1 }));
+                    } else {
+                        mainParts.push(this._serializeNode(sub, ctx, false));
+                    }
+                });
+
+                const mainText = mainParts.join('').replace(/\n{2,}/g, '\n').trim();
+                const nestedText = nestedParts.filter(Boolean).join('\n');
+                lines.push(nestedText ? `${indent}${marker}${mainText}\n${nestedText}` : `${indent}${marker}${mainText}`);
+            } else if (tag === 'UL' || tag === 'OL') {
+                // Soporta listas anidadas directas emitidas por contenteditable en algunos navegadores
+                const nested = this._serializeList(child, tag === 'OL', { ...ctx, listDepth: (ctx.listDepth || 0) + 1 });
+                if (nested) lines.push(nested);
+            }
+        });
+
+        if (lines.length === 0) return '';
+        const block = lines.join('\n');
+        return ctx.listDepth > 0 ? block : `\n\n${block}\n\n`;
+    }
+
+    _serializeNode(node, ctx, isLastChild) {
+        if (!node) return '';
+
+        // Text node (nodeType === 3 o MockNode '#TEXT')
+        if (node.nodeType === 3 || node.tagName === '#TEXT') {
+            return String(node.nodeValue || '')
+                .replace(/\u00A0/g, ' ')
+                .replace(/\u200B/g, '');
+        }
+
+        const tag = String(node.tagName || '').toUpperCase();
+        if (!tag) return '';
+
+        // Preservar fórmulas LaTeX sin degradar el DOM de KaTeX
+        const rawLatex = typeof node.getAttribute === 'function'
+            ? (node.getAttribute('data-latex') || node.getAttribute('data-math'))
+            : null;
+        if (rawLatex) {
+            let decoded = rawLatex;
+            try { decoded = decodeURIComponent(rawLatex); } catch (_) { /* mantener literal */ }
+            const isDisplay = node.classList?.contains?.('katex-display-wrapper')
+                || (typeof node.className === 'string' && node.className.includes('katex-display-wrapper'))
+                || (typeof node.getAttribute === 'function' && node.getAttribute('data-display') === 'true');
+            return isDisplay ? `\n\n$$\n${decoded}\n$$\n\n` : `$${decoded}$`;
+        }
+
+        if (tag === 'BR') {
+            return isLastChild ? '' : '\n';
+        }
+
+        if (tag === 'HR') {
+            return '\n\n---\n\n';
+        }
+
+        if (tag === 'IMG') {
+            const src = node.getAttribute?.('src') || '';
+            const alt = node.getAttribute?.('alt') || '';
+            return src ? `![${alt}](${src})` : '';
+        }
+
+        if (tag === 'PRE') {
+            const codeText = String(node.textContent || '').replace(/\u00A0/g, ' ').replace(/\n$/, '');
+            return `\n\n\`\`\`\n${codeText}\n\`\`\`\n\n`;
+        }
+
+        if (tag === 'CODE') {
+            const codeText = String(node.textContent || '').replace(/\u00A0/g, ' ').replace(/\u200B/g, '');
+            if (!codeText) return '';
+            return codeText.includes('`') ? `\`\` ${codeText} \`\`` : `\`${codeText}\``;
+        }
+
+        if (tag === 'STRONG' || tag === 'B') {
+            const inner = this._serializeChildren(node, { ...ctx, inStrong: true });
+            return ctx.inStrong ? inner : this._wrapInlineMarker(inner, '**');
+        }
+
+        if (tag === 'EM' || tag === 'I') {
+            const inner = this._serializeChildren(node, { ...ctx, inEm: true });
+            return ctx.inEm ? inner : this._wrapInlineMarker(inner, '*');
+        }
+
+        if (tag === 'A') {
+            const href = node.getAttribute?.('href') || '';
+            const label = this._serializeChildren(node, ctx).trim();
+            if (!href) return label;
+            return label && label !== href ? `[${label}](${href})` : href;
+        }
+
+        if (/^H[1-6]$/.test(tag)) {
+            const level = Number(tag.charAt(1));
+            const inner = this._serializeChildren(node, ctx).replace(/\n+/g, ' ').trim();
+            return inner ? `\n\n${'#'.repeat(level)} ${inner}\n\n` : '';
+        }
+
+        if (tag === 'BLOCKQUOTE') {
+            const inner = this._serializeChildren(node, ctx).trim();
+            if (!inner) return '';
+            const quoted = inner.split('\n').map((line) => `> ${line}`).join('\n');
+            return `\n\n${quoted}\n\n`;
+        }
+
+        if (tag === 'UL') {
+            return this._serializeList(node, false, ctx);
+        }
+
+        if (tag === 'OL') {
+            return this._serializeList(node, true, ctx);
+        }
+
+        if (tag === 'TABLE') {
+            return this._serializeTable(node, ctx);
+        }
+
+        if (tag === 'DIV' && typeof node.className === 'string' && node.className.includes('table-wrapper')) {
+            const table = typeof node.querySelector === 'function' ? node.querySelector('table') : null;
+            return table ? this._serializeTable(table, ctx) : this._serializeChildren(node, ctx);
+        }
+
+        if (tag === 'P' || tag === 'DIV') {
+            const inner = this._serializeChildren(node, ctx).trim();
+            return inner ? `\n\n${inner}\n\n` : '';
+        }
+
+        return this._serializeChildren(node, ctx);
     }
 
     async saveNote() {
         const titleEl = document.getElementById('note-editor-title');
-        const contentEl = document.getElementById('note-editor-textarea');
         const title = (titleEl ? titleEl.value.trim() : '') || 'Nota sin título';
-        const content = contentEl ? contentEl.value.trim() : '';
+        const content = this._getEditorContent();
 
         if (!content) {
             if (window.uiManager) window.uiManager.showToast('El contenido de la nota no puede estar vacío.');
