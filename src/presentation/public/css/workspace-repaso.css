@@ -183,6 +183,11 @@
     transform: scale(0.96);
 }
 
+.workspace-page[data-workspace="repaso"] :is(#deck-content-area, #folder-view, #subdecks-container, #cards-container, #dashboard-view, #community-view) {
+    min-width: 0;
+    max-width: 100%;
+}
+
 .workspace-page[data-workspace="repaso"] .decks-grid {
     gap: 1.45rem 1.15rem;
 }
@@ -211,6 +216,7 @@
     }
 
     .workspace-page[data-workspace="repaso"] .decks-grid {
+        grid-template-columns: minmax(0, 1fr) !important;
         gap: 0.6rem;
     }
 

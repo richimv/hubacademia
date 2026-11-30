@@ -151,7 +151,10 @@ describe('Repaso Frontend Redesign, Security Gating & Dead-Code Cleanup', () => 
 
             expect(repasoCss).toContain('.deck-card:not(.add-deck-card)::before');
             expect(repasoCss).toContain('.cards-grid-list');
+            expect(repasoCss).toContain('grid-template-columns: minmax(0, 1fr) !important;');
+            expect(repasoCss).toContain('color-scheme: dark;');
             expect(wsRepasoCss).toContain('.tree-content.active');
+            expect(wsRepasoCss).toContain('grid-template-columns: minmax(0, 1fr) !important;');
             expect(wsRepasoCss).not.toContain('var(--primary-glow)');
         });
 
