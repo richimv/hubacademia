@@ -398,27 +398,6 @@ class AnalyticsRepository {
     async getAllFeedbackRaw() {
         return [];
     }
-
-    async getHeatmapDataRaw(userId, deckId = null) {
-        const params = [userId];
-        let cardQuery = `
-            SELECT to_char(last_reviewed_at, 'YYYY-MM-DD') as day, COUNT(*) as count
-            FROM user_flashcards
-            WHERE user_id = $1 AND last_reviewed_at IS NOT NULL
-        `;
-
-        if (deckId) {
-            cardQuery += ` AND deck_id = $2`;
-            params.push(deckId);
-        }
-
-        cardQuery += ` GROUP BY day`;
-
-        const cardRes = await db.query(cardQuery, params);
-        return {
-            cardResRows: cardRes.rows
-        };
-    }
 }
 
 module.exports = AnalyticsRepository;

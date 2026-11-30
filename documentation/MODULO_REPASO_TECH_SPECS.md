@@ -523,9 +523,24 @@ Se ha realizado una reingeniería del flujo de navegación y persistencia para s
   - `DeckService.cloneDeck` delega la lectura del mazo público, verificación de clon previo y conteo de clonaciones en 24h a `FlashcardRepository` (`getPublicDeckForClone`, `hasUserClonedDeck`, `countDailyClones`).
   - `DeckService.isMediaInUse` delega la verificación de referencias activas directamente a `FlashcardRepository.isMediaInUse(url)`.
 
+- **Hardening Backend de Repaso: Retiro de Guía/Estadísticas de Mazo, Publicación Exclusiva Admin y Clonación Atómica (V49 - 29 de Noviembre 2026)**:
+  - **Retiro Completo de "Guía del Mazo" y "Estadísticas del Mazo"**:
+    - Se eliminó el endpoint `GET /api/decks/:deckId/guide` (`apiRoutes.js`), junto con `DeckController.getDeckGuide`, `DeckController._extractImageUrls`, `DeckService.getDeckGuide` y `FlashcardRepository.getDeckGuide`.
+    - Se eliminó la lectura/escritura y limpieza de `decks.description` (guía de estudio) en `createDeck`, `updateDeck`, `cloneDeck`, `getPublicDecks`, `getDeckTreeImages` e `isMediaInUse` (eliminando además el escaneo completo innecesario de `decks` al borrar imágenes de tarjetas).
+    - Se eliminó el endpoint de estadísticas/heatmap de mazos `GET /api/analytics/heatmap` (`analyticsRoutes.js`), `AnalyticsController.getHeatmap`, `AnalyticsService.getHeatmapData` y `AnalyticsRepository.getHeatmapDataRaw`, manteniendo 100% intactas las analíticas de simuladores (`/api/medico/*`, `/api/docente/*`, `/api/analytics/diagnostic`) y el dashboard global administrativo (`/api/analytics/*`).
+  - **Publicación de Mazos en Comunidad Estrictamente para Administradores (`role === 'admin'`)**:
+    - `PUT /api/decks/:deckId/visibility` ahora está protegido en capa de infraestructura con `auth` + `adminOnly` (`apiRoutes.js`), además de validación en profundidad (`role === 'admin'`) en `DeckController.toggleVisibility` y `DeckService.updateDeckVisibility` (retornando `403 Forbidden` con `code: 'ADMIN_ONLY_PUBLISH'` para cualquier usuario no-admin y `404 DECK_NOT_FOUND` si el mazo no existe).
+    - Se auditaron y blindaron todas las rutas de escritura (`POST /api/decks`, `PUT /api/decks/:deckId` y `POST /api/decks/:deckId/clone`): cualquier intento de un usuario no-admin de enviar `is_public` o `isPublic` es rechazado con `403 ADMIN_ONLY_PUBLISH`, y los mazos clonados siempre se crean privados (`is_public = false`).
+  - **Clonación Atómica y Blindada (`POST /api/decks/:deckId/clone`)**:
+    - **Transacción ACID con Bloqueo de Fila (`FOR UPDATE`)**: `FlashcardRepository.runInTransaction` + `lockUserForClone` serializan solicitudes concurrentes del mismo usuario en PostgreSQL, eliminando condiciones de carrera en duplicados, cupo diario y descuento de créditos.
+    - **Bloqueo Estricto de Duplicados (`409 ALREADY_CLONED`)**: Rastreable por `decks.cloned_from_id` (`UUID`, inmune a renombrado del mazo clonado) respaldado por el índice único parcial `idx_decks_user_cloned_from_unique (user_id, cloned_from_id) WHERE cloned_from_id IS NOT NULL` y traducción de error PostgreSQL `23505` a `409 Conflict`. `GET /api/decks/public` incorpora `already_cloned: boolean` para usuarios autenticados sin exponer `author_name`.
+    - **Límite Diario de 5 Clonaciones/Día (`429 DAILY_CLONE_LIMIT_REACHED`, `limit: 5`)**: Aplicado a todos los planes no-admin (`free`, `basic`, `advanced`), alineado al día calendario `America/Lima` (`users.daily_clone_usage` + `users.last_usage_reset` y constante centralizada `CLONE_CONFIG.DAILY_LIMIT = 5` en `limits.js`). Al almacenarse en `users.daily_clone_usage`, no puede evadirse eliminando mazos clonados. Los usuarios con `role === 'admin'` están exentos del tope diario (`dailyCloneLimit: null`), pero siguen sujetos a anti-duplicado (`409`).
+    - **Consumo de 1 Crédito para Plan Free y Paywall (`403 FREE_LIVES_EXHAUSTED`, `paywall: true`)**: Se añadió `paywall: true` y `code: 'FREE_LIVES_EXHAUSTED'` en `checkLimitsMiddleware.js` (`monthly_flashcards`) y en la guarda atómica transaccional (`recordCloneQuotaUsage`). El descuento de 1 vida ocurre únicamente cuando la clonación culmina con éxito (nunca en `404`/`409`/`429`, ni doble descuento).
+    - **Migración SQL Idempotente**: Se creó `src/infrastructure/database/20261129_deck_clone_hardening.sql` (y se sincronizó `database_schema.sql`) para migrar `decks.cloned_from_id` de `INTEGER` a `UUID`, crear FK `decks_cloned_from_id_fkey`, backfillear clones legacy de forma segura, crear `idx_decks_user_cloned_from_unique` y agregar `users.daily_clone_usage`, manteniendo fallbacks seguros con `SAVEPOINT` en runtime previo a su ejecución en producción.
+
 ---
 
-**Documentación Técnica Actualizada - Noviembre 2026.**
+**Documentación Técnica Actualizada - 29 de Noviembre 2026.**
 
 
 

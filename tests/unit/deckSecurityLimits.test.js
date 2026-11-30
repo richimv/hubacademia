@@ -126,28 +126,43 @@ describe('DeckController Security & Cost Limits', () => {
     });
 
     describe('Community Public Decks Sorting & Visibility', () => {
-        it('should call DeckService.getPublicDecks with category and page parameters', async () => {
+        it('should call DeckService.getPublicDecks with category, page, and authenticated userId', async () => {
             mockReq.query = { page: '1', limit: '20', category: 'Medicina' };
             const mockPublicDecks = [
-                { id: 'deck-latest', name: 'Mazo Reciente', category: 'Medicina', updated_at: new Date().toISOString() },
-                { id: 'deck-older', name: 'Mazo Antiguo', category: 'Medicina', updated_at: new Date(Date.now() - 86400000).toISOString() }
+                { id: 'deck-latest', name: 'Mazo Reciente', category: 'Medicina', updated_at: new Date().toISOString(), already_cloned: false },
+                { id: 'deck-older', name: 'Mazo Antiguo', category: 'Medicina', updated_at: new Date(Date.now() - 86400000).toISOString(), already_cloned: true }
             ];
             DeckService.getPublicDecks.mockResolvedValue(mockPublicDecks);
 
             await deckController.getPublicDecks(mockReq, mockRes);
 
-            expect(DeckService.getPublicDecks).toHaveBeenCalledWith(1, 20, 'Medicina');
+            expect(DeckService.getPublicDecks).toHaveBeenCalledWith(1, 20, 'Medicina', 'user-123');
             expect(mockRes.json).toHaveBeenCalledWith({ success: true, decks: mockPublicDecks });
         });
 
-        it('should update deck visibility with category parameter', async () => {
+        it('should reject toggleVisibility with 403 Forbidden for non-admin users (even paid advanced plan)', async () => {
+            mockReq.user = { id: 'user-123', role: 'student', subscription_tier: 'advanced' };
+            mockReq.params = { deckId: 'deck-1' };
+            mockReq.body = { is_public: true, category: 'Educación' };
+
+            await deckController.toggleVisibility(mockReq, mockRes);
+
+            expect(mockRes.status).toHaveBeenCalledWith(403);
+            expect(mockRes.json).toHaveBeenCalledWith(expect.objectContaining({
+                code: 'ADMIN_ONLY_PUBLISH'
+            }));
+            expect(DeckService.updateDeckVisibility).not.toHaveBeenCalled();
+        });
+
+        it('should update deck visibility with category parameter when user has role === admin', async () => {
+            mockReq.user = { id: 'admin-1', role: 'admin', subscription_tier: 'free' };
             mockReq.params = { deckId: 'deck-1' };
             mockReq.body = { is_public: true, category: 'Educación' };
             DeckService.updateDeckVisibility.mockResolvedValue({ id: 'deck-1', is_public: true, category: 'Educación' });
 
             await deckController.toggleVisibility(mockReq, mockRes);
 
-            expect(DeckService.updateDeckVisibility).toHaveBeenCalledWith('user-123', 'deck-1', true, 'Educación');
+            expect(DeckService.updateDeckVisibility).toHaveBeenCalledWith('admin-1', 'deck-1', true, 'Educación', 'admin');
             expect(mockRes.json).toHaveBeenCalledWith(expect.objectContaining({ success: true }));
         });
     });

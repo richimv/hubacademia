@@ -478,21 +478,6 @@ class AnalyticsService {
         };
     }
 
-    async getHeatmapData(userId, deckId = null) {
-        const heatmap = {};
-        const res = await this.analyticsRepo.getHeatmapDataRaw(userId, deckId);
-
-        if (res && res.cardResRows) {
-            res.cardResRows.forEach(row => {
-                if (row.day) {
-                    heatmap[row.day] = (heatmap[row.day] || 0) + parseInt(row.count, 10);
-                }
-            });
-        }
-
-        return heatmap;
-    }
-
     /**
      * Genera un diagnóstico heurístico inteligente basado en los datos reales del usuario
      * para usuarios gratuitos (Free), básicos (Basic), invitados (Guest) y fallback de IA.

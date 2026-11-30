@@ -120,28 +120,41 @@ describe('Deck Idiomas Category, Security & IDOR Protection', () => {
     });
 
     describe('Clone Deck Category Preservation', () => {
-        it('DeckService.cloneDeck should preserve the original deck category using flashcardRepository', async () => {
+        it('DeckService.cloneDeck should preserve the original deck category using flashcardRepository without copying legacy guide descriptions', async () => {
+            trainingRepository.runInTransaction.mockImplementation(async (work) => work(null));
+            trainingRepository.lockUserForClone.mockResolvedValue({
+                id: 'user-alice',
+                role: 'student',
+                subscription_tier: 'advanced',
+                subscription_status: 'active',
+                usage_count: 0,
+                max_free_limit: 10,
+                daily_clone_usage: 2,
+                last_usage_reset: new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Lima' })
+            });
+            trainingRepository.recordCloneQuotaUsage.mockResolvedValue({
+                updated: true,
+                row: { usage_count: 0, max_free_limit: 10, daily_clone_usage: 3 }
+            });
             trainingRepository.getPublicDeckForClone.mockResolvedValue({
                 id: 'public-deck-1',
                 name: 'Vocabulario Italiano',
                 icon: 'fas fa-language',
-                description: 'Guía de italiano',
                 color: '#a78bfa',
                 category: 'Idiomas'
             });
             trainingRepository.hasUserClonedDeck.mockResolvedValue(false);
-            trainingRepository.countDailyClones.mockResolvedValue(2);
-
-            trainingRepository.getDeckById.mockResolvedValue({ id: 'public-deck-1', name: 'Vocabulario Italiano' });
             trainingRepository.createDeck.mockResolvedValue({
                 id: 'cloned-deck-id',
                 name: 'Vocabulario Italiano (Clon)',
-                category: 'Idiomas'
+                category: 'Idiomas',
+                is_public: false,
+                cloned_from_id: 'public-deck-1'
             });
             trainingRepository.getDeckCards.mockResolvedValue([]);
             trainingRepository.incrementDeckSaves.mockResolvedValue();
 
-            const cloned = await DeckService.cloneDeck('user-alice', 'public-deck-1');
+            const result = await DeckService.cloneDeck('user-alice', 'public-deck-1');
 
             expect(db.query).not.toHaveBeenCalled();
             expect(trainingRepository.createDeck).toHaveBeenCalledWith(
@@ -151,11 +164,13 @@ describe('Deck Idiomas Category, Security & IDOR Protection', () => {
                 'MANUAL',
                 'fas fa-language',
                 null,
-                'Guía de italiano',
                 '#a78bfa',
-                'Idiomas'
+                'Idiomas',
+                { isPublic: false, clonedFromId: 'public-deck-1', client: null }
             );
-            expect(cloned.category).toBe('Idiomas');
+            expect(result.deck.category).toBe('Idiomas');
+            expect(result.dailyClonesUsed).toBe(3);
+            expect(result.dailyCloneLimit).toBe(5);
         });
 
         it('DeckService.isMediaInUse should delegate to flashcardRepository without direct db queries', async () => {

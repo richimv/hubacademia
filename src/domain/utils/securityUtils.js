@@ -155,7 +155,8 @@ const ALLOWED_USAGE_COLUMNS = new Set([
     'usage_count',
     'monthly_flashcards_usage',
     'daily_import_usage',
-    'daily_simulator_usage'
+    'daily_simulator_usage',
+    'daily_clone_usage'
 ]);
 
 function isValidUsageColumn(column) {

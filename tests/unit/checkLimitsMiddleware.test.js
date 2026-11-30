@@ -100,8 +100,9 @@ describe('Check Limits Middleware', () => {
         expect(mockNext).not.toHaveBeenCalled();
     });
 
-    it('should charge 1 life for free user with remaining lives in monthly_flashcards', async () => {
-        mockReq.path = '/create';
+    it('should charge 1 life for free user with remaining lives in monthly_flashcards (including deck clone)', async () => {
+        mockReq.method = 'POST';
+        mockReq.path = '/decks/123/clone';
         dbUser.subscription_tier = 'free';
         dbUser.usage_count = 5;
 
@@ -110,6 +111,25 @@ describe('Check Limits Middleware', () => {
 
         expect(mockReq.usageType).toBe('usage_count');
         expect(mockNext).toHaveBeenCalled();
+    });
+
+    it('should return 403 with paywall:true and code FREE_LIVES_EXHAUSTED when free user has 0 credits on deck clone', async () => {
+        mockReq.method = 'POST';
+        mockReq.path = '/decks/123/clone';
+        dbUser.subscription_tier = 'free';
+        dbUser.usage_count = 10;
+        dbUser.max_free_limit = 10;
+
+        const middleware = checkAILimits('monthly_flashcards');
+        await middleware(mockReq, mockRes, mockNext);
+
+        expect(mockRes.status).toHaveBeenCalledWith(403);
+        expect(mockRes.json).toHaveBeenCalledWith(expect.objectContaining({
+            code: 'FREE_LIVES_EXHAUSTED',
+            reason: 'FREE_LIVES_EXHAUSTED',
+            paywall: true
+        }));
+        expect(mockNext).not.toHaveBeenCalled();
     });
 
     it('should allow Basic active user in Quiz/Repaso tutor without RAG and consume daily_ai_usage', async () => {

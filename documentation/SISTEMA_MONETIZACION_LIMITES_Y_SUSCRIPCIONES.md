@@ -15,7 +15,7 @@ Este documento centraliza toda la arquitectura de monetización, el modelo de su
 | **Carga Masiva Excel** | 3 archivos/día (Hasta 100 tarjetas/archivo, texto puro) | 10 archivos/día (Hasta 100 tarjetas/archivo) | Bloqueado con Paywall |
 | **Imágenes en Flashcards**| No Incluido (Paywall) | Exclusivo (Subida y visualización de imágenes en GCS) | No Incluido (Paywall) |
 | **Generación IA y Audio TTS** | Retirado definitivamente | Retirado definitivamente | Retirado definitivamente |
-| **Clonación de Mazos** | Ilimitado estudio comunitario (Máx 30 clones/día anti-spam) | Ilimitado estudio comunitario (Máx 30 clones/día anti-spam) | Ilimitado estudio comunitario (Máx 30 clones/día anti-spam) |
+| **Clonación de Mazos** | Máx **5 clones/día** (`America/Lima`), sin consumo de vidas, anti-duplicado por mazo origen | Máx **5 clones/día** (`America/Lima`), sin consumo de vidas, anti-duplicado por mazo origen | **Consume 1 vida/crédito** por clon + Máx **5 clones/día** (`America/Lima`), anti-duplicado por mazo origen |
 | **Simulador de Exámenes** | **CAP 15/Día** | **CAP 50/Día** | Descuenta vidas (10 de prueba mensual) |
 
 ---
@@ -96,9 +96,12 @@ El viaje de un usuario dentro de la plataforma se gestiona de forma secuencial:
     *   **Advanced**: Hasta 10 archivos Excel por día (hasta 100 tarjetas por archivo).
 *   **Generación Automatizada de Flashcards con IA y Audio TTS (Retirados)**:
     *   La generación masiva automatizada con IA en la web y la síntesis neural de audio TTS fueron erradicadas para optimizar el rendimiento y centrarse en el entrenamiento riguroso de Educación y Salud.
-*   **Clonación y Mazos de Comunidad**:
-    *   Todos los tiers (Free, Basic, Advanced) pueden clonar y estudiar mazos públicos sin generar costos de almacenamiento en GCS (reutilización atómica de referencias).
-    *   Protección anti-duplicados y rate limiting de máximo 30 clonaciones por día para prevenir flooding.
+*   **Clonación y Mazos de Comunidad (Actualizado 29 Nov 2026)**:
+    *   **Publicación Exclusiva Admin (`role === 'admin'`)**: Solo los administradores pueden publicar o privatizar mazos en Comunidad (`PUT /api/decks/:deckId/visibility` protegido con `adminOnly` + validación en controlador y servicio; intentos no-admin en creación/edición/publicación reciben `403 ADMIN_ONLY_PUBLISH`).
+    *   **Anti-Duplicados Estricto (`409 ALREADY_CLONED`)**: Ningún usuario puede clonar el mismo mazo origen más de una vez (rastreado por `decks.cloned_from_id` UUID con índice único parcial `idx_decks_user_cloned_from_unique`, inmune a renombrado y concurrencia).
+    *   **Tope Diario Universal de 5 Clonaciones/Día (`429 DAILY_CLONE_LIMIT_REACHED`, `limit: 5`)**: Todos los usuarios no-admin (`free`, `basic`, `advanced`) tienen un límite de **5 clonaciones por día calendario (`America/Lima`)**, controlado atómicamente mediante `users.daily_clone_usage` y bloqueo de fila `SELECT ... FOR UPDATE` (exento únicamente `role === 'admin'`; inmune a eliminación de mazos).
+    *   **Consumo de Crédito en Plan Free (`403 FREE_LIVES_EXHAUSTED`, `paywall: true`)**: Los usuarios en plan Free consumen exactamente **1 vida/crédito** (`usage_count`) al clonar exitosamente un mazo comunitario. Si tienen 0 vidas disponibles, el sistema responde `403` con `paywall: true` sin crear el mazo. Errores `404`/`409`/`429` nunca descuentan créditos.
+    *   Reutilización atómica de referencias de imágenes en GCS sin duplicación de almacenamiento.
 
 ---
 
@@ -112,6 +115,7 @@ El viaje de un usuario dentro de la plataforma se gestiona de forma secuencial:
 | `daily_ai_usage` | `INTEGER` | Mensajes diarios estándar sin RAG (normal, flashcard_tutor). |
 | `daily_rag_usage` | `INTEGER` | Consultas RAG especializadas (salud, educación, quiz_tutor). Límite de 25/día para Advanced, fallback a daily_ai_usage si se agota. |
 | `daily_simulator_usage` | `INTEGER` | Simulacros finalizados en el día actual. |
+| `daily_clone_usage` | `INTEGER` | Clonaciones de mazos comunitarios realizadas en el día calendario actual (`America/Lima`, tope 5/día para no-admin). |
 | `monthly_flashcards_usage`| `INTEGER` | Intentos mensuales de generación de flashcards. |
 | `last_usage_reset` | `TIMESTAMP` | Última fecha en que se reiniciaron los contadores diarios. |
 

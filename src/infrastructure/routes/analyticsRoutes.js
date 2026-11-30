@@ -67,9 +67,6 @@ router.post('/feedback', auth, analyticsController.recordFeedback);
 router.post('/pulse', throttlePulseMiddleware, optionalAuth, analyticsController.recordPulse);
 router.get('/real-time', auth, adminOnly, analyticsController.getRealTimeStats);
 
-// --- Heatmap ---
-router.get('/heatmap', auth, analyticsController.getHeatmap);
-
 // --- Diagnóstico con IA (Requiere cuota de chat_standard) ---
 router.post('/diagnostic', auth, checkAILimits('chat_standard'), analyticsController.getAIDiagnostic);
 

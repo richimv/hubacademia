@@ -8,7 +8,7 @@ class UserRepository {
     // Helper privado para mapear fila de DB a Modelo
     _mapRowToUser(row) {
         if (!row) return null;
-        return new User(
+        const user = new User(
             row.id,
             row.email,
             row.password_hash,
@@ -31,6 +31,8 @@ class UserRepository {
             row.daily_rag_usage,
             row.avatar_url
         );
+        user.dailyCloneUsage = Number(row.daily_clone_usage) || 0;
+        return user;
     }
 
     async findByEmail(email) {
@@ -64,6 +66,7 @@ class UserRepository {
                     monthly_flashcards_usage,
                     daily_simulator_usage,
                     daily_import_usage,
+                    daily_clone_usage,
                     last_usage_reset,
                     last_free_renewal
                 FROM public.users
@@ -71,6 +74,28 @@ class UserRepository {
             `, [userId]);
             return result.rows[0] || null;
         } catch (error) {
+            if (error.code === '42703') {
+                const fallbackResult = await db.query(`
+                    SELECT
+                        role,
+                        subscription_tier,
+                        subscription_status,
+                        usage_count,
+                        max_free_limit,
+                        subscription_expires_at,
+                        daily_ai_usage,
+                        daily_rag_usage,
+                        monthly_flashcards_usage,
+                        daily_simulator_usage,
+                        daily_import_usage,
+                        last_usage_reset,
+                        last_free_renewal
+                    FROM public.users
+                    WHERE id = $1
+                `, [userId]);
+                const row = fallbackResult.rows[0];
+                return row ? { ...row, daily_clone_usage: 0 } : null;
+            }
             console.error('❌ [UserRepository] Error en findLimitsProfileById:', error.message);
             throw error;
         }
@@ -115,6 +140,7 @@ class UserRepository {
                 'daily_rag_usage',
                 'daily_simulator_usage',
                 'daily_import_usage',
+                'daily_clone_usage',
                 'monthly_flashcards_usage'
             ];
 
@@ -123,7 +149,8 @@ class UserRepository {
                 'daily_ai_usage',
                 'daily_rag_usage',
                 'daily_simulator_usage',
-                'daily_import_usage'
+                'daily_import_usage',
+                'daily_clone_usage'
             ];
 
             if (typeof fields === 'string') {
@@ -145,14 +172,25 @@ class UserRepository {
                 todayDate = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Lima' });
             }
 
-            const setClauses = columnsToReset.map(col => `${col} = 0`);
-            setClauses.push('last_usage_reset = $1');
+            const buildSetClauses = (cols) => [...cols.map(col => `${col} = 0`), 'last_usage_reset = $1'];
 
-            const result = await db.query(
-                `UPDATE public.users SET ${setClauses.join(', ')} WHERE id = $2`,
-                [todayDate, userId]
-            );
-            return result.rowCount > 0;
+            try {
+                const result = await db.query(
+                    `UPDATE public.users SET ${buildSetClauses(columnsToReset).join(', ')} WHERE id = $2`,
+                    [todayDate, userId]
+                );
+                return result.rowCount > 0;
+            } catch (colError) {
+                if (colError.code === '42703' && columnsToReset.includes('daily_clone_usage')) {
+                    const fallbackCols = columnsToReset.filter(col => col !== 'daily_clone_usage');
+                    const fallbackResult = await db.query(
+                        `UPDATE public.users SET ${buildSetClauses(fallbackCols).join(', ')} WHERE id = $2`,
+                        [todayDate, userId]
+                    );
+                    return fallbackResult.rowCount > 0;
+                }
+                throw colError;
+            }
         } catch (error) {
             console.error('❌ [UserRepository] Error en resetDailyUsage:', error.message);
             throw error;
@@ -370,6 +408,9 @@ class UserRepository {
 
         const dailyImportUsage = userData.dailyImportUsage !== undefined ? userData.dailyImportUsage : userData.daily_import_usage;
         if (dailyImportUsage !== undefined) { fields.push(`daily_import_usage = $${idx++}`); values.push(dailyImportUsage); }
+
+        const dailyCloneUsage = userData.dailyCloneUsage !== undefined ? userData.dailyCloneUsage : userData.daily_clone_usage;
+        if (dailyCloneUsage !== undefined) { fields.push(`daily_clone_usage = $${idx++}`); values.push(dailyCloneUsage); }
 
         const lastNameChange = userData.lastNameChangeAt !== undefined ? userData.lastNameChangeAt : userData.last_name_change_at;
         if (lastNameChange !== undefined) { fields.push(`last_name_change_at = $${idx++}`); values.push(lastNameChange); }

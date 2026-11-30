@@ -44,16 +44,20 @@ CREATE TABLE public.decks (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID NOT NULL REFERENCES public.users(id),
     name VARCHAR(100) NOT NULL,
-    description TEXT,                         -- Guía de Estudio enriquecida (HTML / Markdown)
-    category VARCHAR(50) DEFAULT 'General',   -- 'Medicina', 'Educación', 'Derecho', 'Tecnología', 'Ciencia', 'General'
-    type VARCHAR(20) DEFAULT 'USER',          -- 'SYSTEM' (Mazos Oficiales), 'USER' (Mazos Creados)
+    category VARCHAR(50) DEFAULT 'General',    -- 'General', 'Medicina', 'Educación', 'Idiomas'
+    type VARCHAR(20) DEFAULT 'USER',           -- 'SYSTEM' (Mazos Oficiales), 'USER' (Mazos Creados)
     source_module VARCHAR(50) DEFAULT 'MANUAL',-- 'MANUAL', 'AI_GENERATED', 'QUIZ_FAILURE'
-    icon VARCHAR(50) DEFAULT '📚',            -- Emoji o identificador de icono
-    is_public BOOLEAN DEFAULT false,          -- Visibilidad en la sección Comunidad
+    icon VARCHAR(50) DEFAULT '📚',             -- Emoji o identificador de icono
+    is_public BOOLEAN DEFAULT false,           -- Visibilidad en Comunidad (solo modificable por role === 'admin')
+    cloned_from_id UUID REFERENCES public.decks(id) ON DELETE SET NULL, -- Origen del mazo clonado (UNIQUE parcial por user_id)
     parent_id UUID REFERENCES public.decks(id),-- Soporte de carpetas y submazos multinivel
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT now()
+    saves_count INTEGER DEFAULT 0,
+    likes_count INTEGER DEFAULT 0,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT now()
 );
 ```
+*(Nota: La columna legacy `description` —antes Guía de Estudio por mazo— dejó de leerse y escribirse desde el 29 de noviembre de 2026).*
 
 ### 2.2 Tabla `user_flashcards` (Tarjetas de Repaso Espaciado SM-2)
 ```sql
@@ -119,16 +123,19 @@ Durante la sesión de estudio, el usuario voltea la tarjeta (Giro 3D / Flip) y c
 ## 4. 🔌 Endpoints de la API Backend (`/api/decks/*` y `/api/flashcard/*`)
 
 ### Mazos:
-- `GET /api/decks/public`: Mazos públicos para la pestaña Comunidad (soporta `?category=Medicina`).
+- `GET /api/decks/public`: Mazos públicos para la pestaña Comunidad (soporta `?category=Medicina`; incluye `already_cloned: boolean` para usuarios autenticados; no expone `author_name` ni `description`).
 - `GET /api/decks/tree`: Árbol jerárquico completo de carpetas y submazos.
 - `GET /api/decks`: Lista de mazos del usuario (o submazos mediante `?parentId=uuid`).
-- `GET /api/decks/:deckId`: Detalle de un mazo con conteo de tarjetas y tarjetas pendientes (`due_cards`).
-- `GET /api/decks/:deckId/guide`: Guía de estudio enriquecida del mazo (Lazy Loading).
-- `POST /api/decks`: Crear nuevo mazo o submazo (Cobra vida en usuarios Free).
-- `PUT /api/decks/:deckId`: Actualizar nombre, descripción o categoría.
-- `PUT /api/decks/:deckId/visibility`: Hacer público o privado un mazo.
-- `POST /api/decks/:deckId/clone`: Clonar un mazo de la comunidad a "Mis Mazos".
-- `DELETE /api/decks/:deckId`: Eliminación de mazo con cascada sobre imágenes y submazos.
+- `GET /api/decks/:deckId`: Detalle de un mazo con conteo de tarjetas (`total_cards`), pendientes (`due_cards`), submazos (`children_count`) y dominio (`mastery_percentage`).
+- *(Retirado en Web - Noviembre 2026)* `GET /api/decks/:deckId/guide` y `GET /api/analytics/heatmap`: Guía de estudio por mazo y estadísticas/heatmap por mazo erradicados de la plataforma.
+- `POST /api/decks`: Crear nuevo mazo o submazo (cobra 1 vida en usuarios Free; bloquea con `403 ADMIN_ONLY_PUBLISH` si un usuario no-admin intenta pasar `is_public: true`).
+- `PUT /api/decks/:deckId`: Actualizar nombre, icono o categoría (bloquea con `403 ADMIN_ONLY_PUBLISH` si un usuario no-admin intenta alterar `is_public`).
+- `PUT /api/decks/:deckId/visibility`: Publicar o privatizar un mazo en Comunidad. **Restringido estrictamente a `role === 'admin'`** (`auth` + `adminOnly` + validación en controlador y servicio; retorna `403 ADMIN_ONLY_PUBLISH` para cualquier usuario no-admin y `404 DECK_NOT_FOUND` si no existe).
+- `POST /api/decks/:deckId/clone`: Clonar un mazo público de la comunidad a "Mis Mazos" de forma atómica (`FOR UPDATE`):
+  - Bloquea duplicados del mismo mazo origen (`409 Conflict`, `code: 'ALREADY_CLONED'`) mediante `cloned_from_id` UUID + índice único parcial.
+  - Aplica tope estricto de **5 clonaciones/día** (`America/Lima`) a todo usuario no-admin (`429 Too Many Requests`, `code: 'DAILY_CLONE_LIMIT_REACHED'`, `limit: 5`).
+  - Consume **1 crédito/vida** para usuarios Free (`403 Forbidden`, `code: 'FREE_LIVES_EXHAUSTED'`, `paywall: true` si sin saldo).
+- `DELETE /api/decks/:deckId`: Eliminación de mazo con cascada sobre imágenes de tarjetas y submazos.
 
 ### Tarjetas:
 - `GET /api/decks/:deckId/cards`: Listado de tarjetas de un mazo.

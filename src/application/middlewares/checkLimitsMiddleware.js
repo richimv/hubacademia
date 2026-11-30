@@ -99,6 +99,7 @@ const checkAILimits = (type) => {
                 }
 
                 user.daily_import_usage = 0;
+                user.daily_clone_usage = 0;
                 user.daily_ai_usage = 0;
                 user.daily_rag_usage = 0;
                 user.daily_simulator_usage = 0;
@@ -261,8 +262,7 @@ const checkAILimits = (type) => {
                         });
                     }
 
-                    // 🛡️ REGLA DE JUSTICIA: Edición (PUT) y Eliminación (DELETE) son GRATUITOS
-                    // Nota: El controlador decidirá si el PUT es una "Guía" (Paga) o un "Renombrar" (Gratis)
+                    // 🛡️ REGLA DE JUSTICIA: Edición de metadatos (PUT) y Eliminación (DELETE) son GRATUITOS
                     const isMaintenance = req.method === 'DELETE' || (req.method === 'PUT' && !req.path.includes('/study')) || req.path.includes('/reorder');
 
                     if (isMaintenance) {
@@ -270,7 +270,12 @@ const checkAILimits = (type) => {
                     } else if (hasGlobalLives) {
                         req.usageType = 'usage_count';
                     } else {
-                        return res.status(403).json({ error: 'Se han agotado tus vidas de Prueba. Mejora tu plan para continuar creando y estudiando.', reason: 'FREE_LIVES_EXHAUSTED' });
+                        return res.status(403).json({
+                            error: 'Se han agotado tus vidas de prueba. Mejora tu plan para continuar creando, clonando y estudiando mazos.',
+                            code: 'FREE_LIVES_EXHAUSTED',
+                            reason: 'FREE_LIVES_EXHAUSTED',
+                            paywall: true
+                        });
                     }
                 } else {
                     // ✅ LÓGICA REFINADA PARA PREMIUM: 

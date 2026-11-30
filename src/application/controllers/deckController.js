@@ -1,6 +1,7 @@
 const DeckService = require('../../domain/services/deckService');
 const UsageService = require('../../domain/services/usageService');
 const { isValidUsageColumn } = require('../../domain/utils/securityUtils');
+const { CLONE_CONFIG } = require('../../infrastructure/config/limits');
 
 // 🛡️ CONSTANTES DE SEGURIDAD Y CONTROL DE COSTOS
 const SECURITY_LIMITS = {
@@ -12,6 +13,8 @@ const SECURITY_LIMITS = {
 const DECK_CATEGORIES = new Set([
     'General', 'Medicina', 'Educación', 'Idiomas'
 ]);
+
+const ADMIN_ONLY_PUBLISH_ERROR = 'Solo los administradores pueden publicar o cambiar la visibilidad de un mazo en la comunidad.';
 
 class DeckController {
     constructor(usageService = new UsageService()) {
@@ -25,32 +28,30 @@ class DeckController {
 
     /**
      * Helper to get common user context.
+     * `isAdmin` valida estrictamente `role === 'admin'`.
      */
     _getUserContext = (req) => {
         const rawTier = req.user?.subscriptionTier || req.user?.subscription_tier || req.userTier || 'free';
         const tier = String(rawTier).toLowerCase();
-        const role = String(req.user?.role || '').toLowerCase();
+        const role = String(req.user?.role || '').trim().toLowerCase();
+        const isAdmin = role === 'admin';
         return {
             userId: req.user ? req.user.id : 'GUEST',
             isGuest: !req.user,
             userTier: tier,
-            isAdvanced: ['advanced', 'admin'].includes(tier) || role === 'admin'
+            role,
+            isAdmin,
+            isAdvanced: ['advanced', 'admin'].includes(tier) || isAdmin
         };
     }
 
     /**
-     * Helper to extract GCS image URLs from HTML content
+     * Extrae el valor bruto de visibilidad (is_public o isPublic) si fue enviado en req.body.
      */
-    _extractImageUrls = (html) => {
-        if (!html || typeof html !== 'string') return [];
-        // Match src="URL" but only for our GCS domain/bucket patterns
-        const regex = /src="([^">]+storage\.googleapis\.com[^">]+)"/g;
-        const urls = [];
-        let match;
-        while ((match = regex.exec(html)) !== null) {
-            urls.push(match[1]);
-        }
-        return urls;
+    _extractRequestedVisibility = (body = {}) => {
+        if (body && body.is_public !== undefined) return body.is_public;
+        if (body && body.isPublic !== undefined) return body.isPublic;
+        return undefined;
     }
 
     /**
@@ -93,6 +94,29 @@ class DeckController {
     }
 
     /**
+     * Mapea errores de dominio estructurados de DeckService a respuestas HTTP limpias sin filtrar stack traces.
+     */
+    _handleDomainError = (res, error, fallbackMessage) => {
+        if (error && error.statusCode) {
+            const payload = {
+                error: error.message,
+                ...(error.code ? { code: error.code } : {}),
+                ...(error.reason ? { reason: error.reason } : {}),
+                ...(error.paywall ? { paywall: true } : {}),
+                ...(error.limit !== undefined ? { limit: error.limit } : {}),
+                ...(error.dailyClonesUsed !== undefined ? { dailyClonesUsed: error.dailyClonesUsed } : {})
+            };
+            return res.status(error.statusCode).json(payload);
+        }
+
+        if (error && error.code === '22P02') {
+            return res.status(404).json({ error: 'Mazo no encontrado', code: 'DECK_NOT_FOUND' });
+        }
+
+        return res.status(500).json({ error: fallbackMessage });
+    }
+
+    /**
      * GET /api/decks
      * Query Params: ?parentId=uuid (optional)
      */
@@ -131,7 +155,7 @@ class DeckController {
             const { deckId } = req.params;
             const deck = await DeckService.getDeckById(userId, deckId);
 
-            if (!deck) return res.status(404).json({ error: 'Mazo no encontrado' });
+            if (!deck) return res.status(404).json({ error: 'Mazo no encontrado', code: 'DECK_NOT_FOUND' });
 
             // Security: Guests only for SYSTEM or PUBLIC decks
             if (isGuest && deck.type !== 'SYSTEM' && !deck.is_public) {
@@ -141,22 +165,7 @@ class DeckController {
             res.json({ success: true, deck });
         } catch (error) {
             console.error('[getDeckById] Error:', error);
-            res.status(500).json({ error: 'Error al obtener el mazo' });
-        }
-    }
-
-    /**
-     * GET /api/decks/:deckId/guide
-     */
-    getDeckGuide = async (req, res) => {
-        try {
-            const { userId } = this._getUserContext(req);
-            const { deckId } = req.params;
-            const description = await DeckService.getDeckGuide(userId, deckId);
-            res.json({ success: true, description });
-        } catch (error) {
-            console.error('[getDeckGuide] Error:', error);
-            res.status(500).json({ error: 'Error al obtener la guía' });
+            return this._handleDomainError(res, error, 'Error al obtener el mazo');
         }
     }
 
@@ -165,23 +174,36 @@ class DeckController {
      */
     createDeck = async (req, res) => {
         try {
-            const { name, icon, parentId, description, color, category } = req.body;
-            const { userId, isGuest } = this._getUserContext(req);
+            const { name, icon, parentId, color, category } = req.body || {};
+            const requestedVisibility = this._extractRequestedVisibility(req.body);
+            const { userId, isGuest, role, isAdmin } = this._getUserContext(req);
 
             if (isGuest) return res.status(403).json({ error: 'Debes iniciar sesión para crear mazos' });
-            if (!name) return res.status(400).json({ error: 'El nombre es obligatorio' });
+            if (!name || !String(name).trim()) return res.status(400).json({ error: 'El nombre es obligatorio' });
 
-            if (this._extractImageUrls(description).length > 2) {
-                return res.status(400).json({ error: 'Límite de 2 imágenes por Guía alcanzado.' });
+            // 🛡️ Publicación estrictamente reservada para role === 'admin'
+            if (requestedVisibility !== undefined && Boolean(requestedVisibility) && !isAdmin) {
+                return res.status(403).json({
+                    error: ADMIN_ONLY_PUBLISH_ERROR,
+                    code: 'ADMIN_ONLY_PUBLISH'
+                });
             }
 
             const safeCategory = this._normalizeCategory(category);
-            const deck = await DeckService.createDeck(userId, name, icon || 'fas fa-layer-group', parentId || null, description || null, color || null, safeCategory);
+            const deck = await DeckService.createDeck(
+                userId,
+                String(name).trim(),
+                icon || 'fas fa-layer-group',
+                parentId || null,
+                color || null,
+                safeCategory,
+                { isPublic: isAdmin ? Boolean(requestedVisibility) : false, userRole: role }
+            );
             await this._syncUsage(req);
             res.json({ success: true, deck });
         } catch (error) {
             console.error('[createDeck] Error:', error);
-            res.status(500).json({ error: 'Error al crear el mazo' });
+            return this._handleDomainError(res, error, 'Error al crear el mazo');
         }
     }
 
@@ -191,38 +213,44 @@ class DeckController {
     updateDeck = async (req, res) => {
         try {
             const { deckId } = req.params;
-            const { name, icon, description, color, category } = req.body;
-            const { userId } = this._getUserContext(req);
+            const { name, icon, color, category } = req.body || {};
+            const requestedVisibility = this._extractRequestedVisibility(req.body);
+            const { userId, isGuest, role, isAdmin } = this._getUserContext(req);
 
-            if (!name) return res.status(400).json({ error: 'El nombre es obligatorio' });
+            if (isGuest) return res.status(403).json({ error: 'Debes iniciar sesión para actualizar mazos' });
+            if (!name || !String(name).trim()) return res.status(400).json({ error: 'El nombre es obligatorio' });
 
-            // 1. Get current deck for image cleanup
-            const currentDeck = await DeckService.getDeckById(userId, deckId);
-            if (!currentDeck) return res.status(404).json({ error: 'Mazo no encontrado' });
-
-            if (this._extractImageUrls(description).length > 2) {
-                return res.status(400).json({ error: 'Límite de 2 imágenes por Guía alcanzado.' });
+            // 🛡️ Impedir manipulación de visibilidad vía PUT /api/decks/:deckId por usuarios no-admin
+            if (requestedVisibility !== undefined && !isAdmin) {
+                return res.status(403).json({
+                    error: ADMIN_ONLY_PUBLISH_ERROR,
+                    code: 'ADMIN_ONLY_PUBLISH'
+                });
             }
+
+            const currentDeck = await DeckService.getDeckById(userId, deckId);
+            if (!currentDeck) return res.status(404).json({ error: 'Mazo no encontrado', code: 'DECK_NOT_FOUND' });
 
             const safeCategory = this._normalizeCategory(category);
-            const deck = await DeckService.updateDeck(userId, deckId, name, icon, description, color || null, safeCategory);
-            
-            // 🪙 CONSUMO DE VIDA: Solo si se está guardando una GUÍA (Descripción)
-            // Si solo cambia nombre o icono, es gratis.
-            if (description && description.trim().length > 0) {
-                await this._syncUsage(req);
-            }
+            const updateOptions = {
+                userRole: role,
+                ...(isAdmin && requestedVisibility !== undefined ? { isPublic: Boolean(requestedVisibility) } : {})
+            };
 
-            // 2. Cleanup orphaned images in description
-            const oldImages = this._extractImageUrls(currentDeck.description);
-            const newImages = this._extractImageUrls(description);
-            const orphanedImages = oldImages.filter(url => !newImages.includes(url));
-            await this._cleanOrphanMedia(orphanedImages);
+            const deck = await DeckService.updateDeck(
+                userId,
+                deckId,
+                String(name).trim(),
+                icon,
+                color || null,
+                safeCategory,
+                updateOptions
+            );
 
             res.json({ success: true, deck });
         } catch (error) {
             console.error('[updateDeck] Error:', error);
-            res.status(500).json({ error: 'Error al actualizar el mazo' });
+            return this._handleDomainError(res, error, 'Error al actualizar el mazo');
         }
     }
 
@@ -234,7 +262,7 @@ class DeckController {
             const { deckId } = req.params;
             const { userId } = this._getUserContext(req);
             const cards = await DeckService.getDueCards(userId, deckId);
-            
+
             // 🪙 CONSUMO DE VIDA: Solo si hay tarjetas pendientes y el middleware lo marcó
             if (cards && cards.length > 0) {
                 await this._syncUsage(req);
@@ -518,7 +546,7 @@ class DeckController {
             const { deckId } = req.params;
             const { userId } = this._getUserContext(req);
 
-            // 1. Obtener todas las imágenes y audios del árbol de mazos (Tarjetas + Descripciones)
+            // 1. Obtener todas las imágenes y audios de tarjetas del árbol de mazos
             const rawImageData = await DeckService.getDeckTreeImages(userId, deckId);
 
             // 2. Eliminar el mazo y sub-mazos de la BD
@@ -531,9 +559,6 @@ class DeckController {
                 if (row.explanation_image_url) urlsToDelete.push(row.explanation_image_url);
                 if (row.audio_url_frente) urlsToDelete.push(row.audio_url_frente);
                 if (row.audio_url_dorso) urlsToDelete.push(row.audio_url_dorso);
-                if (row.deck_description) {
-                    urlsToDelete.push(...this._extractImageUrls(row.deck_description));
-                }
             }
             await this._cleanOrphanMedia(urlsToDelete);
 
@@ -573,18 +598,21 @@ class DeckController {
             res.status(500).json({ error: 'Error al subir imagen de tarjeta' });
         }
     }
+
     /**
      * GET /api/decks/public
      */
     getPublicDecks = async (req, res) => {
         try {
-            const page = parseInt(req.query.page) || 1;
-            const limit = parseInt(req.query.limit) || 20;
+            const page = parseInt(req.query.page, 10) || 1;
+            const limit = parseInt(req.query.limit, 10) || 20;
             const requestedCategory = req.query.category || 'ALL';
             const category = requestedCategory === 'ALL'
                 ? 'ALL'
                 : this._normalizeCategory(requestedCategory);
-            const decks = await DeckService.getPublicDecks(page, limit, category);
+            const { userId, isGuest } = this._getUserContext(req);
+
+            const decks = await DeckService.getPublicDecks(page, limit, category, isGuest ? null : userId);
             res.json({ success: true, decks });
         } catch (error) {
             console.error('[getPublicDecks] Error:', error);
@@ -594,22 +622,31 @@ class DeckController {
 
     /**
      * PUT /api/decks/:deckId/visibility
+     * Restringido estrictamente a usuarios con role === 'admin'.
      */
     toggleVisibility = async (req, res) => {
         try {
             const { deckId } = req.params;
-            const { is_public, category } = req.body;
-            const { userId, isGuest } = this._getUserContext(req);
+            const { is_public, category } = req.body || {};
+            const { userId, isGuest, role, isAdmin } = this._getUserContext(req);
 
             if (isGuest) return res.status(403).json({ error: 'Debes iniciar sesión' });
-            if (typeof is_public !== 'boolean') return res.status(400).json({ error: 'Estado de visibilidad inválido' });
+            if (!isAdmin) {
+                return res.status(403).json({
+                    error: ADMIN_ONLY_PUBLISH_ERROR,
+                    code: 'ADMIN_ONLY_PUBLISH'
+                });
+            }
+            if (typeof is_public !== 'boolean') {
+                return res.status(400).json({ error: 'Estado de visibilidad inválido', code: 'INVALID_VISIBILITY' });
+            }
 
             const safeCategory = category ? this._normalizeCategory(category) : null;
-            const updated = await DeckService.updateDeckVisibility(userId, deckId, is_public, safeCategory);
+            const updated = await DeckService.updateDeckVisibility(userId, deckId, is_public, safeCategory, role);
             res.json({ success: true, deck: updated });
         } catch (error) {
             console.error('[toggleVisibility] Error:', error);
-            res.status(500).json({ error: 'Error al cambiar visibilidad' });
+            return this._handleDomainError(res, error, 'Error al cambiar visibilidad');
         }
     }
 
@@ -619,17 +656,37 @@ class DeckController {
     cloneDeck = async (req, res) => {
         try {
             const { deckId } = req.params;
-            const { userId, isGuest } = this._getUserContext(req);
+            const { userId, isGuest, role, isAdmin } = this._getUserContext(req);
 
             if (isGuest) return res.status(403).json({ error: 'Debes iniciar sesión para clonar' });
 
-            const newDeck = await DeckService.cloneDeck(userId, deckId);
-            await this._syncUsage(req);
+            const result = await DeckService.cloneDeck(userId, deckId, {
+                userRole: role,
+                consumeFreeCredit: req.usageType === 'usage_count'
+            });
 
-            res.json({ success: true, deck: newDeck });
+            const newDeck = result && result.deck ? result.deck : result;
+            const creditConsumedInTx = Boolean(result && result.creditConsumedInTx);
+
+            if (!creditConsumedInTx) {
+                await this._syncUsage(req);
+            }
+
+            const creditConsumed = creditConsumedInTx || req.usageType === 'usage_count';
+            res.json({
+                success: true,
+                deck: newDeck,
+                dailyClonesUsed: result?.dailyClonesUsed ?? null,
+                dailyCloneLimit: result?.dailyCloneLimit !== undefined
+                    ? result.dailyCloneLimit
+                    : (isAdmin ? null : CLONE_CONFIG.DAILY_LIMIT),
+                creditConsumed
+            });
         } catch (error) {
-            console.error('[cloneDeck] Error:', error);
-            res.status(500).json({ error: error.message || 'Error al clonar el mazo' });
+            if (!error || !error.statusCode) {
+                console.error('[cloneDeck] Error:', error);
+            }
+            return this._handleDomainError(res, error, 'Error al clonar el mazo');
         }
     }
 }

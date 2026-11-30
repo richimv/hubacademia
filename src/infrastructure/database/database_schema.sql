@@ -166,7 +166,7 @@ CREATE TABLE IF NOT EXISTS public.decks (
     parent_id UUID,
     description TEXT,
     is_public BOOLEAN DEFAULT false,
-    cloned_from_id INTEGER,
+    cloned_from_id UUID,
     likes_count INTEGER DEFAULT 0,
     saves_count INTEGER DEFAULT 0,
     color VARCHAR(50) DEFAULT NULL::character varying,
@@ -442,6 +442,7 @@ CREATE TABLE IF NOT EXISTS public.users (
     daily_simulator_usage INTEGER DEFAULT 0,
     last_name_change_at TIMESTAMPTZ,
     daily_import_usage INTEGER DEFAULT 0,
+    daily_clone_usage INTEGER NOT NULL DEFAULT 0,
     last_free_renewal TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
     daily_rag_usage INTEGER DEFAULT 0,
     CONSTRAINT users_pkey PRIMARY KEY (id)
@@ -499,6 +500,12 @@ END $$;
 DO $$ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'decks_parent_id_fkey') THEN
         ALTER TABLE public.decks ADD CONSTRAINT decks_parent_id_fkey FOREIGN KEY (parent_id) REFERENCES public.decks(id) ON DELETE CASCADE;
+    END IF;
+END $$;
+
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'decks_cloned_from_id_fkey') THEN
+        ALTER TABLE public.decks ADD CONSTRAINT decks_cloned_from_id_fkey FOREIGN KEY (cloned_from_id) REFERENCES public.decks(id) ON DELETE SET NULL;
     END IF;
 END $$;
 
@@ -1098,6 +1105,8 @@ CREATE INDEX idx_courses_name_trgm ON public.courses USING gin (f_unaccent((name
 CREATE INDEX idx_courses_name_lower_trgm ON public.courses USING gin (public.f_unaccent(lower((name)::text)) extensions.gin_trgm_ops);
 CREATE INDEX idx_decks_public_category ON public.decks USING btree (is_public, category) WHERE (is_public = true);
 CREATE INDEX idx_decks_user_parent ON public.decks USING btree (user_id, parent_id, type);
+CREATE UNIQUE INDEX idx_decks_user_cloned_from_unique ON public.decks USING btree (user_id, cloned_from_id) WHERE (cloned_from_id IS NOT NULL);
+CREATE INDEX idx_decks_user_cloned_created ON public.decks USING btree (user_id, created_at DESC) WHERE (cloned_from_id IS NOT NULL);
 CREATE INDEX idx_page_views_entity ON public.page_views USING btree (entity_type, entity_id);
 CREATE INDEX idx_payment_events_user_id ON public.payment_events USING btree (user_id, received_at DESC);
 CREATE INDEX idx_qbank_topic ON public.question_bank USING btree (topic);

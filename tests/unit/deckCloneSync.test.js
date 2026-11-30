@@ -14,43 +14,61 @@ describe('Deck Clone Reactive Sync & Code Health Auditing', () => {
 
     describe('Backend: DeckService.cloneDeck Clean Architecture', () => {
         it('clones deck cleanly delegating to flashcardRepository without direct db queries (Clean Code)', async () => {
+            trainingRepository.runInTransaction.mockImplementation(async (work) => work(null));
+            trainingRepository.lockUserForClone.mockResolvedValue({
+                id: 'user-test-uuid',
+                role: 'student',
+                subscription_tier: 'advanced',
+                subscription_status: 'active',
+                usage_count: 0,
+                max_free_limit: 10,
+                daily_clone_usage: 0,
+                last_usage_reset: new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Lima' })
+            });
+            trainingRepository.recordCloneQuotaUsage.mockResolvedValue({
+                updated: true,
+                row: { usage_count: 0, max_free_limit: 10, daily_clone_usage: 1 }
+            });
             trainingRepository.getPublicDeckForClone.mockResolvedValue({
                 id: 'public-deck-1',
                 name: 'Neuroanatomía Clínica',
                 icon: 'fas fa-brain',
-                description: 'Guía de neuro',
                 color: '#f472b6',
                 category: 'Medicina'
             });
             trainingRepository.hasUserClonedDeck.mockResolvedValue(false);
-            trainingRepository.countDailyClones.mockResolvedValue(0);
 
             trainingRepository.createDeck.mockResolvedValue({
                 id: 'cloned-deck-uuid',
                 name: 'Neuroanatomía Clínica (Clon)',
-                category: 'Medicina'
+                category: 'Medicina',
+                is_public: false,
+                cloned_from_id: 'public-deck-1'
             });
             trainingRepository.getDeckCards.mockResolvedValue([
-                { front_content: '¿Función del cerebelo?', back_content: 'Coordinación motora' }
+                { front_content: '¿Función del cerebelo?', back_content: 'Coordinación motora', sort_order: 0 }
             ]);
-            trainingRepository.getDeckById.mockResolvedValue({ id: 'cloned-deck-uuid' });
             trainingRepository.createFlashcardsManualBatch.mockResolvedValue({ inserted: 1 });
             trainingRepository.incrementDeckSaves.mockResolvedValue();
 
-            const cloned = await DeckService.cloneDeck('user-test-uuid', 'public-deck-1');
+            const result = await DeckService.cloneDeck('user-test-uuid', 'public-deck-1');
 
-            expect(cloned.id).toBe('cloned-deck-uuid');
-            expect(cloned.name).toBe('Neuroanatomía Clínica (Clon)');
+            expect(result.deck.id).toBe('cloned-deck-uuid');
+            expect(result.deck.name).toBe('Neuroanatomía Clínica (Clon)');
+            expect(result.deck.is_public).toBe(false);
+            expect(result.deck.cloned_from_id).toBe('public-deck-1');
+            expect(result.dailyClonesUsed).toBe(1);
+            expect(result.dailyCloneLimit).toBe(5);
+            expect(result.creditConsumed).toBe(false);
             expect(db.query).not.toHaveBeenCalled();
-            expect(trainingRepository.getPublicDeckForClone).toHaveBeenCalledWith('public-deck-1');
-            expect(trainingRepository.hasUserClonedDeck).toHaveBeenCalledWith('user-test-uuid', 'Neuroanatomía Clínica (Clon)', 'Neuroanatomía Clínica');
-            expect(trainingRepository.countDailyClones).toHaveBeenCalledWith('user-test-uuid');
+            expect(trainingRepository.getPublicDeckForClone).toHaveBeenCalledWith('public-deck-1', null);
+            expect(trainingRepository.hasUserClonedDeck).toHaveBeenCalledWith('user-test-uuid', 'public-deck-1', 'Neuroanatomía Clínica (Clon)', null);
 
             // Verificación de Clean Code (@code-health-rules):
             // No debe llamarse a getDeckById con 'GUEST' (código muerto eliminado)
             expect(trainingRepository.getDeckById).not.toHaveBeenCalledWith('GUEST', 'public-deck-1');
 
-            // Debe llamarse a createDeck con la categoría original
+            // Debe llamarse a createDeck con la categoría original, privado y con clonedFromId (sin guía/description)
             expect(trainingRepository.createDeck).toHaveBeenCalledWith(
                 'user-test-uuid',
                 'Neuroanatomía Clínica (Clon)',
@@ -58,9 +76,9 @@ describe('Deck Clone Reactive Sync & Code Health Auditing', () => {
                 'MANUAL',
                 'fas fa-brain',
                 null,
-                'Guía de neuro',
                 '#f472b6',
-                'Medicina'
+                'Medicina',
+                { isPublic: false, clonedFromId: 'public-deck-1', client: null }
             );
         });
     });

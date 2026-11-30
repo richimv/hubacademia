@@ -9,6 +9,10 @@ const FREE_PLAN_CONFIG = Object.freeze({
     MAX_LIVES: 10
 });
 
+const CLONE_CONFIG = Object.freeze({
+    DAILY_LIMIT: 5 // Máximo 5 clonaciones de mazos por día calendario (America/Lima) para todo usuario no-admin
+});
+
 const LIMITS = {
     free: {
         chat_standard: 5,
@@ -16,6 +20,7 @@ const LIMITS = {
         monthly_flashcards: 0,
         simulator: 0,
         batch_import: 0,
+        daily_clones: CLONE_CONFIG.DAILY_LIMIT,
         max_free_limit: FREE_PLAN_CONFIG.MAX_LIVES,
         free_renewal_interval_days: FREE_PLAN_CONFIG.RENEWAL_INTERVAL_DAYS
     },
@@ -24,18 +29,21 @@ const LIMITS = {
         daily_rag_limit: 0,
         monthly_flashcards: 0,
         simulator: 15,
-        batch_import: 3
+        batch_import: 3,
+        daily_clones: CLONE_CONFIG.DAILY_LIMIT
     },
     advanced: {
         chat_standard: 100,
         daily_rag_limit: 25,
         monthly_flashcards: 30,
         simulator: 50,
-        batch_import: 10
+        batch_import: 10,
+        daily_clones: CLONE_CONFIG.DAILY_LIMIT
     }
 };
 
 module.exports = {
     LIMITS,
-    FREE_PLAN_CONFIG
+    FREE_PLAN_CONFIG,
+    CLONE_CONFIG
 };

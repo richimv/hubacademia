@@ -30,7 +30,6 @@ class AnalyticsController {
         this.getFeaturedBooks = this.getFeaturedBooks.bind(this); // NUEVO
         this.getFeaturedCourses = this.getFeaturedCourses.bind(this); // NUEVO
         this.getAIAnalytics = this.getAIAnalytics.bind(this); // ✅ NUEVO: Bindeo para método de IA
-        this.getHeatmap = this.getHeatmap.bind(this); // ✅ NUEVO: Heatmap
         this.getAIDiagnostic = this.getAIDiagnostic.bind(this); // ✅ NUEVO: Diagnóstico Thinking
         this.recordPulse = this.recordPulse.bind(this); // ✅ NUEVO: Registro de pulso
         this.getRealTimeStats = this.getRealTimeStats.bind(this); // ✅ NUEVO: Estadísticas en vivo
@@ -232,18 +231,6 @@ class AnalyticsController {
             res.json(data);
         } catch (error) {
             res.status(500).json({ error: 'Error al obtener datos de analítica.' });
-        }
-    }
-
-    async getHeatmap(req, res) {
-        try {
-            const userId = req.user.id;
-            const { deckId } = req.query;
-            const heatmap = await this.analyticsService.getHeatmapData(userId, deckId || null);
-            res.json({ success: true, heatmap });
-        } catch (error) {
-            console.error('❌ Error in getHeatmap:', error);
-            res.status(500).json({ error: 'Error fetching heatmap' });
         }
     }
 
