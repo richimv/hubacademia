@@ -1,1510 +1,65 @@
-.btn-back:hover {
-    color: #f8fafc;
-    background: rgba(255, 255, 255, 0.1);
-}
-
-.decks-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
-    gap: 1.15rem;
-    margin-top: 1.5rem;
-    transition: opacity 0.3s ease, transform 0.3s ease;
-}
-
-.decks-grid.collapsed,
-#cards-section-body.collapsed {
-    display: none !important;
-}
-
-/* Collapsible Sub-decks Header */
-.subdecks-header {
-    display: flex;
-    align-items: center;
-    gap: 1rem;
-    margin-top: 2rem;
-    margin-bottom: 0.5rem;
-    cursor: pointer;
-    user-select: none;
-    transition: opacity 0.2s ease;
-}
-
-.subdecks-header:hover {
-    opacity: 0.8;
-}
-
-.subdecks-header h3 {
-    white-space: nowrap;
-}
-
-.subdecks-header .toggle-icon {
-    font-size: 0.8rem;
-    color: #f97316;
-    transition: transform 0.2s ease;
-}
-
-.subdecks-line {
-    flex-grow: 1;
-    height: 1px;
-    background: var(--border-color);
-}
-
-/* --- Flat --app Deck Cards (No Neon Rim Glow) --- */
-.deck-card {
-    position: relative;
-    background: var(--card-bg);
-    border-radius: 12px;
-    padding: 1.25rem;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    min-height: 220px;
-    box-sizing: border-box;
-    cursor: pointer;
-    overflow: hidden;
-    border: 1px solid var(--border-color);
-    box-shadow: none;
-    transition: border-color 0.2s ease, background-color 0.2s ease;
-}
-
-.deck-card::before,
-.deck-card::after {
-    display: none;
-}
-
-.deck-card > * {
-    position: relative;
-    z-index: 2;
-}
-
-@media (max-width: 768px) {
-    .deck-card {
-        min-height: auto;
-        padding: 0.9rem 1rem;
-    }
-}
-
-.deck-card:hover {
-    border-color: var(--border-hover, var(--primary));
-    background: var(--surface-hover, var(--card-bg));
-}
-
-/* Estilo del botón Clonar Mazo */
-.btn-clone-deck {
-    width: 100%;
-    background: rgba(249, 115, 22, 0.12);
-    color: #ea580c;
-    border: 1px solid rgba(249, 115, 22, 0.35);
-    border-radius: 10px;
-    font-size: 0.82rem;
-    font-weight: 700;
-    padding: 0.55rem 0.8rem;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.5rem;
-    cursor: pointer;
-    transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
-}
-
-[data-theme="dark"] .btn-clone-deck {
-    color: #ffedd5;
-    background: rgba(249, 115, 22, 0.2);
-}
-
-.btn-clone-deck:hover {
-    background: #ea580c;
-    color: #ffffff !important;
-    border-color: #ea580c;
-}
-
-/* Título de Tarjetas de Mazo (Legible y Adaptativo) */
-.deck-card h3,
-.deck-card-desktop h3,
-.deck-card-mobile .deck-title {
-    color: var(--text-main) !important;
-    text-shadow: none !important;
-    font-weight: 700;
-}
-
-/* --- Banner de Comunidad Responsivo --- */
-.community-banner {
-    margin-bottom: 1.5rem;
-    background: rgba(249, 115, 22, 0.06);
-    padding: 1.25rem 1.5rem;
-    border-radius: 12px;
-    border: 1px solid rgba(249, 115, 22, 0.2);
-    box-sizing: border-box;
-    width: 100%;
-    max-width: 100%;
-    overflow: hidden;
-}
-
-@media (max-width: 768px) {
-    .community-banner {
-        padding: 1rem 1.1rem;
-        border-radius: 12px;
-    }
-}
-
-/* --- Barra de Filtros de Categoría / Temáticas en Comunidad --- */
-.community-category-bar {
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
-    overflow-x: auto;
-    overflow-y: hidden;
-    padding: 0.25rem 0.25rem 1rem 0.25rem;
-    margin-bottom: 1.5rem;
-    scrollbar-width: none; /* Firefox */
-    -ms-overflow-style: none; /* IE/Edge */
-    cursor: grab;
-    user-select: none;
-    touch-action: pan-x;
-    overscroll-behavior-x: contain;
-    width: 100%;
-    max-width: 100%;
-    box-sizing: border-box;
-    -webkit-overflow-scrolling: touch;
-}
-
-.community-category-bar.dragging {
-    cursor: grabbing;
-}
-
-.community-category-bar::-webkit-scrollbar {
-    display: none; /* Chrome, Safari, Opera */
-}
-
-.category-pill {
-    flex-shrink: 0 !important;
-    background: var(--card-bg);
-    border: 1px solid var(--border-color);
-    border-radius: 20px;
-    padding: 0.45rem 1.1rem;
-    font-size: 0.82rem;
-    font-weight: 600;
-    color: var(--text-secondary);
-    cursor: pointer;
-    white-space: nowrap;
-    display: inline-flex;
-    align-items: center;
-    gap: 0.45rem;
-    transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-    user-select: none;
-    box-shadow: var(--shadow-sm);
-}
-
-.category-pill:hover {
-    background: var(--surface-hover);
-    color: #ea580c;
-    border-color: #ea580c;
-    transform: translateY(-1px);
-}
-
-.category-pill.active {
-    background: rgba(249, 115, 22, 0.16);
-    color: #ea580c;
-    border-color: #ea580c;
-    font-weight: 700;
-}
-
-/* Insignia de Categoría en Tarjeta de Mazo */
-.deck-category-tag {
-    font-size: 0.68rem;
-    padding: 0.15rem 0.55rem;
-    border-radius: 6px;
-    background: rgba(249, 115, 22, 0.12);
-    color: #ff9f43;
-    border: 1px solid rgba(249, 115, 22, 0.25);
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    font-weight: 600;
-}
-
-/* --- Repaso Tabs --- */
-.repaso-tabs {
-    display: flex;
-    gap: 0.5rem;
-    background: var(--bg-tertiary);
-    padding: 0.35rem;
-    border-radius: 10px;
-    border: 1px solid var(--border-color);
-    width: fit-content;
-}
-
-.repaso-tab-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    background: transparent;
-    border: none;
-    color: var(--text-secondary);
-    padding: 0.55rem 1.1rem;
-    font-size: 0.88rem;
-    font-weight: 600;
-    border-radius: 7px;
-    cursor: pointer;
-    transition: background-color 0.2s ease, color 0.2s ease;
-}
-
-.repaso-tab-btn i {
-    font-size: 0.95rem;
-}
-
-.repaso-tab-btn:hover {
-    color: var(--text-main);
-    background: var(--surface-hover);
-}
-
-.repaso-tab-btn.active {
-    color: #ffffff;
-    background: #ea580c;
-}
-
-@media (max-width: 640px) {
-    .repaso-tabs {
-        width: 100%;
-        display: flex;
-    }
-    .repaso-tab-btn {
-        flex: 1;
-        justify-content: center;
-        padding: 0.5rem 0.8rem;
-        font-size: 0.8rem;
-    }
-}
-
-.deck-icon {
-    font-size: 2.5rem;
-    margin-bottom: 1rem;
-    background: rgba(255, 255, 255, 0.05);
-    width: 60px;
-    height: 60px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 12px;
-}
-
-.deck-title-top-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 0.75rem;
-    margin-bottom: 0.5rem;
-    width: 100%;
-}
-
-.deck-title {
-    font-size: 1.5rem;
-    font-weight: 800;
-    color: var(--text-main) !important;
-    margin: 0;
-    line-height: 1.25;
-    letter-spacing: -0.02em;
-    min-width: 0;
-    word-break: break-word;
-}
-
-.btn-guide-deck {
-    flex-shrink: 0;
-}
-
-.deck-meta {
-    font-size: 0.82rem;
-    color: var(--text-secondary);
-    margin-bottom: 1.25rem;
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    flex-wrap: wrap;
-    font-weight: 600;
-}
-
-.deck-meta-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    padding: 0.2rem 0.55rem;
-    background: var(--bg-tertiary);
-    border: 1px solid var(--border-color);
-    border-radius: 8px;
-    font-size: 0.78rem;
-    font-weight: 600;
-    color: var(--text-secondary);
-    white-space: nowrap;
-    transition: all 0.2s ease;
-}
-
-.deck-meta-pill.pill-pending {
-    border-color: rgba(248, 113, 113, 0.35);
-    background: rgba(248, 113, 113, 0.08);
-}
-
-.deck-meta-pill.pill-mastered {
-    border-color: rgba(52, 211, 153, 0.35);
-    background: rgba(52, 211, 153, 0.08);
-}
-
-.deck-progress {
-    margin-top: auto;
-}
-
-.progress-label {
-    display: flex;
-    justify-content: space-between;
-    font-size: 0.8rem;
-    color: #cbd5e1;
-    margin-bottom: 0.5rem;
-}
-
-.progress-bar-bg {
-    height: 6px;
-    background: rgba(255, 255, 255, 0.1);
-    border-radius: 3px;
-    overflow: hidden;
-}
-
-.progress-bar-fill {
-    height: 100%;
-    background: var(--primary);
-    border-radius: 3px;
-    transition: width 0.5s ease;
-}
-
-/* Dual-layout deck cards: desktop vs mobile */
-.deck-card-desktop {
-    display: block;
-}
-
-.deck-card-mobile {
-    display: none;
-}
-
-@media (max-width: 768px) {
-    .deck-card-desktop {
-        display: none;
-    }
-
-    .deck-card-mobile {
-        display: flex;
-        align-items: center;
-        gap: 0.6rem;
-    }
-
-    .decks-grid {
-        grid-template-columns: 1fr !important;
-    }
-
-    .deck-card {
-        max-width: none !important;
-        padding: 0.7rem 0.8rem !important;
-    }
-
-    .add-deck-card {
-        min-height: auto !important;
-    }
-    
-    /* Responsive Deck Header adjustments */
-    .deck-title {
-        font-size: 1.1rem;
-    }
-    
-    .deck-icon-large {
-        width: 48px;
-        height: 48px;
-        font-size: 1.5rem;
-    }
-    
-    /* Hide button text on mobile to fit all buttons in one row */
-    .btn-premium .btn-text {
-        display: none;
-    }
-    
-.btn-premium {
-    height: 38px;
-    padding: 0 1rem;
-    border-radius: 10px;
-    font-weight: 600;
-    font-size: 0.85rem;
-    border: none;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.5rem;
-    cursor: pointer;
-    box-sizing: border-box;
-    transition: all 0.2s ease;
-    white-space: nowrap;
-    background: #1a1a1a; /* Sólido */
-}
-    
-    .action-bar {
-        gap: 0.4rem;
-        flex-wrap: nowrap;
-        overflow-x: auto;
-        padding-bottom: 4px;
-    }
-}
-
-/* Badge for System/User Decks */
-.deck-badge {
-    position: static;
-    padding: 3px 8px;
-    border-radius: 6px;
-    font-size: 0.65rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
-    flex-shrink: 0;
-    max-width: 105px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.badge-system {
-    background: rgba(16, 185, 129, 0.15);
-    color: #10b981;
-    border: 1px solid rgba(16, 185, 129, 0.3);
-}
-
-.badge-user {
-    background: rgba(249, 115, 22, 0.15);
-    color: #f97316;
-    border: 1px solid rgba(249, 115, 22, 0.35);
-}
-
-/* Fila Superior de Tarjeta de Mazo (Badge + Acciones) */
-.deck-card-top-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 0.5rem;
-    margin-bottom: 0.75rem;
-    width: 100%;
-}
-
-.deck-card-actions {
-    display: flex;
-    gap: 6px;
-    align-items: center;
-    flex-shrink: 0;
-}
-
-/* Botones de acción dentro de las tarjetas */
-.deck-action-btn {
-    width: 30px;
-    height: 30px;
-    padding: 0;
-    border-radius: 8px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 0.75rem;
-    cursor: pointer;
-    transition: all 0.2s ease;
-    border: 1px solid var(--border-color);
-    background: var(--bg-tertiary);
-    color: var(--text-secondary);
-    box-sizing: border-box;
-}
-
-.deck-action-btn:hover {
-    background: var(--surface-hover);
-    border-color: var(--border-hover);
-    color: var(--text-main);
-    transform: translateY(-1px);
-}
-
-/* Botón Play (Estudiar): Alto contraste naranja siempre nítido */
-.deck-action-btn.btn-act-play {
-    background: #ea580c !important;
-    border: 1px solid #ea580c !important;
-    color: #ffffff !important;
-}
-
-.deck-action-btn.btn-act-play:hover {
-    background: #c2410c !important;
-}
-
-.deck-action-btn.btn-act-edit:hover {
-    color: var(--primary);
-    border-color: var(--primary);
-}
-
-.deck-action-btn--play:hover {
-    color: #ea580c !important;
-    border-color: rgba(249, 115, 22, 0.45) !important;
-    background: rgba(249, 115, 22, 0.08) !important;
-}
-
-.deck-action-btn.btn-act-delete:hover,
-.deck-action-btn--delete:hover {
-    color: #ef4444;
-    background: rgba(239, 68, 68, 0.12);
-    border-color: rgba(239, 68, 68, 0.35);
-}
-
-/* Elementos del Mazo en Desktop */
-.deck-card-icon-center {
-    font-size: 1.75rem;
-    margin-bottom: 0.5rem;
-    color: var(--primary);
-    display: flex;
-    align-items: center;
-}
-
-.deck-card-title-text {
-    font-size: 1.05rem;
-    font-weight: 700;
-    color: var(--text-main);
-    margin: 0 0 0.3rem 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    text-align: left;
-}
-
-.deck-card-meta-text {
-    font-size: 0.8rem;
-    color: var(--text-secondary);
-    margin-bottom: 0.75rem;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    text-align: left;
-}
-
-.deck-due-tag {
-    color: #ef4444;
-    font-weight: 700;
-    background: rgba(239, 68, 68, 0.1);
-    padding: 1px 6px;
-    border-radius: 4px;
-    font-size: 0.75rem;
-}
-
-.deck-card-footer-box {
-    margin-top: auto;
-    width: 100%;
-}
-
-.deck-mastery-header {
-    display: flex;
-    justify-content: space-between;
-    font-size: 0.75rem;
-    color: #f97316;
-    margin-bottom: 5px;
-    font-weight: 700;
-}
-
-.deck-mastery-track {
-    height: 5px;
-    background: rgba(249, 115, 22, 0.15);
-    border-radius: 3px;
-    overflow: hidden;
-}
-
-.deck-mastery-fill {
-    height: 100%;
-    background: #ea580c;
-    border-radius: 3px;
-    transition: width 0.4s ease;
-}
-
-/* Mobile Deck Card Elements */
-.deck-card-mob-icon {
-    font-size: 1.4rem;
-    flex-shrink: 0;
-    color: var(--primary);
-}
-
-.deck-card-mob-info {
-    flex: 1;
-    min-width: 0;
-    text-align: left;
-}
-
-.deck-card-mob-title {
-    font-size: 0.95rem;
-    font-weight: 700;
-    color: var(--text-main);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.deck-card-mob-meta {
-    font-size: 0.78rem;
-    color: var(--text-secondary);
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin-top: 2px;
-}
-
-.deck-card-mob-side {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 6px;
-    flex-shrink: 0;
-}
-
-/* Add Deck Button */
-.add-deck-card {
-    background: var(--bg-tertiary);
-    border: 2px dashed var(--border-color);
-    border-radius: 18px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    min-height: 220px;
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-    box-shadow: var(--shadow-sm);
-}
-
-.add-deck-card:hover {
-    background: var(--surface-hover);
-    border-color: var(--primary);
-    transform: translateY(-4px);
-    box-shadow: var(--shadow-md);
-}
-
-.add-deck-card::before {
-    display: none !important; /* No left color line for add card */
-}
+/* ==========================================================================
+   REPASO MODULE STYLES — Hub Academia
+   Clean, calm, dual-theme (Dark Obsidian & Light Slate) workspace design.
+   ========================================================================== */
 
-.add-deck-card:hover {
-    background: rgba(249, 115, 22, 0.03);
-    border-color: rgba(249, 115, 22, 0.45);
-    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3), 0 0 15px rgba(249, 115, 22, 0.12);
-    transform: translateY(-5px);
+.repaso-main-content {
+    padding-bottom: 4rem;
 }
 
-.add-content {
+.repaso-spinner-box {
     text-align: center;
-    color: #94a3b8;
-}
-
-/* Breadcrumbs */
-.breadcrumbs {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    margin-top: 2rem;
-    margin-bottom: 1rem;
-    font-size: 1.1rem;
-    color: #94a3b8;
-}
-
-.crumb-link {
-    cursor: pointer;
-    color: #f97316;
-    transition: color 0.2s;
-}
-
-.crumb-link:hover {
-    color: #fb923c;
-}
-
-.crumb-active {
-    color: #f8fafc;
-    font-weight: 600;
-}
-
-.crumb-separator {
-    font-size: 0.8rem;
-    color: #475569;
-}
-
-/* --- SRS Status Indicators for Card Rows --- */
-.card-row-item {
-    display: grid;
-    grid-template-columns: 45px 1fr 1fr 90px;
-    gap: 1rem;
-    padding: 0.85rem 1.15rem;
-    background: var(--card-bg);
-    border: 1px solid var(--border-color);
-    box-shadow: var(--shadow-sm);
-    align-items: center;
-    transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
-    cursor: grab;
-    border-radius: 12px;
-    margin-bottom: 8px;
-    border-left: 6px solid transparent;
-    user-select: none;
-    content-visibility: auto;
-    contain-intrinsic-size: 1px 60px;
-    contain: layout paint;
-}
-
-.card-row-item:hover {
-    background: var(--surface-hover);
-    border-color: var(--border-hover);
-    box-shadow: var(--shadow-md);
-    transform: translateY(-1px);
-}
-
-.srs-status-forgot {
-    border-left-color: #ef4444;
-    background: rgba(239, 68, 68, 0.04);
-}
-
-.srs-status-hard {
-    border-left-color: #f97316;
-    background: rgba(249, 115, 22, 0.04);
-}
-
-.srs-status-good {
-    border-left-color: #3b82f6;
-    background: rgba(59, 130, 246, 0.04);
-}
-
-.srs-status-easy {
-    border-left-color: #10b981;
-    background: rgba(16, 185, 129, 0.04);
-}
-
-.badge-mastered {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 2px 8px;
-    background: rgba(52, 211, 153, 0.15);
-    color: #34d399;
-    border: 1px solid rgba(52, 211, 153, 0.3);
-    border-radius: 99px;
-    font-size: 0.65rem;
-    font-weight: 700;
-    margin-left: 8px;
-    text-transform: uppercase;
-    letter-spacing: 0.02em;
-}
-
-.badge-mastered i {
-    font-size: 0.6rem;
-}
-
-/* --- Efecto Pendiente (Due) --- */
-.is-due-glow {
-    animation: duePulseGlow 2.5s infinite;
-    border: 1px solid rgba(249, 115, 22, 0.4) !important;
-}
-
-@keyframes duePulseGlow {
-    0% {
-        box-shadow: 0 0 0 0 rgba(249, 115, 22, 0.4);
-    }
-
-    70% {
-        box-shadow: 0 0 0 8px rgba(249, 115, 22, 0);
-    }
-
-    100% {
-        box-shadow: 0 0 0 0 rgba(249, 115, 22, 0);
-    }
-}
-
-/* --- Optimized UI Components (Added during Refactor) --- */
-.action-bar {
-    display: flex;
-    gap: 0.8rem;
-    align-items: center;
-    flex-wrap: wrap;
-}
-
-.btn-premium {
-    height: 38px;
-    padding: 0 1.15rem;
-    border-radius: 10px;
-    font-weight: 600;
-    font-size: 0.85rem;
-    border: none;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.5rem;
-    cursor: pointer;
-    box-sizing: border-box;
-    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-    white-space: nowrap;
-}
-
-.btn-premium-primary {
-    background: #ea580c;
-    color: #ffffff !important;
-    border: none;
-}
-
-.btn-premium-primary:hover {
-    background: #c2410c;
-}
-
-.btn-premium-secondary {
-    background: var(--card-bg);
-    border: 1px solid var(--border-color);
-    color: var(--text-main) !important;
-}
-
-.btn-premium-secondary:hover {
-    background: var(--surface-hover);
-    border-color: var(--border-hover);
-    color: var(--text-main) !important;
-}
-
-.btn-premium-ia {
-    background: rgba(2, 132, 199, 0.12);
-    border: 1px solid rgba(2, 132, 199, 0.35);
-    color: var(--primary);
-    font-weight: 700;
-    gap: 0.35rem;
-}
-
-.btn-premium-ia:hover {
-    background: var(--primary);
-    border-color: transparent;
-    color: #ffffff !important;
-}
-
-/* Consolidated in SRS status section above */
-
-.card-row-front {
-    color: var(--text-main) !important;
-    font-weight: 600;
-    font-size: 0.95rem;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.card-row-back {
-    color: var(--text-secondary) !important;
-    font-size: 0.9rem;
-    font-weight: 400;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.card-row-actions {
-    display: flex;
-    gap: 0.5rem;
-    justify-content: flex-end;
-}
-
-/* --- Sleek Inside Deck View Header --- */
-.deck-header-info {
-    background: var(--card-bg);
-    border: 1px solid var(--border-color);
-    border-radius: 20px;
-    padding: 1.4rem 1.6rem;
-    margin-bottom: 1.5rem;
-    box-shadow: var(--shadow-sm);
-    position: relative;
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-    gap: 0.9rem;
-    width: 100%;
-    box-sizing: border-box;
-    transition: border-color 0.25s ease, box-shadow 0.25s ease;
-}
-
-.deck-header-info::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 2px;
-    background: #ea580c;
-    opacity: 0.85;
-}
-
-.deck-header-top {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 0.75rem;
-    width: 100%;
-}
-
-.deck-title-group {
-    display: flex;
-    align-items: center;
-    gap: 0.65rem;
-    min-width: 0;
-    flex: 1;
-}
-
-.deck-title-icon-badge {
-    width: 32px;
-    height: 32px;
-    font-size: 0.95rem;
-    background: rgba(249, 115, 22, 0.08);
-    border: 1px solid rgba(249, 115, 22, 0.22);
-    border-radius: 8px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-    box-shadow: 0 2px 6px rgba(249, 115, 22, 0.08);
-}
-
-.deck-title {
-    font-size: 1.5rem;
-    font-weight: 800;
-    color: var(--text-main) !important;
-    margin: 0;
-    line-height: 1.25;
-    letter-spacing: -0.02em;
-    min-width: 0;
-    word-break: break-word;
-}
-
-.deck-meta {
-    font-size: 0.82rem;
-    color: var(--text-secondary);
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    flex-wrap: wrap;
-    font-weight: 500;
-    width: 100%;
-}
-
-.deck-meta-pill {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.22rem 0.65rem;
-    background: var(--bg-tertiary);
-    border: 1px solid var(--border-color);
-    border-radius: 8px;
-    font-size: 0.78rem;
-    font-weight: 500;
-    color: var(--text-secondary);
-    white-space: nowrap;
-    transition: all 0.2s ease;
-}
-
-.deck-meta-pill .meta-num {
-    font-weight: 700;
-    color: var(--text-main);
-    margin-right: 0.25rem;
-}
-
-.deck-meta-pill.pill-deck-icon {
-    background: rgba(249, 115, 22, 0.08);
-    border-color: rgba(249, 115, 22, 0.25);
-    padding: 0.22rem 0.55rem;
-    font-size: 0.92rem;
-    line-height: 1;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-}
-
-.deck-meta-pill.pill-category {
-    background: rgba(249, 115, 22, 0.08);
-    border-color: rgba(249, 115, 22, 0.25);
-    color: #ff9f43;
-    font-weight: 700;
-    text-transform: capitalize;
-}
-
-.deck-meta-pill.pill-pending {
-    background: rgba(239, 68, 68, 0.08);
-    border-color: rgba(239, 68, 68, 0.25);
-    color: #ef4444;
-}
-
-.deck-meta-pill.pill-pending .meta-num {
-    color: #ef4444;
-}
-
-.deck-meta-pill.pill-mastered {
-    background: rgba(16, 185, 129, 0.08);
-    border-color: rgba(16, 185, 129, 0.25);
-    color: #10b981;
-}
-
-.deck-meta-pill.pill-mastered .meta-num {
-    color: #10b981;
-}
-
-/* Blindaje de Encabezados de Modales en Repaso */
-#card-modal .modal-header,
-#ai-modal .modal-header,
-#stats-modal .modal-header,
-#preview-deck-modal .modal-header,
-#delete-confirm-modal .modal-header {
-    display: flex !important;
-    flex-direction: row !important;
-    justify-content: space-between !important;
-    align-items: center !important;
-    width: 100% !important;
-    box-sizing: border-box;
-}
-
-.card-checkbox {
-    accent-color: #f97316;
-    width: 16px;
-    height: 16px;
-    cursor: pointer;
-}
-
-.drag-handle {
-    cursor: grab;
-    font-size: 1rem;
-    padding: 10px;
-    color: #64748b;
-}
-
-@media (max-width: 640px) {
-    .deck-header-info {
-        padding: 1rem 1rem;
-        border-radius: 16px;
-        margin-bottom: 1.25rem;
-        gap: 0.75rem;
-    }
-
-    .deck-title {
-        font-size: 1.25rem;
-    }
-
-    .deck-title-icon-badge {
-        width: 28px;
-        height: 28px;
-        font-size: 0.85rem;
-        border-radius: 6px;
-    }
-
-    .deck-meta {
-        gap: 0.4rem;
-    }
-
-    .deck-meta-pill {
-        font-size: 0.74rem;
-        padding: 0.2rem 0.55rem;
-    }
-
-    .card-row-item {
-        grid-template-columns: 40px 1fr 80px;
-    }
-    .card-row-back {
-        display: none;
-    }
-}
-
-/* --- Bulk Upload Actions Layout --- */
-.bulk-actions-wrapper {
-    display: grid;
-    grid-template-columns: 1fr 1.35fr;
-    gap: 0.75rem;
-    width: 100%;
-    box-sizing: border-box;
-}
-
-.btn-bulk-template {
-    background: var(--bg-tertiary);
-    color: var(--text-main);
-    border: 1px solid var(--border-color);
-    height: 44px;
-    padding: 0 0.85rem;
-    border-radius: 12px;
-    font-size: 0.82rem;
-    font-weight: 600;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.5rem;
-    cursor: pointer;
-    white-space: nowrap;
-    transition: all 0.2s ease;
-    box-sizing: border-box;
-    width: 100%;
-}
-
-.btn-bulk-template:hover {
-    background: var(--surface-hover);
-    border-color: var(--border-hover);
-    color: var(--text-main);
-}
-
-.btn-bulk-upload {
-    background: rgba(16, 185, 129, 0.1);
-    border: 1px solid rgba(16, 185, 129, 0.3);
-    color: #10b981;
-    height: 44px;
-    padding: 0 0.85rem;
-    border-radius: 12px;
-    font-size: 0.82rem;
-    font-weight: 600;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.5rem;
-    cursor: pointer;
-    overflow: hidden;
-    box-sizing: border-box;
-    width: 100%;
-    min-width: 0;
-    transition: all 0.2s ease;
-}
-
-.btn-bulk-upload:hover {
-    background: rgba(16, 185, 129, 0.18);
-    border-color: #10b981;
-}
-
-.btn-bulk-upload #bulk-file-label {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    max-width: 100%;
-    min-width: 0;
-    font-size: 0.82rem;
-    font-weight: 600;
-}
-
-@media (max-width: 580px) {
-    .bulk-actions-wrapper {
-        grid-template-columns: 1fr;
-        gap: 0.65rem;
-    }
-}
-
-/* --- New Minimal Upload Styles --- */
-.btn-upload-minimal {
-    background: rgba(249, 115, 22, 0.05);
-    border: 1px dashed rgba(249, 115, 22, 0.3);
-    color: #f97316;
-    padding: 0.8rem;
-    border-radius: 12px;
-    width: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.6rem;
-    font-size: 0.85rem;
-    font-weight: 600;
-    cursor: pointer;
-    transition: all 0.2s ease;
-}
-
-.btn-upload-minimal:hover {
-    background: rgba(249, 115, 22, 0.12);
-    border-color: #f97316;
-    box-shadow: 0 4px 15px rgba(249, 115, 22, 0.2);
-    transform: translateY(-2px);
-}
-
-.image-preview-box {
-    position: relative;
-    border-radius: 12px;
-    overflow: hidden;
-    background: #000;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    margin-bottom: 0.8rem;
-    animation: fadeIn 0.3s ease;
-}
-
-.btn-remove-img {
-    position: absolute;
-    top: 10px;
-    right: 10px;
-    background: rgba(239, 68, 68, 0.9);
-    color: white;
-    border: none;
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    transition: all 0.2s;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-}
-
-.btn-remove-img:hover {
-    background: #ef4444;
-    transform: scale(1.1);
-}
-
-@keyframes fadeIn {
-    from { opacity: 0; transform: translateY(5px); }
-    to { opacity: 1; transform: translateY(0); }
-}
-
-/* Removed old plasma particle animation code */
-
-/* --- Ultra-Clean Flat Explorer Sidebar Nodes (Hierarchy Contrast) --- */
-.tree-content {
-    border-left: none !important;
-    border-radius: 8px !important;
-    padding-top: 6px !important;
-    padding-bottom: 6px !important;
-    color: var(--text-secondary) !important;
-    transition: background 0.2s ease, color 0.2s ease !important;
-}
-
-.tree-content .tree-label,
-.tree-content .tree-label span {
-    color: inherit;
-    font-weight: 500;
-}
-
-/* Unselected items: Muted slate icons & text */
-.explorer-sidebar .tree-content:not(.active) i,
-.explorer-sidebar .tree-content:not(.active) span.tree-icon-wrapper,
-.explorer-sidebar .tree-content:not(.active) svg {
-    color: var(--text-muted) !important;
-    fill: var(--text-muted) !important;
-    opacity: 0.85;
-}
-
-/* Hover state */
-.tree-content:hover {
-    background: var(--surface-hover) !important;
-    color: var(--text-main) !important;
-}
-
-.tree-content:hover i,
-.tree-content:hover span.tree-icon-wrapper,
-.tree-content:hover svg {
-    color: var(--text-main) !important;
-    fill: var(--text-main) !important;
-    opacity: 1;
-}
-
-/* Selected active item */
-.tree-content.active,
-.tree-content.node-community.active,
-.tree-content.node-system.active,
-.tree-content.node-cloned.active,
-.tree-content.node-public.active,
-.tree-content.node-personal.active {
-    background: var(--primary-glow) !important;
-    border: 1px solid var(--primary) !important;
-    color: var(--primary) !important;
-    font-weight: 700 !important;
-}
-
-.tree-content.active .tree-label,
-.tree-content.active .tree-label span {
-    color: var(--primary) !important;
-    font-weight: 700 !important;
-}
-
-.tree-content.active i,
-.tree-content.active span.tree-icon-wrapper,
-.tree-content.active svg {
-    color: var(--primary) !important;
-    fill: var(--primary) !important;
-    opacity: 1;
-}
-
-.tree-content.active::before,
-.tree-content.node-community.active::before,
-.tree-content.node-system.active::before,
-.tree-content.node-cloned.active::before,
-.tree-content.node-public.active::before,
-.tree-content.node-personal.active::before {
-    content: '';
-    position: absolute;
-    left: 0;
-    top: 15%;
-    height: 70%;
-    width: 3px;
-    background: var(--primary) !important;
-    border-radius: 0 4px 4px 0;
-}
-
-/* --- Add Card Modal Face Redesign & Button Glow --- */
-.modal-card-face {
-    background: var(--bg-tertiary);
-    border-radius: 16px;
-    padding: 1.25rem;
-    margin-bottom: 1.5rem;
-    border: 1px solid var(--border-color);
-    transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.modal-card-face.face-front {
-    border: 1px solid rgba(249, 115, 22, 0.25);
-    box-shadow: inset 0 0 12px rgba(249, 115, 22, 0.02);
-}
-.modal-card-face.face-front:focus-within {
-    border-color: rgba(249, 115, 22, 0.45);
-    box-shadow: 0 0 16px rgba(249, 115, 22, 0.1), inset 0 0 12px rgba(249, 115, 22, 0.04);
-}
-
-.modal-card-face.face-back {
-    border: 1px solid rgba(168, 85, 247, 0.18);
-    box-shadow: inset 0 0 12px rgba(168, 85, 247, 0.02);
-}
-.modal-card-face.face-back:focus-within {
-    border-color: rgba(168, 85, 247, 0.4);
-    box-shadow: 0 0 16px rgba(168, 85, 247, 0.08), inset 0 0 12px rgba(168, 85, 247, 0.04);
-}
-
-.face-label {
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
-    font-size: 0.9rem;
-    font-weight: 700;
-    margin-bottom: 0.75rem;
-    letter-spacing: 0.5px;
-}
-.modal-card-face.face-front .face-label {
-    color: #ff9f43;
-}
-.modal-card-face.face-back .face-label {
-    color: var(--primary);
-}
-
-.modal-card-face-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 0.8rem;
-    border-bottom: 1px solid var(--border-color);
-    padding-bottom: 0.5rem;
-}
-
-.modal-card-face-title {
-    font-size: 0.85rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-}
-
-.modal-card-face.face-front .modal-card-face-title {
-    color: #ff9f43;
-}
-
-.modal-card-face.face-back .modal-card-face-title {
-    color: var(--primary);
-}
-
-.modal-card-face-subtitle {
-    font-size: 0.7rem;
-    color: #64748b;
-    font-weight: normal;
-}
-
-.modal-card-face-settings {
-    margin-top: 0.8rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.6rem;
-    background: var(--card-bg);
-    padding: 0.75rem 1rem;
-    border-radius: 12px;
-    border: 1px solid var(--border-color);
-}
-
-.settings-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-    flex-wrap: wrap;
-}
-
-.settings-checkbox-group {
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
-    user-select: none;
-}
-
-.settings-checkbox-group label {
-    font-size: 0.78rem;
+    padding: 2.5rem 1rem;
     color: var(--text-muted);
-    cursor: pointer;
-    transition: color 0.2s ease;
 }
 
-.settings-checkbox-group input[type="checkbox"]:checked + label {
-    color: var(--text-main);
+.repaso-grid-span {
+    grid-column: 1 / -1;
 }
 
-.settings-lang-select-container {
+.repaso-empty-state {
+    grid-column: 1 / -1;
     display: flex;
+    flex-direction: column;
     align-items: center;
-    gap: 0.5rem;
-    opacity: 0.4;
-    pointer-events: none;
-    transition: all 0.25s ease;
-}
-
-.settings-lang-select-container.enabled {
-    opacity: 1;
-    pointer-events: auto;
-}
-
-.settings-lang-select {
-    background: var(--input-bg);
+    justify-content: center;
+    gap: 0.65rem;
+    padding: 2.75rem 1.5rem;
+    text-align: center;
+    background: var(--bg-secondary);
     border: 1px solid var(--border-color);
-    border-radius: 6px;
-    color: var(--input-text);
-    font-size: 0.75rem;
-    padding: 3px 6px;
-    cursor: pointer;
-    outline: none;
-    transition: border-color 0.2s;
+    border-radius: 10px;
+    color: var(--text-muted);
+    font-size: 0.9rem;
+    line-height: 1.5;
 }
 
-.settings-lang-select:focus {
-    border-color: #f97316;
+.repaso-empty-state i {
+    font-size: 1.5rem;
+    color: var(--text-muted);
+    opacity: 0.7;
 }
 
-.modal-card-face.face-back .settings-lang-select:focus {
-    border-color: var(--primary);
+.repaso-empty-state p {
+    margin: 0;
+    max-width: 460px;
 }
 
-/* Textarea espacioso y cómodo en modal de tarjetas */
-.card-modal-textarea {
-    width: 100%;
-    min-height: 115px;
-    background: var(--input-bg) !important;
-    border: 1px solid var(--border-color) !important;
-    border-radius: 12px !important;
-    padding: 0.85rem 1rem !important;
-    color: var(--input-text) !important;
-    font-family: inherit;
-    font-size: 0.95rem !important;
-    line-height: 1.55 !important;
-    transition: all 0.2s ease;
-    box-sizing: border-box;
+.repaso-empty-state strong {
+    color: var(--text-main);
+    font-weight: 600;
 }
 
-.modal-card-face.face-front .card-modal-textarea:focus {
-    border-color: #f97316 !important;
-    box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.15) !important;
+.repaso-empty-state--error {
+    color: var(--danger);
 }
 
-.modal-card-face.face-back .card-modal-textarea:focus {
-    border-color: var(--primary) !important;
-}
-
-/* Header de Repaso Dashboard con Botón Guía en la Fila Superior */
+/* --- Dashboard & Community Headings --- */
 .repaso-dashboard-header {
     display: flex;
     flex-direction: column;
-    gap: 0.4rem;
-    margin-bottom: 2rem;
+    gap: 0.45rem;
+    margin-bottom: 1.75rem;
     width: 100%;
 }
 
@@ -1517,88 +72,33 @@
 }
 
 .repaso-header-title {
-    font-size: 1.5rem;
-    font-weight: 800;
+    font-size: clamp(1.4rem, 2.3vw, 1.85rem);
+    font-weight: 600;
     color: var(--text-main);
     margin: 0;
     line-height: 1.2;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.03em;
 }
 
 .repaso-header-subtitle {
-    color: var(--text-muted);
-    font-size: 0.95rem;
+    color: var(--text-secondary);
+    font-size: 0.92rem;
     margin: 0;
-    line-height: 1.5;
+    line-height: 1.55;
+    max-width: 66ch;
 }
 
-.repaso-dashboard-header .btn-guide-hero {
+.repaso-dashboard-header .btn-guide-hero,
+.btn-guide-deck {
     flex-shrink: 0;
 }
 
-/* Responsividad para Header y Vista de Mazo en Móviles */
-@media (max-width: 640px) {
-    .repaso-header-title {
-        font-size: 1.25rem;
-    }
-
-    .repaso-header-subtitle {
-        font-size: 0.85rem;
-    }
-
-    .deck-title {
-        font-size: 1.2rem;
-    }
-
-    .btn-guide-hero {
-        padding: 0.45rem 0.8rem !important;
-        height: 34px !important;
-        font-size: 0.8rem !important;
-        border-radius: 10px !important;
-    }
-
-    .deck-meta {
-        gap: 0.35rem;
-        margin-bottom: 1rem;
-    }
-
-    .deck-meta-pill {
-        font-size: 0.72rem;
-        padding: 0.15rem 0.45rem;
-        gap: 0.25rem;
-    }
-
-    .deck-meta-pill i {
-        font-size: 0.75rem;
-    }
-}
-
-@media (max-width: 400px) {
-    .repaso-header-title {
-        font-size: 1.15rem;
-    }
-
-    .deck-title {
-        font-size: 1.1rem;
-    }
-
-    .deck-meta-pill .meta-label {
-        display: inline-block;
-    }
-}
-
-/* ==========================================================================
-   CONMUTADOR DE VISTAS Y GESTOR DE NOTAS INTEGRADO (--app Flat Design)
-   ========================================================================== */
+/* --- View Switcher: Mis Mazos | Comunidad --- */
 .repaso-view-switcher {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    background: var(--bg-tertiary);
-    border: 1px solid var(--border-color);
-    border-radius: 8px;
-    padding: 4px;
-    margin-bottom: 1.5rem;
+    gap: 6px;
+    margin-bottom: 1.25rem;
 }
 
 .repaso-view-tab {
@@ -1606,324 +106,1658 @@
     background: transparent;
     color: var(--text-secondary);
     font-family: inherit;
-    font-size: 0.84rem;
-    font-weight: 600;
-    padding: 0.4rem 0.95rem;
+    font-size: 0.86rem;
+    font-weight: 500;
+    padding: 0.45rem 0.95rem;
+    min-height: 38px;
     border-radius: 6px;
     cursor: pointer;
-    transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+    transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
 }
 
 .repaso-view-tab:hover {
     color: var(--text-main);
-}
-
-.repaso-view-tab.active {
-    background: var(--card-bg);
-    color: var(--text-main);
-    border-color: var(--border-color);
-}
-
-@media (max-width: 520px) {
-    .repaso-view-switcher {
-        display: flex;
-        width: 100%;
-    }
-    .repaso-view-tab {
-        flex: 1;
-        text-align: center;
-        padding: 0.45rem 0.5rem;
-        font-size: 0.8rem;
-    }
-}
-
-.notes-toolbar {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 1rem;
-    margin: 1.25rem 0 1.5rem;
-    flex-wrap: wrap;
-}
-
-.notes-search-wrapper {
-    position: relative;
-    flex: 1;
-    min-width: 240px;
-    max-width: 420px;
-}
-
-.notes-search-wrapper .search-icon {
-    position: absolute;
-    left: 0.85rem;
-    top: 50%;
-    transform: translateY(-50%);
-    color: var(--text-muted);
-    font-size: 0.85rem;
-    pointer-events: none;
-}
-
-.notes-search-wrapper input {
-    width: 100%;
-    background: var(--card-bg);
-    border: 1px solid var(--border-color);
-    border-radius: 8px;
-    padding: 0.55rem 0.85rem 0.55rem 2.3rem;
-    color: var(--text-main);
-    font-family: inherit;
-    font-size: 0.86rem;
-    outline: none;
-    transition: border-color 0.15s ease;
-}
-
-.notes-search-wrapper input:focus {
-    border-color: var(--primary);
-}
-
-.notes-sort-wrapper {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-}
-
-.notes-sort-wrapper label {
-    color: var(--text-secondary);
-    font-size: 0.82rem;
-    font-weight: 600;
-}
-
-.notes-sort-wrapper select {
-    background: var(--card-bg);
-    border: 1px solid var(--border-color);
-    border-radius: 8px;
-    color: var(--text-main);
-    padding: 0.5rem 2rem 0.5rem 0.75rem;
-    font-family: inherit;
-    font-size: 0.84rem;
-    font-weight: 500;
-    outline: none;
-    cursor: pointer;
-}
-
-.notes-sort-wrapper select:focus {
-    border-color: var(--primary);
-}
-
-.notes-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-    gap: 1rem;
-    width: 100%;
-}
-
-.note-card {
-    position: relative;
-    background: var(--card-bg);
-    border: 1px solid var(--border-color);
-    border-radius: 10px;
-    padding: 1.15rem;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    min-height: 195px;
-    cursor: pointer;
-    box-sizing: border-box;
-    overflow: hidden;
-    text-align: left;
-    transition: border-color 0.15s ease, background-color 0.15s ease;
-}
-
-.note-card:hover {
-    background: var(--surface-hover, var(--card-bg));
-    border-color: var(--note-color, var(--primary));
-}
-
-.note-card-accent {
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 3px;
-    background: var(--note-color, var(--primary));
-}
-
-.note-card-actions {
-    position: absolute;
-    top: 10px;
-    right: 10px;
-    display: flex;
-    gap: 4px;
-    opacity: 0;
-    transition: opacity 0.15s ease;
-    z-index: 2;
-}
-
-.note-card:hover .note-card-actions,
-.note-card:focus-within .note-card-actions {
-    opacity: 1;
-}
-
-.note-card-action-btn {
-    width: 28px;
-    height: 28px;
-    border-radius: 6px;
-    border: 1px solid var(--border-color);
-    background: var(--bg-tertiary);
-    color: var(--text-secondary);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 0.75rem;
-    cursor: pointer;
-}
-
-.note-card-action-btn:hover {
-    color: var(--text-main);
     background: var(--surface-hover);
 }
 
-.note-card-action-btn.delete:hover {
-    color: #ef4444;
-    border-color: rgba(239, 68, 68, 0.35);
-}
-
-.note-card-content {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    gap: 0.45rem;
-    margin-top: 0.35rem;
-    overflow: hidden;
-}
-
-.note-card-title {
-    font-size: 0.95rem;
-    font-weight: 700;
-    color: var(--text-main);
-    margin: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    padding-right: 52px;
-}
-
-.note-card-preview {
-    font-size: 0.82rem;
-    color: var(--text-secondary);
-    line-height: 1.5;
-    margin: 0;
-    display: -webkit-box;
-    -webkit-line-clamp: 4;
-    line-clamp: 4;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-}
-
-.note-card-footer {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-top: 0.85rem;
-    padding-top: 0.6rem;
-    border-top: 1px solid var(--border-color);
-    font-size: 0.74rem;
-}
-
-.note-card-badge {
-    padding: 0.15rem 0.5rem;
-    border-radius: 6px;
+.repaso-view-tab.active {
     background: var(--bg-tertiary);
-    border: 1px solid var(--border-color);
-    color: var(--text-secondary);
-    font-weight: 600;
-    font-size: 0.7rem;
-}
-
-.note-card-date {
-    color: var(--text-muted);
-    font-variant-numeric: tabular-nums;
-}
-
-.library-add-note-btn {
-    min-height: 195px;
-    background: var(--bg-tertiary);
-    border: 1px dashed var(--border-color);
-    color: var(--text-secondary);
-    border-radius: 10px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 0.5rem;
-    cursor: pointer;
-    font-family: inherit;
-    padding: 1rem;
-    transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
-}
-
-.library-add-note-btn:hover {
-    background: var(--surface-hover, var(--card-bg));
-    border-color: var(--primary);
     color: var(--text-main);
-}
-
-.library-add-note-btn .add-icon-circle {
-    width: 36px;
-    height: 36px;
-    border-radius: 8px;
-    background: var(--card-bg);
-    border: 1px solid var(--border-color);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--primary);
-    font-size: 0.95rem;
-}
-
-.library-add-note-btn .add-note-label {
-    font-size: 0.9rem;
+    border-color: var(--border-color);
     font-weight: 600;
-    color: var(--text-main);
 }
 
-.library-add-note-btn .add-note-sub {
-    font-size: 0.76rem;
-    color: var(--text-muted);
-}
-
-.notes-empty-inline,
-.notes-guest-empty {
-    grid-column: 2 / -1;
-    background: var(--card-bg);
+/* --- Guest Login Card (Modeled after clean Notas empty state) --- */
+.repaso-guest-card {
+    grid-column: 1 / -1;
+    width: 100%;
+    background: var(--bg-secondary);
     border: 1px solid var(--border-color);
     border-radius: 10px;
     padding: 2rem;
     display: flex;
     flex-direction: column;
     align-items: flex-start;
+    text-align: left;
+    gap: 0.55rem;
+    box-shadow: none;
+}
+
+.repaso-guest-title {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: var(--text-main);
+    letter-spacing: -0.015em;
+}
+
+.repaso-guest-copy {
+    margin: 0;
+    font-size: 0.88rem;
+    line-height: 1.55;
+    color: var(--text-secondary);
+    max-width: 560px;
+}
+
+.repaso-guest-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    margin-top: 0.9rem;
+}
+
+/* --- Explorer Tree Helpers --- */
+.explorer-tree-section {
+    margin: 0.75rem 0.5rem 0.35rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--border-dim);
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+}
+
+.explorer-error-state {
+    padding: 1.5rem 0.75rem;
+    text-align: center;
+    color: var(--text-muted);
+    font-size: 0.84rem;
+}
+
+.explorer-error-state p {
+    margin: 0 0 0.75rem;
+}
+
+.explorer-retry-btn {
+    margin: 0 auto;
+    min-height: 36px;
+    padding: 0 0.9rem;
+    font-size: 0.82rem;
+}
+
+.tree-label {
+    display: inline-flex;
+    align-items: center;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.tree-icon-wrapper {
+    width: 18px;
+    margin-right: 8px;
+    text-align: center;
+    flex-shrink: 0;
+    font-size: 0.82rem;
+    color: inherit;
+}
+
+.tree-text-label {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: inherit;
+    font-size: 0.84rem;
+    line-height: 1.35;
+}
+
+.tree-toggle.is-leaf {
+    width: 14px;
+    flex-shrink: 0;
+    cursor: default;
+}
+
+.tree-content--nav .tree-toggle.is-leaf {
+    width: 0;
+    margin-right: 0;
+}
+
+/* --- Deck Info Header Container --- */
+.deck-header-info {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    padding: 1.5rem 1.75rem;
+    margin-bottom: 1.5rem;
+    box-shadow: none;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.deck-header-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1rem;
+    width: 100%;
+}
+
+.deck-title-group {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+    min-width: 0;
+    flex: 1;
+}
+
+.deck-header-icon-box {
+    width: 38px;
+    height: 38px;
+    border-radius: 8px;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1rem;
+    flex-shrink: 0;
+}
+
+.deck-title {
+    font-size: clamp(1.3rem, 2.2vw, 1.7rem);
+    font-weight: 600;
+    color: var(--text-main);
+    margin: 0;
+    line-height: 1.25;
+    letter-spacing: -0.025em;
+    min-width: 0;
+    word-break: break-word;
+}
+
+.deck-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    width: 100%;
+}
+
+.deck-meta-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.38rem;
+    padding: 0.25rem 0.65rem;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    font-size: 0.79rem;
+    font-weight: 500;
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+
+.deck-meta-pill .meta-num {
+    font-weight: 600;
+    color: var(--text-main);
+    font-variant-numeric: tabular-nums;
+}
+
+.meta-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background: var(--text-muted);
+    opacity: 0.45;
+}
+
+.pill-pending .meta-dot--pending,
+.deck-due-tag .meta-dot--pending {
+    background: var(--warning);
+    opacity: 1;
+}
+
+.pill-mastered .meta-dot--mastered {
+    background: var(--success);
+    opacity: 1;
+}
+
+.action-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+}
+
+.btn-premium {
+    min-height: 40px;
+    padding: 0 1.05rem;
+    border-radius: 6px;
+    font-weight: 500;
+    font-size: 0.85rem;
+    border: 1px solid transparent;
+    display: inline-flex;
+    align-items: center;
     justify-content: center;
     gap: 0.5rem;
+    cursor: pointer;
+    box-sizing: border-box;
+    white-space: nowrap;
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
 }
 
-@media (max-width: 640px) {
-    .notes-empty-inline {
-        grid-column: 1 / -1;
-    }
+.btn-premium-primary {
+    background: var(--primary);
+    color: var(--on-primary);
+    font-weight: 600;
 }
 
-.notes-empty-inline h4,
-.notes-guest-empty h3 {
-    margin: 0;
+.btn-premium-primary:hover {
+    background: var(--primary-hover);
+}
+
+.btn-premium-secondary {
+    background: var(--bg-tertiary);
+    border-color: var(--border-color);
+    color: var(--text-main);
+}
+
+.btn-premium-secondary:hover {
+    background: var(--surface-hover);
+    border-color: var(--border-hover);
+}
+
+.btn-fh-visibility.is-public {
+    border-color: var(--primary);
+    color: var(--primary-light);
+}
+
+/* --- Deck Content 2-Tab Switch (Tarjetas | Sub-mazos) --- */
+.deck-content-tabs {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    border-bottom: 1px solid var(--border-color);
+    margin-bottom: 1.25rem;
+}
+
+.deck-content-tab {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.65rem 1rem;
+    background: transparent;
+    border: 0;
+    color: var(--text-muted);
+    font-family: inherit;
+    font-size: 0.88rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: color 150ms ease;
+}
+
+.deck-content-tab:hover {
+    color: var(--text-main);
+}
+
+.deck-content-tab.active {
+    color: var(--text-main);
+    font-weight: 600;
+}
+
+.deck-content-tab.active::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -1px;
+    height: 2px;
+    background: var(--primary);
+    border-radius: 2px 2px 0 0;
+}
+
+.deck-tab-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 22px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    color: var(--text-muted);
+    font-size: 0.72rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.deck-content-tab.active .deck-tab-count {
+    color: var(--text-main);
+}
+
+.deck-tab-panel[hidden] {
+    display: none;
+}
+
+/* --- Stacked Deck Grid (Mis Mazos, Sub-mazos, Comunidad) --- */
+.decks-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(236px, 1fr));
+    gap: 1.45rem 1.15rem;
+    padding-top: 8px;
+}
+
+.deck-skeleton-card {
+    min-height: 206px;
+    border-radius: 10px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    opacity: 0.65;
+}
+
+.deck-card {
+    position: relative;
+    isolation: isolate;
+    min-height: 206px;
+    box-sizing: border-box;
+    cursor: pointer;
+}
+
+/* Subtle architectural stacked-deck layers behind desktop deck cards */
+.deck-card:not(.add-deck-card)::before {
+    content: '';
+    position: absolute;
+    left: 7px;
+    right: 7px;
+    top: -5px;
+    height: 12px;
+    border-radius: 8px 8px 0 0;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    border-bottom: 0;
+    z-index: 0;
+    transition: transform 160ms ease, border-color 160ms ease;
+}
+
+.deck-card:not(.add-deck-card)::after {
+    content: '';
+    position: absolute;
+    left: 15px;
+    right: 15px;
+    top: -9px;
+    height: 10px;
+    border-radius: 7px 7px 0 0;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-bottom: 0;
+    opacity: 0.65;
+    z-index: -1;
+    transition: transform 160ms ease;
+}
+
+[data-theme="light"] .deck-card:not(.add-deck-card)::before {
+    background: #f1f5f9;
+}
+
+[data-theme="light"] .deck-card:not(.add-deck-card)::after {
+    background: #e2e8f0;
+    opacity: 0.85;
+}
+
+.deck-card-inner {
+    position: relative;
+    z-index: 1;
+    height: 100%;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    padding: 1.15rem 1.2rem;
+    display: flex;
+    flex-direction: column;
+    transition: background-color 150ms ease, border-color 150ms ease, transform 160ms ease;
+}
+
+.deck-card:not(.add-deck-card):hover .deck-card-inner {
+    border-color: rgba(148, 163, 184, 0.28);
+    transform: translateY(-1px);
+}
+
+[data-theme="light"] .deck-card:not(.add-deck-card):hover .deck-card-inner {
+    border-color: rgba(15, 23, 42, 0.22);
+}
+
+.deck-card-desktop {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+}
+
+.deck-card-mobile {
+    display: none;
+}
+
+.deck-card-top-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.85rem;
+    width: 100%;
+}
+
+.deck-badge,
+.deck-category-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 2px 8px;
+    border-radius: 5px;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    color: var(--text-secondary);
+    font-size: 0.72rem;
+    font-weight: 500;
+    max-width: 120px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.deck-saves-count {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.deck-card-actions {
+    display: flex;
+    gap: 5px;
+    align-items: center;
+    flex-shrink: 0;
+}
+
+.deck-action-btn {
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border-radius: 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.72rem;
+    cursor: pointer;
+    border: 1px solid var(--border-color);
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+    box-sizing: border-box;
+    transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.deck-action-btn:hover {
+    background: var(--surface-hover);
+    border-color: var(--border-hover);
+    color: var(--text-main);
+}
+
+.deck-action-btn.btn-act-play,
+.deck-action-btn.btn-act-demo {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: var(--on-primary);
+}
+
+.deck-action-btn.btn-act-play:hover,
+.deck-action-btn.btn-act-demo:hover {
+    background: var(--primary-hover);
+    border-color: var(--primary-hover);
+    color: var(--on-primary);
+}
+
+.deck-action-btn--play:hover {
+    color: var(--primary);
+    border-color: var(--primary);
+}
+
+.deck-action-btn.btn-act-edit:hover {
+    color: var(--text-main);
+}
+
+.deck-action-btn.btn-act-delete:hover,
+.deck-action-btn--delete:hover {
+    color: var(--danger);
+    background: var(--danger-bg);
+    border-color: var(--danger-border);
+}
+
+.deck-action-btn.is-cloned,
+.deck-action-btn.is-cloned:hover {
+    color: var(--success);
+    background: var(--success-bg);
+    border-color: var(--success-border);
+    cursor: default;
+}
+
+.deck-card-icon-center {
+    font-size: 1.35rem;
+    margin-bottom: 0.55rem;
+    display: flex;
+    align-items: center;
+}
+
+.deck-card-title-text {
+    font-size: 0.96rem;
+    font-weight: 600;
+    color: var(--text-main);
+    margin: 0 0 0.35rem 0;
+    line-height: 1.35;
+    text-align: left;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.deck-card-meta-text {
+    font-size: 0.79rem;
+    color: var(--text-muted);
+    margin-bottom: 0.9rem;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+    text-align: left;
+    font-variant-numeric: tabular-nums;
+}
+
+.deck-due-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    color: var(--text-secondary);
+    font-weight: 500;
+    font-size: 0.78rem;
+}
+
+.deck-card-footer-box {
+    margin-top: auto;
+    width: 100%;
+}
+
+.deck-mastery-header {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.74rem;
+    color: var(--text-muted);
+    margin-bottom: 6px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+}
+
+.deck-mastery-track {
+    height: 4px;
+    background: var(--bg-tertiary);
+    border-radius: 999px;
+    overflow: hidden;
+}
+
+.deck-mastery-fill {
+    height: 100%;
+    background: var(--primary);
+    border-radius: 999px;
+    transition: width 0.35s ease;
+}
+
+/* Add Deck Card (Root Mis Mazos) */
+.add-deck-card {
+    background: var(--bg-secondary);
+    border: 1px dashed var(--border-color);
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1.25rem;
+    transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.add-deck-card:hover {
+    background: var(--bg-tertiary);
+    border-color: var(--primary);
+}
+
+.add-content {
+    align-items: center;
+    justify-content: center;
+    gap: 0.55rem;
+    text-align: center;
+    color: var(--text-secondary);
+}
+
+.add-deck-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 8px;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    color: var(--primary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     font-size: 1rem;
+}
+
+.add-deck-icon-sm {
+    width: 30px;
+    height: 30px;
+    border-radius: 6px;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    color: var(--primary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.85rem;
+    flex-shrink: 0;
+}
+
+.add-deck-label {
+    font-size: 0.88rem;
     font-weight: 600;
     color: var(--text-main);
 }
 
-.notes-empty-inline p,
-.notes-guest-empty p {
-    margin: 0;
-    font-size: 0.86rem;
+/* Clone Deck Button */
+.btn-clone-deck {
+    width: 100%;
+    min-height: 38px;
+    background: var(--bg-tertiary);
+    color: var(--text-main);
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    font-size: 0.82rem;
+    font-weight: 500;
+    padding: 0.45rem 0.75rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    cursor: pointer;
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.btn-clone-deck:hover:not(:disabled) {
+    background: var(--primary);
+    color: var(--on-primary);
+    border-color: var(--primary);
+}
+
+.btn-clone-deck.is-cloned,
+.btn-clone-deck:disabled {
+    background: var(--bg-tertiary);
+    color: var(--text-muted);
+    border-color: var(--border-color);
+    cursor: default;
+    opacity: 0.85;
+}
+
+.btn-clone-deck.is-cloned i {
+    color: var(--success);
+}
+
+/* --- Community Banner & Category Bar --- */
+.community-banner {
+    margin-bottom: 1.25rem;
+    padding: 0;
+    background: transparent;
+    border: 0;
+}
+
+.community-category-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 0.25rem 0 0.75rem;
+    margin-bottom: 1rem;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    cursor: grab;
+    user-select: none;
+    touch-action: pan-x;
+    overscroll-behavior-x: contain;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+.community-category-bar.dragging {
+    cursor: grabbing;
+}
+
+.community-category-bar::-webkit-scrollbar {
+    display: none;
+}
+
+.category-pill {
+    flex-shrink: 0;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    padding: 0.42rem 0.85rem;
+    min-height: 36px;
+    font-size: 0.82rem;
+    font-weight: 500;
     color: var(--text-secondary);
+    cursor: pointer;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+    user-select: none;
+}
+
+.category-pill:hover {
+    background: var(--bg-tertiary);
+    color: var(--text-main);
+}
+
+.category-pill.active {
+    background: var(--primary);
+    color: var(--on-primary);
+    border-color: var(--primary);
+    font-weight: 600;
+}
+
+/* --- Flashcards Tab Toolbar & Grid (Desktop) --- */
+.cards-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.85rem;
+    margin-bottom: 1.1rem;
+}
+
+.cards-search-box {
+    position: relative;
+    flex: 1;
+    min-width: 210px;
+    max-width: 320px;
+}
+
+.cards-search-icon {
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--text-muted);
+    font-size: 0.82rem;
+    pointer-events: none;
+}
+
+.cards-search-input {
+    width: 100%;
+    min-height: 38px;
+    padding: 0.45rem 0.85rem 0.45rem 2.2rem;
+    border-radius: 6px;
+    border: 1px solid var(--border-color);
+    background: var(--input-bg);
+    color: var(--input-text);
+    font-size: 0.86rem;
+    outline: none;
+    transition: border-color 150ms ease;
+}
+
+.cards-search-input:focus {
+    border-color: var(--primary);
+}
+
+.cards-bulk-controls {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+}
+
+.cards-select-all {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    cursor: pointer;
+    margin: 0;
+    font-size: 0.84rem;
+    color: var(--text-secondary);
+    font-weight: 500;
+    user-select: none;
+}
+
+.btn-bulk-delete {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.42rem 0.8rem;
+    font-size: 0.8rem;
+    font-weight: 600;
+    border-radius: 6px;
+    background: var(--danger-bg);
+    color: var(--danger);
+    border: 1px solid var(--danger-border);
+    cursor: pointer;
+    transition: background-color 140ms ease;
+}
+
+.btn-bulk-delete:hover {
+    background: var(--danger);
+    color: #ffffff;
+}
+
+.cards-grid-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(248px, 1fr));
+    gap: 0.95rem;
+}
+
+.card-row-item {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-height: 174px;
+    padding: 0.95rem 1.05rem;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    cursor: grab;
+    user-select: none;
+    transition: background-color 140ms ease, border-color 140ms ease, opacity 140ms ease;
+    content-visibility: auto;
+    contain-intrinsic-size: 248px 174px;
+}
+
+.card-row-item:hover {
+    background: var(--bg-tertiary);
+    border-color: rgba(148, 163, 184, 0.26);
+}
+
+[data-theme="light"] .card-row-item:hover {
+    background: var(--surface-alt);
+    border-color: rgba(15, 23, 42, 0.2);
+}
+
+.card-row-item.is-dragging {
+    opacity: 0.45;
+}
+
+.card-row-item.is-drag-over {
+    border-color: var(--primary);
+}
+
+.flashcard-item-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.flashcard-item-controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.drag-handle {
+    cursor: grab;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+    opacity: 0.65;
+    padding: 2px;
+}
+
+.card-checkbox {
+    accent-color: var(--primary);
+    width: 15px;
+    height: 15px;
+    cursor: pointer;
+    margin: 0;
+}
+
+.flashcard-status-indicator {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.73rem;
+    font-weight: 500;
+    color: var(--text-muted);
+}
+
+.flashcard-status-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background: var(--text-muted);
+    opacity: 0.55;
+}
+
+.flashcard-status--mastered .flashcard-status-dot {
+    background: var(--success);
+    opacity: 1;
+}
+
+.flashcard-status--pending .flashcard-status-dot {
+    background: var(--warning);
+    opacity: 1;
+}
+
+.flashcard-status--learning .flashcard-status-dot {
+    background: var(--primary);
+    opacity: 1;
+}
+
+.card-row-front {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 0.5rem;
+    min-width: 0;
+}
+
+.flashcard-front-thumb {
+    max-width: 100%;
+    height: 46px;
+    width: auto;
+    align-self: flex-start;
+    object-fit: cover;
+    border-radius: 6px;
+    border: 1px solid var(--border-color);
+}
+
+.flashcard-front-text {
+    color: var(--text-main);
+    font-size: 0.9rem;
+    font-weight: 500;
     line-height: 1.5;
+    display: -webkit-box;
+    -webkit-line-clamp: 4;
+    line-clamp: 4;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    word-break: break-word;
+}
+
+.flashcard-item-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding-top: 0.65rem;
+    border-top: 1px solid var(--border-dim);
+}
+
+.flashcard-item-index {
+    font-size: 0.74rem;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.card-row-actions {
+    display: flex;
+    gap: 5px;
+    align-items: center;
+}
+
+.btn-load-more-cards {
+    width: 100%;
+    margin-top: 1rem;
+    justify-content: center;
+    border: 1px dashed var(--border-color);
+}
+
+/* --- Modals & Form Controls (Clean Workspace Cohesion) --- */
+.repaso-modal-xs {
+    max-width: 440px;
+    width: 95%;
+}
+
+.repaso-modal-sm {
     max-width: 520px;
+    width: 95%;
+}
+
+.repaso-modal-md {
+    max-width: 620px;
+    width: 95%;
+}
+
+.repaso-modal-lg {
+    max-width: 720px;
+    width: 95%;
+}
+
+.repaso-modal-icon {
+    color: var(--primary);
+}
+
+.repaso-modal-icon--danger {
+    color: var(--danger);
+}
+
+.repaso-delete-body {
+    text-align: left;
+    gap: 0.5rem;
+}
+
+.repaso-delete-lead {
+    margin: 0;
+    color: var(--text-secondary);
+}
+
+.repaso-delete-target {
+    margin: 0;
+    color: var(--text-main);
+    font-weight: 600;
+    font-size: 1rem;
+}
+
+.repaso-delete-hint,
+.repaso-publish-copy {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.86rem;
+    line-height: 1.5;
+}
+
+.modal-footer .btn-danger-action {
+    background: var(--danger);
+    color: #ffffff;
+}
+
+.modal-footer .btn-danger-action:hover {
+    background: var(--danger-hover);
+    color: #ffffff;
+}
+
+/* Select consolidated from deleted repaso-page.css */
+select.form-input-premium {
+    width: 100%;
+    background: var(--input-bg);
+    border: 1px solid var(--input-border);
+    color: var(--input-text);
+    border-radius: 6px;
+    min-height: 44px;
+    padding: 0.65rem 0.9rem;
+    font: inherit;
+    cursor: pointer;
+    transition: border-color 150ms ease;
+}
+
+select.form-input-premium:focus {
+    border-color: var(--primary);
+    outline: none;
+}
+
+select.form-input-premium option {
+    background: var(--card-bg);
+    color: var(--text-main);
+}
+
+/* Icon Picker */
+.icon-picker-grid {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    gap: 0.45rem;
+}
+
+.icon-picker-option {
+    width: 40px;
+    height: 40px;
+    border-radius: 8px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-tertiary);
+    color: var(--icon-accent, var(--text-secondary));
+    font-size: 1rem;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.icon-picker-option:hover {
+    background: var(--surface-hover);
+}
+
+.icon-picker-option.is-selected {
+    border: 2px solid var(--primary);
+    background: var(--bg-secondary);
+}
+
+/* Preview Public Deck Modal Cards */
+.preview-cards-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+}
+
+.preview-card-item {
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 1rem;
+}
+
+.preview-card-index {
+    color: var(--text-muted);
+    font-size: 0.74rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    margin-bottom: 0.45rem;
+}
+
+.preview-card-front {
+    color: var(--text-main);
+    font-size: 0.94rem;
+    line-height: 1.5;
+    margin-bottom: 0.6rem;
+}
+
+.preview-card-back {
+    color: var(--text-secondary);
+    font-size: 0.88rem;
+    line-height: 1.5;
+    padding-top: 0.6rem;
+    border-top: 1px dashed var(--border-color);
+}
+
+.preview-card-media {
+    margin-top: 0.5rem;
+}
+
+.preview-card-media img {
+    max-height: 150px;
+    max-width: 100%;
+    border-radius: 6px;
+    border: 1px solid var(--border-color);
+}
+
+/* Card Modal: Tabs, Faces, Media Upload & Bulk Excel */
+.card-modal-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+    padding: 4px;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+}
+
+.card-modal-tab {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    min-height: 36px;
+    padding: 0.45rem 0.75rem;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 0.85rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.card-modal-tab.active {
+    background: var(--bg-secondary);
+    color: var(--text-main);
+    border-color: var(--border-color);
+    font-weight: 600;
+}
+
+.modal-card-face {
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 1rem 1.15rem;
+    margin-bottom: 1rem;
+    transition: border-color 150ms ease;
+}
+
+.modal-card-face:last-child {
+    margin-bottom: 0;
+}
+
+.modal-card-face:focus-within {
+    border-color: var(--primary);
+}
+
+.modal-card-face-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 0.7rem;
+    padding-bottom: 0.45rem;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.modal-card-face-title {
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--text-main);
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+.modal-card-face-title i {
+    color: var(--primary);
+}
+
+.modal-card-face-subtitle {
+    font-size: 0.74rem;
+    color: var(--text-muted);
+}
+
+.card-modal-textarea {
+    width: 100%;
+    min-height: 104px;
+    resize: vertical;
+    background: var(--input-bg);
+    border: 1px solid var(--input-border);
+    border-radius: 6px;
+    padding: 0.75rem 0.9rem;
+    color: var(--input-text);
+    font-family: inherit;
+    font-size: 0.92rem;
+    line-height: 1.5;
+    box-sizing: border-box;
+}
+
+.card-upload-area {
+    margin-top: 0.75rem;
+}
+
+.btn-upload-minimal {
+    width: 100%;
+    background: var(--bg-secondary);
+    border: 1px dashed var(--border-color);
+    color: var(--text-secondary);
+    padding: 0.65rem 0.9rem;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    font-size: 0.82rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
+}
+
+.btn-upload-minimal:hover {
+    border-color: var(--primary);
+    color: var(--text-main);
+    background: var(--surface-hover);
+}
+
+.image-preview-box {
+    position: relative;
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--bg-main);
+    border: 1px solid var(--border-color);
+    margin-bottom: 0.5rem;
+}
+
+.image-preview-box img {
+    width: 100%;
+    max-height: 150px;
+    object-fit: contain;
+    display: block;
+}
+
+.btn-remove-img {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    background: var(--danger);
+    color: #ffffff;
+    border: 0;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.bulk-info-box {
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 1rem 1.15rem;
+    margin-bottom: 1rem;
+}
+
+.bulk-info-box h4 {
+    margin: 0 0 0.4rem;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--text-main);
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+.bulk-info-box h4 i {
+    color: var(--primary);
+}
+
+.bulk-info-box p {
+    margin: 0;
+    font-size: 0.84rem;
+    color: var(--text-secondary);
+    line-height: 1.55;
+}
+
+.bulk-actions-wrapper {
+    display: grid;
+    grid-template-columns: 1fr 1.35fr;
+    gap: 0.75rem;
+    width: 100%;
+}
+
+.btn-bulk-template,
+.btn-bulk-upload {
+    height: 44px;
+    padding: 0 0.9rem;
+    border-radius: 6px;
+    font-size: 0.84rem;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    cursor: pointer;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.btn-bulk-template {
+    background: var(--bg-tertiary);
+    color: var(--text-main);
+    border: 1px solid var(--border-color);
+}
+
+.btn-bulk-template:hover {
+    background: var(--surface-hover);
+    border-color: var(--border-hover);
+}
+
+.btn-bulk-upload {
+    background: var(--success-bg);
+    border: 1px solid var(--success-border);
+    color: var(--success);
+    overflow: hidden;
+}
+
+.btn-bulk-upload:hover {
+    border-color: var(--success);
+}
+
+.btn-bulk-upload #bulk-file-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.bulk-upload-preview {
+    margin-top: 0.85rem;
+    font-size: 0.84rem;
+    color: var(--success);
+    text-align: center;
+    background: var(--success-bg);
+    padding: 0.75rem;
+    border-radius: 6px;
+    border: 1px dashed var(--success-border);
+}
+
+.card-upload-spinner {
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0.75rem;
+    border-radius: 6px;
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+    font-size: 0.85rem;
+}
+
+/* --- Mobile Layout (<= 768px): Preserve Elongated Compact Deck & Card Rows --- */
+@media (max-width: 768px) {
+    .repaso-guest-card {
+        padding: 1.5rem 1.25rem;
+    }
+
+    .deck-header-info {
+        padding: 1.1rem 1rem;
+        gap: 0.8rem;
+    }
+
+    .deck-header-icon-box {
+        width: 32px;
+        height: 32px;
+        font-size: 0.9rem;
+    }
+
+    .deck-title {
+        font-size: 1.2rem;
+    }
+
+    .btn-premium {
+        min-height: 38px;
+        padding: 0 0.85rem;
+        font-size: 0.82rem;
+    }
+
+    /* Decks: elongated compact horizontal rows */
+    .decks-grid {
+        grid-template-columns: 1fr;
+        gap: 0.6rem;
+        padding-top: 0;
+    }
+
+    .deck-card {
+        min-height: auto;
+    }
+
+    .deck-card:not(.add-deck-card)::before,
+    .deck-card:not(.add-deck-card)::after {
+        display: none;
+    }
+
+    .deck-card-inner {
+        padding: 0.78rem 0.9rem;
+        border-radius: 9px;
+    }
+
+    .deck-card-desktop {
+        display: none;
+    }
+
+    .deck-card-mobile {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        width: 100%;
+    }
+
+    .deck-card-mob-icon {
+        font-size: 1.2rem;
+        width: 34px;
+        height: 34px;
+        border-radius: 7px;
+        background: var(--bg-tertiary);
+        border: 1px solid var(--border-color);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+
+    .deck-card-mob-info {
+        flex: 1;
+        min-width: 0;
+        text-align: left;
+    }
+
+    .deck-card-mob-title {
+        font-size: 0.92rem;
+        font-weight: 600;
+        color: var(--text-main);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .deck-card-mob-meta {
+        font-size: 0.76rem;
+        color: var(--text-muted);
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+        margin-top: 2px;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .meta-sep {
+        opacity: 0.5;
+    }
+
+    .deck-card-mob-side {
+        display: flex;
+        align-items: center;
+        gap: 0.45rem;
+        flex-shrink: 0;
+    }
+
+    .add-deck-card {
+        padding: 0.78rem 0.95rem;
+        justify-content: flex-start;
+    }
+
+    .add-content-mobile {
+        justify-content: flex-start;
+    }
+
+    /* Flashcards: elongated compact horizontal rows (FRONT ONLY) */
+    .cards-grid-list {
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+    }
+
+    .card-row-item {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 0.65rem;
+        min-height: 56px;
+        padding: 0.65rem 0.8rem;
+        border-radius: 8px;
+        contain-intrinsic-size: 100% 56px;
+    }
+
+    .flashcard-item-header {
+        justify-content: flex-start;
+        gap: 0.45rem;
+    }
+
+    .flashcard-status-label {
+        display: none;
+    }
+
+    .card-row-front {
+        flex-direction: row;
+        align-items: center;
+        gap: 0.55rem;
+    }
+
+    .flashcard-front-thumb {
+        width: 28px;
+        height: 28px;
+        flex-shrink: 0;
+        align-self: center;
+    }
+
+    .flashcard-front-text {
+        font-size: 0.86rem;
+        line-height: 1.4;
+        -webkit-line-clamp: 2;
+        line-clamp: 2;
+    }
+
+    .flashcard-item-footer {
+        padding-top: 0;
+        border-top: 0;
+    }
+
+    .flashcard-item-index {
+        display: none;
+    }
+
+    .icon-picker-grid {
+        grid-template-columns: repeat(6, 1fr);
+    }
+}
+
+@media (max-width: 580px) {
+    .repaso-view-switcher {
+        display: flex;
+        width: 100%;
+    }
+
+    .repaso-view-tab {
+        flex: 1;
+        text-align: center;
+    }
+
+    .cards-search-box {
+        max-width: none;
+        width: 100%;
+        flex-basis: 100%;
+    }
+
+    .bulk-actions-wrapper {
+        grid-template-columns: 1fr;
+    }
 }

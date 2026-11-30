@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Repaso Espaciado SM-2 y Flashcards | Hub Academia</title>
-    
+
     <!-- ✅ Metadatos SEO Primarios -->
     <meta name="description" content="Acelera tu retención y memoria a largo plazo con el algoritmo SuperMemo-2 (SM-2) y centraliza tus notas de estudio e insights del Tutor IA en un solo entorno.">
     <meta name="keywords" content="repaso espaciado peru, flashcards online minedu, tarjetas de estudio sm2, memorizar temario nombramiento docente, flashcards serums medicina">
@@ -13,9 +13,9 @@
     <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
     <link rel="canonical" href="https://www.hubacademia.com/repaso">
 
-    <meta name="theme-color" content="#0f172a">
-    <link rel="icon" href="/favicon.ico?v=1574d86f896f" type="image/x-icon">
-    <link rel="apple-touch-icon" href="/assets/logo.png?v=1574d86f896f">
+    <meta name="theme-color" content="#050507">
+    <link rel="icon" href="/favicon.ico?v=e14dac0df200" type="image/x-icon">
+    <link rel="apple-touch-icon" href="/assets/logo.png?v=e14dac0df200">
 
     <!-- ✅ Open Graph -->
     <meta property="og:type" content="website">
@@ -36,26 +36,26 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="dns-prefetch" href="https://cdnjs.cloudflare.com">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 
-    <!-- Excel Parsing Library -->
+    <!-- Excel Parsing Library (Carga masiva) -->
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 
     <!-- Shared CSS -->
-    <link rel="stylesheet" href="/css/theme.css?v=1574d86f896f">
-    <link rel="stylesheet" href="/css/base.css?v=1574d86f896f">
-    <link rel="stylesheet" href="/css/header.css?v=1574d86f896f">
-    <link rel="stylesheet" href="/css/footer.css?v=1574d86f896f">
-    <link rel="stylesheet" href="/css/dashboard.css?v=1574d86f896f">
-    <link rel="stylesheet" href="/css/repaso.css?v=1574d86f896f">
-    <link rel="stylesheet" href="/css/modal.css?v=1574d86f896f">
-    <link rel="stylesheet" href="/css/sidebar.css?v=1574d86f896f">
-    <link rel="stylesheet" href="/css/components.css?v=1574d86f896f">
-    <link rel="stylesheet" href="/css/markdown-content.css?v=1574d86f896f">
+    <link rel="stylesheet" href="/css/theme.css?v=e14dac0df200">
+    <link rel="stylesheet" href="/css/base.css?v=e14dac0df200">
+    <link rel="stylesheet" href="/css/header.css?v=e14dac0df200">
+    <link rel="stylesheet" href="/css/footer.css?v=e14dac0df200">
+    <link rel="stylesheet" href="/css/dashboard.css?v=e14dac0df200">
+    <link rel="stylesheet" href="/css/repaso.css?v=e14dac0df200">
+    <link rel="stylesheet" href="/css/modal.css?v=e14dac0df200">
+    <link rel="stylesheet" href="/css/sidebar.css?v=e14dac0df200">
+    <link rel="stylesheet" href="/css/components.css?v=e14dac0df200">
+    <link rel="stylesheet" href="/css/markdown-content.css?v=e14dac0df200">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
-    <script src="/js/config.js?v=1574d86f896f"></script>
-    <script src="/js/utils/themeManager.js?v=1574d86f896f"></script>
+    <script src="/js/config.js?v=e14dac0df200"></script>
+    <script src="/js/utils/themeManager.js?v=e14dac0df200"></script>
 
     <!-- ✅ Schema.org / JSON-LD -->
     <script type="application/ld+json">
@@ -75,13 +75,10 @@
     }
     </script>
 
-    <!-- Rich Text Editor (Mini-Word) -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/tinymce/6.8.3/tinymce.min.js"></script>
-    <link rel="stylesheet" href="/css/repaso-page.css?v=1574d86f896f">
-    <!-- Shared working-screen design; page sheets retain their state/layout mechanics. -->
-    <link rel="stylesheet" href="/css/workspace.css?v=1574d86f896f">
-    <link rel="stylesheet" href="/css/workspace-repaso.css?v=1574d86f896f">
-    <link rel="stylesheet" href="/css/brand.css?v=1574d86f896f">
+    <!-- Shared working-screen design; repaso workspace overrides follow. -->
+    <link rel="stylesheet" href="/css/workspace.css?v=e14dac0df200">
+    <link rel="stylesheet" href="/css/workspace-repaso.css?v=e14dac0df200">
+    <link rel="stylesheet" href="/css/brand.css?v=e14dac0df200">
 </head>
 
 <body class="hero-hidden workspace-page" data-workspace="repaso">
@@ -99,31 +96,31 @@
 
     <div class="dashboard-container">
 
-        <!-- Main Content -->
+        <!-- Loading State -->
         <div id="loading" class="loading">
             <i class="fas fa-circle-notch fa-spin fa-2x"></i>
         </div>
 
-        <!-- NEW: Explorer Layout -->
-        <div id="main-content" style="display: none; padding-bottom: 4rem;">
+        <!-- Explorer Workspace Layout -->
+        <div id="main-content" class="repaso-main-content" style="display: none;">
 
             <div class="explorer-container">
 
                 <!-- SIDEBAR: Tree View -->
-                <aside class="explorer-sidebar" id="explorer-sidebar">
+                <aside class="explorer-sidebar" id="explorer-sidebar" aria-label="Explorador de mazos">
                     <div class="explorer-sidebar-header">
                         <h3 class="explorer-sidebar-title">Explorador</h3>
                         <div class="explorer-sidebar-actions">
-                            <button onclick="DeckExplorer.openCreateModal()" title="Nuevo Mazo" class="explorer-action-btn" id="btn-explorer-create">
-                                <i class="fas fa-folder-plus"></i>
+                            <button type="button" onclick="DeckExplorer.openCreateModal()" title="Nuevo Mazo" aria-label="Nuevo Mazo" class="explorer-action-btn" id="btn-explorer-create">
+                                <i class="fas fa-folder-plus" aria-hidden="true"></i>
                             </button>
-                            <button id="btn-toggle-explorer" onclick="window.repasoManager?.explorer?.toggleCollapseSidebar()" title="Contraer Explorador" class="explorer-action-btn explorer-toggle-btn">
-                                <i class="fas fa-chevron-left"></i>
+                            <button type="button" id="btn-toggle-explorer" onclick="window.repasoManager?.explorer?.toggleCollapseSidebar()" title="Contraer Explorador" aria-label="Contraer Explorador" class="explorer-action-btn explorer-toggle-btn">
+                                <i class="fas fa-chevron-left" aria-hidden="true"></i>
                             </button>
                         </div>
                     </div>
 
-                    <div id="deck-tree">
+                    <div id="deck-tree" role="tree" aria-label="Árbol de mazos">
                         <!-- JS Injected Tree -->
                     </div>
                 </aside>
@@ -136,23 +133,30 @@
                         <button type="button" class="repaso-view-tab" data-repaso-view="community" role="tab" aria-selected="false" onclick="window.repasoManager?.loadCommunity()">Comunidad</button>
                     </div>
 
-                    <!-- Default View: Dashboard / Simulators -->
+                    <!-- Default View: Mis Mazos -->
                     <div id="dashboard-view">
                         <!-- Injected by JS -->
                     </div>
 
-                    <!-- Folder View: Subdecks + Flashcards -->
+                    <!-- Folder View: Deck Header + Two-Tab Content (Tarjetas | Sub-mazos) -->
                     <div id="folder-view" style="display: none;">
-                        <!-- Header -->
                         <div class="deck-header" id="folder-header">
-                            <!-- Injected -->
+                            <!-- Injected by JS -->
                         </div>
 
-                        <!-- Sub-decks Grid -->
-                        <div id="subdecks-container" style="margin-bottom: 3rem;"></div>
+                        <div class="deck-content-tabs" id="deck-content-tabs" role="tablist" aria-label="Contenido del mazo">
+                            <button type="button" class="deck-content-tab active" id="tab-deck-cards" data-deck-tab="cards" role="tab" aria-selected="true" aria-controls="cards-container" onclick="window.repasoManager?.switchDeckContentTab('cards')">
+                                <span>Tarjetas</span>
+                                <span class="deck-tab-count" id="tab-count-cards">0</span>
+                            </button>
+                            <button type="button" class="deck-content-tab" id="tab-deck-subdecks" data-deck-tab="subdecks" role="tab" aria-selected="false" aria-controls="subdecks-container" onclick="window.repasoManager?.switchDeckContentTab('subdecks')">
+                                <span>Sub-mazos</span>
+                                <span class="deck-tab-count" id="tab-count-subdecks">0</span>
+                            </button>
+                        </div>
 
-                        <!-- Cards List -->
-                        <div id="cards-container"></div>
+                        <section id="cards-container" class="deck-tab-panel active" role="tabpanel" aria-labelledby="tab-deck-cards"></section>
+                        <section id="subdecks-container" class="deck-tab-panel" role="tabpanel" aria-labelledby="tab-deck-subdecks" hidden></section>
                     </div>
 
                     <!-- Community View: Public Decks -->
@@ -166,38 +170,28 @@
         </div>
     </div>
 
-    <!-- MODALS (Consolidated) -->
+    <!-- MODALS -->
 
-    <!-- Create Deck Modal -->
-    <div class="modal-overlay" id="create-deck-modal">
-        <div class="modal-content" style="max-width: 520px; width: 95%; max-height: 90vh; display: flex; flex-direction: column;">
+    <!-- Create / Edit Deck Modal -->
+    <div class="modal-overlay" id="create-deck-modal" onclick="if(event.target === this) DeckExplorer.closeCreateModal()">
+        <div class="modal-content repaso-modal-sm" onclick="event.stopPropagation()">
             <div class="modal-header">
-                <h2 style="margin:0; font-size: 1.25rem; font-weight: 700; color: var(--text-main); display: flex; align-items: center; gap: 0.6rem;">
-                    <i class="fas fa-folder-plus" style="color: #f97316;"></i> <span id="modal-deck-title">Crear Nuevo Mazo</span>
+                <h2>
+                    <i class="fas fa-folder-plus repaso-modal-icon" aria-hidden="true"></i>
+                    <span id="modal-deck-title">Crear Nuevo Mazo</span>
                 </h2>
-                <button type="button" class="modal-close-btn" onclick="DeckExplorer.closeCreateModal()">&times;</button>
+                <button type="button" class="modal-close-btn" aria-label="Cerrar" onclick="DeckExplorer.closeCreateModal()">&times;</button>
             </div>
-            <form id="create-deck-form" style="display: flex; flex-direction: column; flex: 1; min-height: 0;">
-                <div class="modal-body" style="padding: 1.5rem; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 1.25rem;">
+            <form id="create-deck-form">
+                <div class="modal-body">
                     <div class="form-group">
-                        <label class="form-label" style="font-weight: 600; color: var(--text-main); font-size: 0.88rem;">Nombre</label>
+                        <label class="form-label" for="new-deck-name">Nombre</label>
                         <input type="text" class="form-input" id="new-deck-name" required placeholder="Ej: Histología">
                     </div>
 
                     <div class="form-group">
-                        <label class="form-label" style="font-weight: 600; color: var(--text-main); font-size: 0.88rem;">Guía de Estudio</label>
-                        <input type="hidden" id="new-deck-description">
-                        <div style="background: rgba(249, 115, 22, 0.08); border: 1px solid rgba(249, 115, 22, 0.25); border-radius: 12px; padding: 0.85rem 1rem;">
-                            <p style="font-size: 0.85rem; color: var(--text-secondary); margin: 0; line-height: 1.5;">
-                                <i class="fas fa-info-circle" style="margin-right: 6px; color: #f97316;"></i> 
-                                Puedes añadir una <b>Guía de Estudio enriquecida</b> (con tablas, imágenes y formato) en cualquier momento desde el botón "Guía" que aparece al entrar en este mazo.
-                            </p>
-                        </div>
-                    </div>
-
-                    <div class="form-group">
-                        <label class="form-label" style="font-weight: 600; color: var(--text-main); font-size: 0.88rem;">Categoría / Área Temática</label>
-                        <select class="form-input-premium" id="new-deck-category" style="width:100%;">
+                        <label class="form-label" for="new-deck-category">Categoría / Área Temática</label>
+                        <select class="form-input-premium" id="new-deck-category">
                             <option value="General">General</option>
                             <option value="Medicina">Medicina</option>
                             <option value="Educación">Educación</option>
@@ -207,181 +201,121 @@
 
                     <!-- Icon Picker -->
                     <div class="form-group">
-                        <label class="form-label" style="font-weight: 600; color: var(--text-main); font-size: 0.88rem;">Icono</label>
+                        <label class="form-label">Icono</label>
                         <input type="hidden" id="new-deck-icon" value="fas fa-layer-group">
-                        <div id="icon-picker-grid" style="display:grid; grid-template-columns:repeat(7, 1fr); gap:0.5rem;">
-                        </div>
+                        <div id="icon-picker-grid" class="icon-picker-grid"></div>
                     </div>
 
                     <!-- Hidden IDs -->
                     <input type="hidden" id="new-deck-id">
                     <input type="hidden" id="new-deck-parent">
-                    <input type="hidden" id="new-deck-color" value="">
                 </div>
 
-                <div class="modal-footer" style="padding: 1rem 1.5rem; border-top: 1px solid var(--border-color); display: flex; gap: 0.75rem; justify-content: flex-end;">
-                    <button type="button" class="btn-action btn-secondary-action"
-                        onclick="DeckExplorer.closeCreateModal()">Cancelar</button>
-                    <button type="submit" id="btn-save-deck" class="btn-action"
-                        style="background: #ea580c; border: none; border-radius: 10px; color: white; font-weight: 700; padding: 0.6rem 1.5rem;">Crear</button>
+                <div class="modal-footer">
+                    <button type="button" class="btn-action btn-secondary-action" onclick="DeckExplorer.closeCreateModal()">Cancelar</button>
+                    <button type="submit" id="btn-save-deck" class="btn-action btn-primary">Crear</button>
                 </div>
             </form>
         </div>
     </div>
 
-    <!-- Preview Deck Modal -->
-    <div class="modal-overlay" id="preview-deck-modal"
-        onclick="if(event.target === this) window.repasoManager.closePreviewModal()">
-        <div class="modal-content"
-            style="max-width: 600px; width: 95%; max-height: 85vh; display: flex; flex-direction: column;"
-            onclick="event.stopPropagation()">
+    <!-- Preview Public Deck Modal -->
+    <div class="modal-overlay" id="preview-deck-modal" onclick="if(event.target === this) window.repasoManager.closePreviewModal()">
+        <div class="modal-content repaso-modal-md" onclick="event.stopPropagation()">
             <div class="modal-header">
                 <h2>
-                    <i class="fas fa-eye" style="color: #f97316;"></i> <span id="preview-deck-title">Previsualizar Mazo</span>
+                    <i class="fas fa-eye repaso-modal-icon" aria-hidden="true"></i>
+                    <span id="preview-deck-title">Previsualizar Mazo</span>
                 </h2>
-                <button type="button" class="modal-close-btn" onclick="window.repasoManager.closePreviewModal()">&times;</button>
+                <button type="button" class="modal-close-btn" aria-label="Cerrar" onclick="window.repasoManager.closePreviewModal()">&times;</button>
             </div>
 
-            <div id="preview-deck-content" class="modal-body"
-                style="overflow-y: auto; flex: 1; padding: 1.5rem;">
-                <div style="text-align:center; padding:2rem;"><i class="fas fa-circle-notch fa-spin fa-2x"
-                        style="color:#f97316"></i></div>
+            <div id="preview-deck-content" class="modal-body">
+                <div class="repaso-spinner-box">
+                    <i class="fas fa-circle-notch fa-spin fa-2x"></i>
+                </div>
             </div>
 
             <div class="modal-footer">
                 <button type="button" class="btn-action btn-secondary-action" onclick="window.repasoManager.closePreviewModal()">Cerrar</button>
-                <button type="button" id="btn-preview-clone" class="btn-action"
-                    style="background: #ea580c; color: white; border: none; border-radius: 10px; height: 42px; padding: 0 1.5rem; font-weight: 700;">
-                    <i class="fas fa-clone"></i> Clonar a Mis Mazos
+                <button type="button" id="btn-preview-clone" class="btn-action btn-primary">
+                    <i class="fas fa-clone" aria-hidden="true"></i> Clonar a Mis Mazos
                 </button>
             </div>
         </div>
     </div>
 
-    <!-- Deck Guide Modal -->
-    <div class="modal-overlay" id="deck-guide-modal">
-        <div class="modal-content" style="max-width: 900px; width: 95%; max-height: 90vh; display: flex; flex-direction: column;">
+    <!-- Delete Confirmation Modal -->
+    <div class="modal-overlay" id="delete-confirm-modal" onclick="if(event.target === this) document.getElementById('btn-cancel-delete')?.click()">
+        <div class="modal-content repaso-modal-xs" onclick="event.stopPropagation()">
             <div class="modal-header">
                 <h2>
-                    <i class="fas fa-book-reader" style="color: #f97316;"></i> <span id="deck-guide-title">Guía de Estudio</span>
+                    <i class="fas fa-exclamation-triangle repaso-modal-icon--danger" aria-hidden="true"></i>
+                    <span id="delete-modal-heading">Eliminar Mazo</span>
                 </h2>
-                <button type="button" class="modal-close-btn" onclick="DeckExplorer.closeGuideModal()">&times;</button>
+                <button type="button" class="modal-close-btn" aria-label="Cerrar" onclick="document.getElementById('btn-cancel-delete')?.click()">&times;</button>
             </div>
-
-            <div class="modal-body" style="padding: 1.5rem; overflow-y: auto; flex: 1;">
-                <!-- View Mode -->
-                <div id="deck-guide-view-mode">
-                    <div id="deck-guide-content"
-                        style="background: var(--bg-tertiary); padding: 1.5rem; border-radius: 12px; border: 1px solid var(--border-color); min-height: 120px; color: var(--text-main); line-height: 1.6; white-space: normal;">
-                        <!-- Content goes here -->
-                    </div>
-                </div>
-
-                <!-- Edit Mode -->
-                <div id="deck-guide-edit-mode" style="display: none;">
-                    <textarea id="deck-guide-textarea" class="form-input" rows="9"
-                        style="resize: vertical; font-family: monospace; padding: 1rem; line-height: 1.5;"
-                        placeholder="Escribe aquí la guía de estudio..."></textarea>
-                </div>
+            <div class="modal-body repaso-delete-body">
+                <p class="repaso-delete-lead">¿Estás seguro de que deseas eliminar</p>
+                <p class="repaso-delete-target">"<span id="delete-deck-name"></span>"?</p>
+                <p class="repaso-delete-hint" id="delete-modal-hint">Esta acción eliminará todas las tarjetas y sub-mazos contenidos y no se puede deshacer.</p>
             </div>
-
-            <div class="modal-footer" id="deck-guide-footer">
-                <div id="deck-guide-view-footer" style="display: flex; gap: 0.75rem; justify-content: flex-end; width: 100%;">
-                    <button type="button" class="btn-action btn-secondary-action" onclick="DeckExplorer.closeGuideModal()">Cerrar</button>
-                    <button type="button" class="btn-action" id="deck-guide-edit-btn"
-                        style="background: #ea580c; color: white; border: none; border-radius: 10px; font-weight: 700; height: 42px; padding: 0 1.5rem;"
-                        onclick="DeckExplorer.editGuideMode()">
-                        <i class="fas fa-edit"></i> Editar Guía
-                    </button>
-                </div>
-                <div id="deck-guide-edit-footer" style="display: none; gap: 0.75rem; justify-content: flex-end; width: 100%;">
-                    <button type="button" class="btn-action btn-secondary-action" onclick="DeckExplorer.cancelEditGuide()">Cancelar</button>
-                    <button type="button" class="btn-action" id="btn-save-guide" style="background: #10b981 !important; color: white; border: none; border-radius: 10px; font-weight: 700; height: 42px; padding: 0 1.5rem;"
-                        onclick="DeckExplorer.saveGuide()">
-                        <i class="fas fa-save"></i> Guardar
-                    </button>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Delete Confirmation Modal -->
-    <div class="modal-overlay" id="delete-confirm-modal">
-        <div class="modal-content" style="max-width:440px; width: 95%; display: flex; flex-direction: column;">
-            <div class="modal-header">
-                <h2><i class="fas fa-exclamation-triangle" style="color:#ef4444;"></i> Eliminar Mazo</h2>
-                <button type="button" class="modal-close-btn" onclick="document.getElementById('btn-cancel-delete')?.click()">&times;</button>
-            </div>
-            <div class="modal-body" style="padding: 1.5rem; text-align: center; display: flex; flex-direction: column; gap: 0.5rem;">
-                <p style="color: var(--text-secondary); margin: 0;">¿Estás seguro de que deseas eliminar el mazo</p>
-                <p style="color: var(--text-main); font-weight: 700; font-size: 1.1rem; margin: 0.25rem 0;">"<span id="delete-deck-name"></span>"?</p>
-                <p style="color: var(--text-muted); font-size: 0.85rem; margin: 0; line-height: 1.4;">Esta acción eliminará todas las tarjetas y submazos contenidos y no se puede deshacer.</p>
-            </div>
-            <div class="modal-footer" style="justify-content: center;">
-                <button id="btn-cancel-delete" class="btn-action btn-secondary-action">Cancelar</button>
-                <button id="btn-confirm-delete" class="btn-action"
-                    style="background:#ef4444 !important; color:white; border:none; border-radius: 10px; font-weight: 700; height: 42px; padding: 0 1.5rem; box-shadow: 0 4px 12px rgba(239, 68, 68, 0.35);">
-                    <i class="fas fa-trash-alt"></i> Eliminar
+            <div class="modal-footer">
+                <button type="button" id="btn-cancel-delete" class="btn-action btn-secondary-action">Cancelar</button>
+                <button type="button" id="btn-confirm-delete" class="btn-action btn-danger-action">
+                    <i class="fas fa-trash-alt" aria-hidden="true"></i> Eliminar
                 </button>
             </div>
         </div>
     </div>
 
     <!-- Card Modal (Add & Edit) -->
-    <div class="modal-overlay" id="card-modal">
-        <div class="modal-content" style="max-width: 720px; width: 95%; max-height: 90vh; display: flex; flex-direction: column;">
+    <div class="modal-overlay" id="card-modal" onclick="if(event.target === this) window.repasoManager.closeCardModal()">
+        <div class="modal-content repaso-modal-lg" onclick="event.stopPropagation()">
             <div class="modal-header">
                 <h2 id="modal-title">
-                    <i class="fas fa-layer-group" style="color: #f97316;"></i> <span>Añadir Tarjeta</span>
+                    <i class="fas fa-layer-group repaso-modal-icon" aria-hidden="true"></i>
+                    <span>Añadir Tarjeta</span>
                 </h2>
-                <button type="button" class="modal-close-btn" onclick="window.repasoManager.closeCardModal()">&times;</button>
+                <button type="button" class="modal-close-btn" aria-label="Cerrar" onclick="window.repasoManager.closeCardModal()">&times;</button>
             </div>
 
-            <form id="card-form" style="display: flex; flex-direction: column; flex: 1; min-height: 0;">
+            <form id="card-form">
                 <input type="hidden" id="card-deck-id">
                 <input type="hidden" id="card-id">
 
-                <div class="modal-body" style="padding: 1.25rem 1.5rem; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 1rem;">
+                <div class="modal-body">
                     <!-- Tab System -->
-                    <div id="card-modal-tabs" class="library-tabs"
-                        style="margin-bottom: 0.25rem; background: var(--bg-tertiary); border-radius: 12px; padding: 4px; border: 1px solid var(--border-color); display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
-                        <button type="button" class="library-tab active" id="tab-card-individual"
-                            onclick="window.repasoManager.switchCardMode('individual')" style="padding: 0.55rem; border: none; font-size: 0.88rem;">
-                            <i class="fas fa-user-edit" style="margin-right: 6px;"></i> Individual
+                    <div id="card-modal-tabs" class="card-modal-tabs">
+                        <button type="button" class="card-modal-tab active" id="tab-card-individual" onclick="window.repasoManager.switchCardMode('individual')">
+                            <i class="fas fa-user-edit" aria-hidden="true"></i> Individual
                         </button>
-                        <button type="button" class="library-tab" id="tab-card-bulk"
-                            onclick="window.repasoManager.switchCardMode('bulk')" style="padding: 0.55rem; border: none; font-size: 0.88rem;">
-                            <i class="fas fa-file-excel" style="margin-right: 6px;"></i> Carga Masiva
+                        <button type="button" class="card-modal-tab" id="tab-card-bulk" onclick="window.repasoManager.switchCardMode('bulk')">
+                            <i class="fas fa-file-excel" aria-hidden="true"></i> Carga Masiva
                         </button>
                     </div>
 
                     <!-- SECCIÓN INDIVIDUAL -->
-                    <div id="section-card-individual" class="card-mode-section active" style="display: flex; flex-direction: column; gap: 1.25rem;">
+                    <div id="section-card-individual" class="card-mode-section active">
                         <!-- CARA FRONTAL (ANVERSO) -->
                         <div class="modal-card-face face-front">
                             <div class="modal-card-face-header">
-                                <span class="modal-card-face-title"><i class="fas fa-question-circle"></i> Frente (Pregunta)</span>
+                                <span class="modal-card-face-title"><i class="fas fa-question-circle" aria-hidden="true"></i> Frente (Pregunta)</span>
                                 <span class="modal-card-face-subtitle">Texto y/o Imagen</span>
                             </div>
-                            
-                            <textarea class="form-input card-modal-textarea" id="card-front" placeholder="Ej: ¿Cuáles son las características de...?"
-                                style="min-height: 110px; resize: vertical; margin-bottom: 0.5rem; font-size: 0.95rem; line-height: 1.5;"></textarea>
+
+                            <textarea class="form-input card-modal-textarea" id="card-front" placeholder="Ej: ¿Cuáles son las características de...?"></textarea>
 
                             <!-- Upload Anverso -->
-                            <div class="card-upload-area" style="margin-top: 0.8rem;">
-                                <input type="file" id="card-image-input-front" accept="image/*" style="display: none;"
-                                    onchange="window.repasoManager.handleImageUpload(this, 'front')">
+                            <div class="card-upload-area">
+                                <input type="file" id="card-image-input-front" accept="image/*" style="display: none;" onchange="window.repasoManager.handleImageUpload(this, 'front')">
                                 <input type="hidden" id="card-image-url-front">
-                                <div id="preview-front" class="image-preview-box" style="display: none; margin-bottom: 0.5rem;">
-                                    <img id="img-front" src=""
-                                        style="width: 100%; max-height: 150px; object-fit: contain; border-radius: 8px;">
-                                    <button type="button" onclick="window.repasoManager.removeImage('front')"
-                                        class="btn-remove-img"><i class="fas fa-times"></i></button>
+                                <div id="preview-front" class="image-preview-box" style="display: none;">
+                                    <img id="img-front" src="" alt="Vista previa del frente">
+                                    <button type="button" onclick="window.repasoManager.removeImage('front')" class="btn-remove-img" aria-label="Quitar imagen"><i class="fas fa-times"></i></button>
                                 </div>
-                                <button type="button" id="btn-trigger-front"
-                                    onclick="document.getElementById('card-image-input-front').click()"
-                                    class="btn-upload-minimal" style="width: 100%;">
-                                    <i class="fas fa-image"></i> <span>Añadir Imagen al Frente</span>
+                                <button type="button" id="btn-trigger-front" onclick="document.getElementById('card-image-input-front').click()" class="btn-upload-minimal">
+                                    <i class="fas fa-image" aria-hidden="true"></i> <span>Añadir Imagen al Frente</span>
                                 </button>
                             </div>
                         </div>
@@ -389,40 +323,32 @@
                         <!-- CARA TRASERA (REVERSO) -->
                         <div class="modal-card-face face-back">
                             <div class="modal-card-face-header">
-                                <span class="modal-card-face-title"><i class="fas fa-check-circle"></i> Dorso (Respuesta)</span>
+                                <span class="modal-card-face-title"><i class="fas fa-check-circle" aria-hidden="true"></i> Dorso (Respuesta)</span>
                                 <span class="modal-card-face-subtitle">Texto y/o Imagen</span>
                             </div>
-                            
-                            <textarea class="form-input card-modal-textarea" id="card-back" placeholder="Ej: 1. Criterio principal&#10;2. Criterio secundario..."
-                                style="min-height: 110px; resize: vertical; margin-bottom: 0.5rem; font-size: 0.95rem; line-height: 1.5;"></textarea>
+
+                            <textarea class="form-input card-modal-textarea" id="card-back" placeholder="Ej: 1. Criterio principal&#10;2. Criterio secundario..."></textarea>
 
                             <!-- Upload Reverso -->
-                            <div class="card-upload-area" style="margin-top: 0.8rem;">
-                                <input type="file" id="card-image-input-back" accept="image/*" style="display: none;"
-                                    onchange="window.repasoManager.handleImageUpload(this, 'back')">
+                            <div class="card-upload-area">
+                                <input type="file" id="card-image-input-back" accept="image/*" style="display: none;" onchange="window.repasoManager.handleImageUpload(this, 'back')">
                                 <input type="hidden" id="card-image-url-back">
-                                <div id="preview-back" class="image-preview-box" style="display: none; margin-bottom: 0.5rem;">
-                                    <img id="img-back" src=""
-                                        style="width: 100%; max-height: 150px; object-fit: contain; border-radius: 8px;">
-                                    <button type="button" onclick="window.repasoManager.removeImage('back')"
-                                        class="btn-remove-img"><i class="fas fa-times"></i></button>
+                                <div id="preview-back" class="image-preview-box" style="display: none;">
+                                    <img id="img-back" src="" alt="Vista previa del dorso">
+                                    <button type="button" onclick="window.repasoManager.removeImage('back')" class="btn-remove-img" aria-label="Quitar imagen"><i class="fas fa-times"></i></button>
                                 </div>
-                                <button type="button" id="btn-trigger-back"
-                                    onclick="document.getElementById('card-image-input-back').click()"
-                                    class="btn-upload-minimal" style="width: 100%;">
-                                    <i class="fas fa-image"></i> <span>Añadir Imagen al Dorso</span>
+                                <button type="button" id="btn-trigger-back" onclick="document.getElementById('card-image-input-back').click()" class="btn-upload-minimal">
+                                    <i class="fas fa-image" aria-hidden="true"></i> <span>Añadir Imagen al Dorso</span>
                                 </button>
                             </div>
                         </div>
                     </div>
 
                     <!-- SECCIÓN CARGA MASIVA -->
-                    <div id="section-card-bulk" class="card-mode-section" style="display: none; padding: 0.5rem 0;">
-                        <div
-                            style="background: rgba(249, 115, 22, 0.06); border: 1px solid rgba(249, 115, 22, 0.2); border-radius: 12px; padding: 1.25rem; margin-bottom: 1.25rem;">
-                            <h4 style="margin-bottom: 0.4rem; font-size: 0.95rem; color: #f97316;"><i
-                                    class="fas fa-info-circle"></i> Instrucciones</h4>
-                            <p style="font-size: 0.85rem; color: var(--text-secondary); line-height: 1.5; margin: 0;">
+                    <div id="section-card-bulk" class="card-mode-section" style="display: none;">
+                        <div class="bulk-info-box">
+                            <h4><i class="fas fa-info-circle" aria-hidden="true"></i> Instrucciones</h4>
+                            <p>
                                 Sube un archivo Excel con las columnas <b>Frente</b> y <b>Dorso</b>.<br>
                                 • Hasta <b>1,000 caracteres</b> por cara.<br>
                                 • Límite por archivo Excel: <b>100 tarjetas</b>.
@@ -430,102 +356,40 @@
                         </div>
 
                         <div class="bulk-actions-wrapper">
-                            <button type="button" class="btn-bulk-template"
-                                onclick="window.repasoManager.downloadFlashcardTemplate()">
-                                <i class="fas fa-download"></i> <span>Plantilla Excel</span>
+                            <button type="button" class="btn-bulk-template" onclick="window.repasoManager.downloadFlashcardTemplate()">
+                                <i class="fas fa-download" aria-hidden="true"></i> <span>Plantilla Excel</span>
                             </button>
 
                             <label class="btn-bulk-upload">
-                                <i class="fas fa-file-upload"></i>
-                                <span id="bulk-file-label" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; min-width: 0;">Seleccionar Archivo</span>
-                                <input type="file" id="bulk-flashcard-input" accept=".xlsx, .xls, .csv"
-                                    style="display: none;" onchange="window.repasoManager.handleBulkFlashcardUpload(this)">
+                                <i class="fas fa-file-upload" aria-hidden="true"></i>
+                                <span id="bulk-file-label">Seleccionar Archivo</span>
+                                <input type="file" id="bulk-flashcard-input" accept=".xlsx, .xls, .csv" style="display: none;" onchange="window.repasoManager.handleBulkFlashcardUpload(this)">
                             </label>
                         </div>
 
-                        <div id="bulk-upload-preview"
-                            style="display: none; margin-top: 1rem; font-size: 0.85rem; color: #34d399; text-align: center; background: rgba(16, 185, 129, 0.05); padding: 0.8rem; border-radius: 8px; border: 1px dashed rgba(16, 185, 129, 0.3);">
-                            <i class="fas fa-check-circle"></i> <span id="bulk-count-text">0 tarjetas detectadas</span>
+                        <div id="bulk-upload-preview" class="bulk-upload-preview" style="display: none;">
+                            <i class="fas fa-check-circle" aria-hidden="true"></i> <span id="bulk-count-text">0 tarjetas detectadas</span>
                         </div>
                     </div>
 
-                    <div id="card-upload-spinner"
-                        style="display: none; text-align: center; margin-bottom: 0.5rem; background: rgba(249,115,22,0.1); padding: 0.8rem; border-radius: 8px;">
-                        <i class="fas fa-circle-notch fa-spin" style="color: #f97316;"></i>
-                        <span style="margin-left: 8px; color: var(--text-secondary); font-size: 0.85rem;">Procesando...</span>
+                    <div id="card-upload-spinner" class="card-upload-spinner" style="display: none;">
+                        <i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i>
+                        <span>Procesando...</span>
                     </div>
                 </div>
 
                 <div class="modal-footer">
-                    <button type="button" class="btn-action btn-secondary-action"
-                        onclick="window.repasoManager.closeCardModal()">Cancelar</button>
-                    <button type="submit" id="btn-save-card-submit" class="btn-action"
-                        style="background: #ea580c; color: white; border: none; border-radius: 10px; font-weight: 700; height: 42px; padding: 0 1.5rem;">
-                        <i class="fas fa-save" style="margin-right: 6px;"></i> Guardar Tarjeta
+                    <button type="button" class="btn-action btn-secondary-action" onclick="window.repasoManager.closeCardModal()">Cancelar</button>
+                    <button type="submit" id="btn-save-card-submit" class="btn-action btn-primary">
+                        <i class="fas fa-save" aria-hidden="true"></i> Guardar Tarjeta
                     </button>
                 </div>
             </form>
         </div>
     </div>
 
-    <!-- Modal Stats -->
-    <div class="modal-overlay" id="stats-modal">
-        <div class="modal-content" style="max-width: 520px; width: 95%; max-height: 90vh; display: flex; flex-direction: column;">
-            <div class="modal-header" style="display: flex; justify-content: space-between; align-items: center; padding: 1.25rem 1.5rem; border-bottom: 1px solid var(--border-color);">
-                <h2 style="font-size: 1.25rem; font-weight: 700; color: var(--text-main); margin: 0; display: flex; align-items: center; gap: 0.6rem;">
-                    <i class="fas fa-chart-pie" style="color: #f97316;"></i> Estadísticas del Mazo
-                </h2>
-                <button type="button" class="modal-close-btn" onclick="window.repasoManager.closeStatsModal()">&times;</button>
-            </div>
-
-            <div class="modal-body" style="padding: 1.5rem; overflow-y: auto; flex: 1; scrollbar-width: thin; scrollbar-color: var(--border-color) transparent;">
-                <!-- KPI Cards -->
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1.5rem;">
-                    <div style="background: var(--bg-tertiary); border: 1px solid var(--border-color); padding: 1.25rem; border-radius: 14px; text-align: center;">
-                        <div style="font-size: 2.2rem; font-weight: 800; color: var(--text-main);" id="modal-total">0</div>
-                        <div style="color: var(--text-secondary); font-size: 0.85rem; font-weight: 500; margin-top: 4px;">Total Tarjetas</div>
-                    </div>
-                    <div style="background: var(--bg-tertiary); border: 1px solid var(--border-color); padding: 1.25rem; border-radius: 14px; text-align: center;">
-                        <div style="font-size: 2.2rem; font-weight: 800; color: #10b981;" id="modal-mastered">0</div>
-                        <div style="color: var(--text-secondary); font-size: 0.85rem; font-weight: 500; margin-top: 4px;">Dominadas</div>
-                    </div>
-                </div>
-
-                <!-- Gráfico de Dona -->
-                <div style="max-width: 200px; height: 180px; margin: 0 auto 1.5rem auto; position: relative;">
-                    <canvas id="deck-stats-chart"></canvas>
-                </div>
-
-                <!-- Explicación de Leyenda SRS -->
-                <div style="background: var(--bg-tertiary); border: 1px solid var(--border-color); border-radius: 14px; padding: 1.2rem; margin-bottom: 1.5rem; text-align: left; font-size: 0.85rem; color: var(--text-secondary); display: flex; flex-direction: column; gap: 0.75rem;">
-                    <div style="display: flex; gap: 0.6rem; align-items: flex-start;">
-                        <div style="width: 12px; height: 12px; border-radius: 50%; background: #3b82f6; flex-shrink: 0; margin-top: 4px;"></div>
-                        <div><b style="color: var(--text-main);">Nuevas / Aprendiendo:</b> Tarjetas recién creadas o en proceso de estudio inicial.</div>
-                    </div>
-                    <div style="display: flex; gap: 0.6rem; align-items: flex-start;">
-                        <div style="width: 12px; height: 12px; border-radius: 50%; background: #f87171; flex-shrink: 0; margin-top: 4px;"></div>
-                        <div><b style="color: var(--text-main);">Por Repasar (Due):</b> Tarjetas pendientes para repasar hoy según el algoritmo SRS.</div>
-                    </div>
-                    <div style="display: flex; gap: 0.6rem; align-items: flex-start;">
-                        <div style="width: 12px; height: 12px; border-radius: 50%; background: #10b981; flex-shrink: 0; margin-top: 4px;"></div>
-                        <div><b style="color: var(--text-main);">Dominadas:</b> Tarjetas de sólido recuerdo (más de 21 días de intervalo o aciertos continuos).</div>
-                    </div>
-                </div>
-
-                <!-- Activity Heatmap Container -->
-                <div id="activity-heatmap" class="heatmap-container" style="background: var(--bg-tertiary); border: 1px solid var(--border-color); border-radius: 14px; padding: 1.2rem; height: auto;"></div>
-            </div>
-
-            <div class="modal-footer">
-                <button type="button" class="btn-action btn-secondary-action" style="width: 100%; justify-content: center; height: 42px; border-radius: 10px;" onclick="window.repasoManager.closeStatsModal()">
-                    Cerrar
-                </button>
-            </div>
-        </div>
-    </div>
-
-    <!-- Footer Injection -->
-        <footer class="main-footer">
+    <!-- Footer -->
+    <footer class="main-footer">
         <div class="footer-container">
             <div class="footer-brand">
                 <a href="/" class="footer-logo brand-link" aria-label="Hub Academia, inicio"><span class="brand-wordmark" aria-hidden="true"><img class="brand-image brand-image--dark" src="/assets/hubacademiadark.png" alt="" width="168" height="44"><img class="brand-image brand-image--light" src="/assets/hubacademialight.png" alt="" width="168" height="44"></span></a>
@@ -555,23 +419,20 @@
         </div>
     </footer>
 
-    <!-- Scripts -->
-
     <!-- Core Scripts -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
-    <script src="/js/utils/markdown-renderer.js?v=1574d86f896f"></script>
-    <script src="/js/services/networkService.js?v=1574d86f896f"></script>
-    <script src="/js/services/authApiService.js?v=1574d86f896f"></script>
-    <script src="/js/services/analyticsApiService.js?v=1574d86f896f"></script>
-    <script src="/js/sessionManager.js?v=1574d86f896f"></script>
-    <script src="/js/ui/uiManager.js?v=1574d86f896f"></script>
-    <script src="/js/ui/tooltipManager.js?v=1574d86f896f"></script>
-    <script src="/js/ui/components.js?v=1574d86f896f"></script>
-    <script src="/js/ui/sidebar.js?v=1574d86f896f"></script>
-    <script src="/js/app.js?v=1574d86f896f"></script>
+    <script src="/js/utils/markdown-renderer.js?v=e14dac0df200"></script>
+    <script src="/js/services/networkService.js?v=e14dac0df200"></script>
+    <script src="/js/services/authApiService.js?v=e14dac0df200"></script>
+    <script src="/js/services/analyticsApiService.js?v=e14dac0df200"></script>
+    <script src="/js/sessionManager.js?v=e14dac0df200"></script>
+    <script src="/js/ui/uiManager.js?v=e14dac0df200"></script>
+    <script src="/js/ui/tooltipManager.js?v=e14dac0df200"></script>
+    <script src="/js/ui/components.js?v=e14dac0df200"></script>
+    <script src="/js/ui/sidebar.js?v=e14dac0df200"></script>
+    <script src="/js/app.js?v=e14dac0df200"></script>
 
     <!-- Polyfill for Mobile Drag and Drop -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/mobile-drag-drop@2.3.0-rc.2/default.css">
@@ -580,18 +441,16 @@
         window.addEventListener('DOMContentLoaded', function () {
             MobileDragDrop.polyfill({
                 dragImageTranslateOverride: MobileDragDrop.scrollBehaviourDragImageTranslateOverride,
-                holdToDrag: 150 // Leve retraso mitigador para scrolls accidentales
+                holdToDrag: 150
             });
             window.addEventListener('touchmove', function () { }, { passive: false });
         });
     </script>
 
-    <script src="/js/heatmap.js?v=1574d86f896f"></script> <!-- Optional for Stats -->
-    <script src="/js/ui/confirmationModal.js?v=1574d86f896f"></script>
-    <script src="/js/services/libraryService.js?v=1574d86f896f"></script>
-    <script src="/js/deck-explorer.js?v=1574d86f896f"></script> <!-- NEW -->
-    <script src="/js/repaso.js?v=1574d86f896f"></script>
-    <script src="/js/ui/workspace-shell.js?v=1574d86f896f" defer></script>
+    <script src="/js/ui/confirmationModal.js?v=e14dac0df200"></script>
+    <script src="/js/deck-explorer.js?v=e14dac0df200"></script>
+    <script src="/js/repaso.js?v=e14dac0df200"></script>
+    <script src="/js/ui/workspace-shell.js?v=e14dac0df200" defer></script>
 </body>
 
 </html>

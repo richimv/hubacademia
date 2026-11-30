@@ -161,25 +161,24 @@ graph TD
     
     B -- Dentro de un Mazo --> D[TooltipManager: startDeckViewTour]
     D --> D1[1. Iniciar Repaso Espaciado SM-2]
-    D --> D2[2. Crear y Añadir Tarjetas / IA]
-    D --> D3[3. Cuaderno de Estudio del Mazo]
-    D --> D4[4. Métricas de Dominio y Visibilidad]
-    D --> D5[5. Sub-Mazos y Gestión de Tarjetas]
+    D --> D2[2. Añadir Tarjetas Manuales o Excel]
+    D --> D3[3. Organizar Sub-mazos]
+    D --> D4[4. Pestañas Tarjetas y Sub-mazos]
 ```
 
 ### 1. Botón Guía en la Fila Superior del Título (`#btn-repaso-guide` y `#btn-deck-tour`)
-* **En Dashboard (`.repaso-header-top-row`):** El botón `Guía` se sitúa en la misma fila horizontal a la altura del título *"Centro de Repaso"*, en el extremo derecho, tanto en PC como en móviles, manteniendo el subtítulo fluido debajo.
-* **Dentro de un Mazo (`.deck-title-top-row`):** Se integró el botón `#btn-deck-tour` a la derecha del nombre del mazo para lanzar a demanda el tour de 5 pasos.
+* **En Dashboard (`.repaso-header-top-row`):** El botón `Guía` se sitúa en la misma fila horizontal a la altura del título *"Mis Mazos de Repaso"*, en el extremo derecho, tanto en PC como en móviles, manteniendo el subtítulo fluido debajo.
+* **Dentro de un Mazo (`.deck-header-top`):** Se integra el botón `#btn-deck-tour` a la derecha del nombre del mazo para lanzar a demanda el tour de 4 pasos.
 
-### 2. Estadísticas Minimalistas y Responsivas (`.deck-meta-pill`)
-* Para evitar que textos como *"dominadas"* se corten en pantallas móviles, las estadísticas del mazo se encapsularon en micro-píldoras (`.deck-meta-pill`) con iconos minimalistas, espaciado adaptable y ajuste de línea automático sin truncamientos.
+### 2. Metadatos Minimalistas y Responsivos (`.deck-meta-pill`)
+* Las métricas del mazo (`categoría`, `tarjetas`, `pendientes`, `dominadas`) se presentan en píldoras neutras con puntos de estado discretos (`.meta-dot`), cifras tabulares y ajuste de línea automático sin bordes neón ni franjas decorativas.
 
-### 3. Tour Contextual del Mazo (5 Pasos Detallados)
-1. **Paso 1 (`.btn-fh-study`):** Repetición espaciada con el algoritmo SM-2.
-2. **Paso 2 (`.btn-fh-add`):** Creación de flashcards y generación con IA.
-3. **Paso 3 (`.btn-fh-guide`):** Cuaderno de estudio enriquecido con tablas y resúmenes.
-4. **Paso 4 (`.btn-fh-stats` / `.btn-fh-visibility`):** Métricas de retención y publicación a la comunidad.
-5. **Paso 5 (`#subdecks-container` / `#cards-container`):** Sub-mazos temáticos, buscador y edición de tarjetas.
+### 3. Tour Contextual del Mazo (4 Pasos — Actualizado Noviembre 2026)
+1. **Paso 1 (`.btn-fh-study` / `.btn-fh-demo`):** Repetición espaciada con el algoritmo SM-2.
+2. **Paso 2 (`.btn-fh-add`):** Creación de flashcards individuales o carga masiva desde plantilla Excel.
+3. **Paso 3 (`.btn-fh-add-subdeck`):** Organización jerárquica en sub-mazos temáticos.
+4. **Paso 4 (`#deck-content-tabs`):** Alternancia limpia entre las pestañas **Tarjetas** (vista previa solo del frente) y **Sub-mazos** (tarjetas de mazo con volumen apilado en escritorio y filas compactas en móvil).
+*Nota:* Los antiguos pasos de Guía del Mazo (`.btn-fh-guide`), Estadísticas del Mazo (`.btn-fh-stats`) y publicación por usuarios regulares (`.btn-fh-visibility`, ahora restringida estrictamente a `role === 'admin'`) fueron retirados junto con sus modales y assets (`heatmap.js`, `repaso-page.css`, TinyMCE y Chart.js en `/repaso`).
 
 ---
 

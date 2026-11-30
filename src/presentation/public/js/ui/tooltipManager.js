@@ -466,7 +466,7 @@ class TooltipManager {
         const storageKey = 'hasSeenRepasoTour_v1';
         if (!force && localStorage.getItem(storageKey)) return;
 
-        const createTarget = document.querySelector('.create-deck-card') || document.querySelector('#btn-explorer-create') || '#btn-explorer-create';
+        const createTarget = document.querySelector('.add-deck-card') || document.querySelector('#btn-explorer-create') || '#btn-explorer-create';
         const explorerTarget = document.querySelector('.explorer-sidebar-header') || document.querySelector('#explorer-sidebar') || document.querySelector('#deck-tree') || '#deck-tree';
         const deckGridTarget = document.querySelector('#root-decks-grid') || document.querySelector('.decks-grid') || '#root-decks-grid';
 
@@ -476,7 +476,7 @@ class TooltipManager {
                 badge: 'Paso 1 de 3',
                 icon: 'fa-folder-plus',
                 title: '1. Crea y Estructura tus Mazos',
-                description: 'Organiza tus materias en <strong>carpetas y submazos jerárquicos</strong>. Puedes crear mazos desde cero o importar preguntas en lote.',
+                description: 'Organiza tus materias en <strong>mazos y sub-mazos jerárquicos</strong>. Puedes crear mazos desde cero o importar tarjetas desde Excel.',
                 position: 'bottom'
             },
             {
@@ -484,7 +484,7 @@ class TooltipManager {
                 badge: 'Paso 2 de 3',
                 icon: 'fa-sitemap',
                 title: '2. Explorador y Comunidad',
-                description: 'Navega en el árbol de carpetas o visita la <strong>Comunidad</strong> para descubrir y clonar mazos públicos creados por otros estudiantes.',
+                description: 'Navega por tus carpetas en el explorador o visita <strong>Comunidad</strong> para descubrir y clonar mazos públicos a tu biblioteca.',
                 position: 'bottom'
             },
             {
@@ -492,7 +492,7 @@ class TooltipManager {
                 badge: 'Paso 3 de 3',
                 icon: 'fa-brain',
                 title: '3. Repaso Inteligente (SM-2)',
-                description: 'Haz clic en cualquier mazo para iniciar tu <strong>sesión de estudio diario</strong>, gestionar tus preguntas o consultar a tu <strong>Tutor IA de Flashcards</strong>.',
+                description: 'Abre cualquier mazo para iniciar tu <strong>sesión de repaso espaciado</strong>, gestionar tus tarjetas o consultar al <strong>Tutor IA</strong> durante el estudio.',
                 position: 'top'
             }
         ];
@@ -505,54 +505,45 @@ class TooltipManager {
      * @param {boolean} force - Si es true, inicia el tour aunque ya haya sido visto antes.
      */
     startDeckViewTour(force = false) {
-        const storageKey = 'hasSeenDeckViewTour_v1';
+        const storageKey = 'hasSeenDeckViewTour_v2';
         if (!force && localStorage.getItem(storageKey)) return;
 
         const studyTarget = document.querySelector('.btn-fh-study') || document.querySelector('.btn-fh-demo') || '.action-bar';
         const addTarget = document.querySelector('.btn-fh-add') || '.action-bar';
-        const guideTarget = document.querySelector('.btn-fh-guide') || '.action-bar';
-        const statsTarget = document.querySelector('.btn-fh-stats') || document.querySelector('.btn-fh-visibility') || '.action-bar';
-        const subdecksTarget = document.querySelector('#subdecks-container') || document.querySelector('#cards-container') || '#folder-view';
+        const addSubdeckTarget = document.querySelector('.btn-fh-add-subdeck') || '.action-bar';
+        const tabsTarget = document.querySelector('#deck-content-tabs') || '#folder-view';
 
         const steps = [
             {
                 target: studyTarget,
-                badge: 'Paso 1 de 5',
+                badge: 'Paso 1 de 4',
                 icon: 'fa-play',
                 title: '1. Iniciar Repaso Espaciado',
-                description: 'Inicia tu práctica diaria. El algoritmo <strong>SM-2</strong> programará las preguntas según tu memoria para consolidar tu aprendizaje a largo plazo.',
+                description: 'Comienza tu práctica diaria. El algoritmo <strong>SM-2</strong> programa cada tarjeta según tu nivel de recuerdo para consolidar la memoria a largo plazo.',
                 position: 'bottom'
             },
             {
                 target: addTarget,
-                badge: 'Paso 2 de 5',
+                badge: 'Paso 2 de 4',
                 icon: 'fa-plus-circle',
-                title: '2. Crear y Añadir Tarjetas',
-                description: 'Agrega preguntas con anverso, reverso explicativo e imágenes, o genera tarjetas instantáneas con <strong>Inteligencia Artificial</strong>.',
+                title: '2. Añadir Tarjetas',
+                description: 'Crea flashcards individuales con frente, dorso e imágenes o importa lotes completos desde una <strong>plantilla Excel</strong>.',
                 position: 'bottom'
             },
             {
-                target: guideTarget,
-                badge: 'Paso 3 de 5',
-                icon: 'fa-book-open',
-                title: '3. Cuaderno de Estudio del Mazo',
-                description: 'Accede a un cuaderno enriquecido con <strong>tablas, resúmenes y notas teóricas</strong> para repasar antes de practicar.',
+                target: addSubdeckTarget,
+                badge: 'Paso 3 de 4',
+                icon: 'fa-folder-plus',
+                title: '3. Organizar Sub-mazos',
+                description: 'Divide un tema amplio en <strong>sub-mazos</strong> ordenados para repasar por unidad o especialidad sin mezclar contenido.',
                 position: 'bottom'
             },
             {
-                target: statsTarget,
-                badge: 'Paso 4 de 5',
-                icon: 'fa-chart-pie',
-                title: '4. Métricas y Visibilidad',
-                description: 'Consulta tus métricas de retención y dominio. Además, puedes <strong>hacer público</strong> tu mazo para compartirlo en la comunidad.',
-                position: 'bottom'
-            },
-            {
-                target: subdecksTarget,
-                badge: 'Paso 5 de 5',
-                icon: 'fa-list-check',
-                title: '5. Sub-Mazos y Tarjetas',
-                description: 'Organiza ramas temáticas en <strong>Sub-Mazos</strong> y utiliza el buscador para filtrar, editar o revisar todas tus flashcards individuales.',
+                target: tabsTarget,
+                badge: 'Paso 4 de 4',
+                icon: 'fa-layer-group',
+                title: '4. Tarjetas y Sub-mazos',
+                description: 'Alterna entre las pestañas <strong>Tarjetas</strong> y <strong>Sub-mazos</strong> para buscar preguntas, reordenar o administrar este mazo.',
                 position: 'top'
             }
         ];
