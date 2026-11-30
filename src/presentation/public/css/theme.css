@@ -41,7 +41,6 @@
     --manta-pill-gradient: linear-gradient(90deg, #1d4ed8 0%, #2563eb 52%, #0891b2 100%);
     --manta-pill-glow: 0 4px 20px rgba(37, 99, 235, 0.32), 0 0 15px rgba(56, 189, 248, 0.18);
     --border-gradient-surface: linear-gradient(135deg, rgba(255, 255, 255, 0.16) 0%, rgba(56, 189, 248, 0.22) 48%, rgba(255, 255, 255, 0.04) 100%);
-    --border-gradient-teal: linear-gradient(135deg, rgba(255, 255, 255, 0.14) 0%, rgba(45, 212, 191, 0.28) 52%, rgba(255, 255, 255, 0.04) 100%);
 
     /* Bordes y Líneas Divisorias */
     --border-color: rgba(255, 255, 255, 0.08);

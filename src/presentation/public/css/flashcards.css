@@ -119,61 +119,61 @@ body {
 }
 
 /* ==========================================================================
-   FLASHCARD SCENE — Contenedor 3D
+   FLASHCARD SCENE — El giro solo anima la entrada de la cara visible.
    ========================================================================== */
-
-/* Alturas de tarjeta (usadas en calc() para limitar imagenes) */
-/* PC: 440px total - 55px badge - 40px hint = 345px para contenido */
-/* Movil: 420px total - 55px badge - 40px hint = 325px para contenido */
 
 .scene {
     width: 100%;
     max-width: 850px;
     height: 440px;
-    margin-bottom: 2rem;
-    position: relative;
-    border-radius: 24px;
-    box-shadow: var(--shadow-xl);
+    margin-bottom: 12px;
 }
 
-.card {
+#flashcard {
     width: 100%;
     height: 100%;
     position: relative;
-    transition: transform 0.5s cubic-bezier(0.4, 0, 0.2, 1);
-    cursor: pointer;
-    transform-style: preserve-3d;
 }
-.card.is-flipped { transform: rotateY(180deg); }
 
-/* ==========================================================================
-   CARD FACE — Flexbox de 3 filas
-   ========================================================================== */
 .fc-card-face {
     position: absolute;
-    width: 100%;
-    height: 100%;
-    backface-visibility: hidden;
-    -webkit-backface-visibility: hidden;
-    border-radius: 24px;
-    background: var(--card-bg);
-    border: 1px solid var(--border-color);
-    box-shadow: var(--shadow-lg);
-    /* Flexbox columna: badge | contenido | hint */
+    inset: 0;
+    border-radius: 8px;
+    background: var(--bg-secondary);
     display: flex;
     flex-direction: column;
-    padding: 1.25rem 1.75rem 0.75rem 1.75rem;
+    padding: 1.25rem 1.75rem;
     overflow: hidden;
-    transition: border-color 0.3s ease, box-shadow 0.3s ease, background 0.3s ease;
-    touch-action: pan-y;
 }
-.fc-card-face--back { 
-    transform: rotateY(180deg) translateZ(1px); 
-    -webkit-transform: rotateY(180deg) translateZ(1px);
-    touch-action: pan-y;
+.fc-card-face[inert] { visibility: hidden; }
+
+@media (prefers-reduced-motion: no-preference) {
+    .fc-card-face:not([inert]) { animation: flashcard-turn 220ms ease-out; }
+    .fc-card-face--front { --flashcard-entry-angle: 85deg; }
+    @keyframes flashcard-turn {
+        from { transform: perspective(1200px) rotateY(var(--flashcard-entry-angle, -85deg)); }
+        to { transform: none; }
+    }
 }
 
-/* --- Fila 1: Badge (altura fija, nunca se comprime) --- */
+.flashcard-flip {
+    min-height: 44px;
+    padding-inline: 16px;
+    margin-bottom: 20px;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--input-border);
+    border-radius: 6px;
+    color: var(--text-main);
+    font: 600 .875rem var(--font-main);
+    cursor: pointer;
+}
+.flashcard-flip:hover { background: var(--surface-hover); }
+.flashcard-flip:focus-visible, .content-text:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: -2px;
+}
+
+/* Etiqueta de la cara */
 .fc-badge-container {
     height: 40px;
     flex-shrink: 0;
@@ -211,16 +211,6 @@ body {
     touch-action: pan-y;
 }
 
-/* --- Fila 3: Hint (altura fija, nunca se comprime) --- */
-.fc-hint-container {
-    height: 30px;
-    flex-shrink: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-.tap-hint { font-size: 0.8rem; color: var(--text-muted); font-weight: 600; }
-
 /* ==========================================================================
    IMAGE CONTAINER
    
@@ -234,7 +224,6 @@ body {
     justify-content: center;
     align-items: center;
     width: 100%;
-    /* PC: max-height = 440px - 55px badge - 40px hint = 345px */
     max-height: 345px;
     flex-shrink: 1;      /* Puede encogerse si compite con texto */
 }
@@ -258,7 +247,6 @@ body {
     width: 100%;
     min-height: 0;
     flex: 1;
-    flex-shrink: 1;
     overflow-y: auto;
     overflow-x: hidden;
     white-space: normal;
@@ -266,28 +254,27 @@ body {
     text-align: center;
     color: var(--text-main) !important;
     scrollbar-width: thin;
-    scrollbar-color: rgba(249, 115, 22, 0.45) transparent;
+    scrollbar-color: var(--text-muted) transparent;
     display: flex;
     flex-direction: column;
     align-items: center;
     padding: 0.5rem 0.8rem;
     box-sizing: border-box;
-    -webkit-overflow-scrolling: touch;
-    touch-action: pan-y !important;
-    overscroll-behavior-y: contain;
-    cursor: grab;
-}
-.content-text:active {
-    cursor: grabbing;
+    touch-action: pan-y;
 }
 
-/* Centrado que no rompe el scroll superior y no bloquea toques */
+/* Los márgenes automáticos centran el contenido breve y colapsan cuando desborda. */
 .content-text::before,
 .content-text::after {
     content: '';
     margin: auto;
     pointer-events: none; /* No intercepta toques ni clics */
     flex-shrink: 0;
+}
+
+.content-text > * {
+    flex: 0 0 auto;
+    max-width: 100%;
 }
 
 .content-text > div, .content-text > p {
@@ -342,30 +329,6 @@ body {
     font-weight: 700;
 }
 
-/* ✅ Scrollbar visible y estilizada en Webkit */
-.content-text::-webkit-scrollbar {
-    width: 5px;
-}
-.content-text::-webkit-scrollbar-track {
-    background: transparent;
-}
-.content-text::-webkit-scrollbar-thumb {
-    background: rgba(249, 115, 22, 0.35);
-    border-radius: 10px;
-}
-.content-text::-webkit-scrollbar-thumb:hover {
-    background: rgba(249, 115, 22, 0.65);
-}
-
-/* ✅ SOLUCIÓN MÓVIL: Si hay imagen y el texto es largo, alineamos arriba para evitar bloqueo de scroll */
-@media (max-width: 768px) {
-    .fc-card-face.fc-has-image:not(.fc-only-image) .content-text {
-        justify-content: flex-start !important; /* Forza inicio arriba */
-        padding-top: 1rem;
-        padding-bottom: 2rem;
-    }
-}
-
 /* ==========================================================================
    MODO: Solo Imagen (sin texto visible)
    height:100% da una referencia definida al container para que
@@ -380,13 +343,6 @@ body {
 }
 
 /* ==========================================================================
-   MODO: Solo Texto (sin imagen)
-   ========================================================================== */
-.fc-card-face.fc-only-text .content-text {
-    /* La tipografía es gestionada dinámicamente por adjustFontSize en JS */
-}
-
-/* ==========================================================================
    PC — 2 columnas (imagen izquierda, texto derecha)
    ========================================================================== */
 @media (min-width: 769px) {
@@ -397,24 +353,17 @@ body {
         padding: 0 1rem;
     }
 
-    /* Imagen: 45% del ancho, DEBE tener height:100% para que
+    /* La imagen necesita height:100% para que
        max-height:100% en la <img> tenga una referencia real de alto.
        Sin esto, la imagen 9:16 se renderiza a su tamano natural
        y overflow:hidden del padre la recorta. */
     .fc-card-face.fc-has-image:not(.fc-only-image) .card-image-container {
-        width: 50%;
+        width: 45%;
         height: 100%;      /* ✅ Referencia de alto para la imagen */
         flex-shrink: 0;
         max-height: none;
     }
 
-    /* Texto: ocupa el 50% restante, centrado vertical */
-    .fc-card-face.fc-has-image:not(.fc-only-image) .content-text {
-        width: 50%;
-        flex-shrink: 0;
-        justify-content: center;
-        align-items: center;
-    }
 }
 
 /* ==========================================================================
@@ -458,12 +407,6 @@ body {
         max-height: 55%;     /* Techo de seguridad */
         flex-shrink: 0;
         width: 100%;
-    }
-
-    .fc-card-face.fc-has-image:not(.fc-only-image) .content-text {
-        flex: 1; /* ✅ Toma todo el espacio restante bajo la imagen */
-        justify-content: center; /* Centrado vertical para alejar de imagen */
-        padding-bottom: 1rem; /* ✅ Aire al final */
     }
 
     /* Stats badge responsive */
@@ -610,165 +553,8 @@ body {
 
 .sub-label { font-size: 0.72rem; color: var(--text-muted); opacity: 0.9; font-weight: 600; }
 
-/* ✅ BOTÓN DE AUDIO PREMIUM (Flotante Inferior Derecha) */
-.fc-audio-btn {
-    position: absolute;
-    bottom: 1.5rem; /* ✅ Bajado para evitar solapamientos con texto/imagen */
-    right: 1.5rem;
-    width: 52px;
-    height: 52px;
-    border-radius: 50%;
-    background: rgba(249, 115, 22, 0.12);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    border: 1.5px solid rgba(249, 115, 22, 0.35);
-    color: #ea580c;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 1.3rem;
-    cursor: pointer;
-    transition: all 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-    z-index: 100;
-    box-shadow: 0 4px 18px rgba(249, 115, 22, 0.2);
-}
-
-@media (hover: hover) {
-    .fc-audio-btn:hover {
-        background: linear-gradient(135deg, #f97316 0%, #ea580c 100%);
-        color: #ffffff;
-        border-color: transparent;
-        transform: scale(1.1) rotate(6deg);
-        box-shadow: 0 6px 24px rgba(249, 115, 22, 0.45);
-    }
-}
-
-.fc-audio-btn:active {
-    transform: scale(0.92);
-}
-
-.fc-audio-btn i {
-    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.1));
-}
-
-body.dark-mode .fc-audio-btn,
-[data-theme="dark"] .fc-audio-btn {
-    background: rgba(249, 115, 22, 0.2);
-    border-color: rgba(249, 115, 22, 0.45);
-    color: #fed7aa;
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
-}
-
-@media (max-width: 768px) {
-    .fc-audio-btn {
-        width: 48px;
-        height: 48px;
-        bottom: 1.2rem;
-        right: 1.2rem;
-        font-size: 1.1rem;
-    }
-}
-
 @media (max-width: 480px) {
     .controls { grid-template-columns: repeat(2, 1fr); gap: 0.8rem; }
-}
-
-/* ✅ EFECTO DE DESCUBRIMIENTO DEL TUTOR (Partículas ascendentes) */
-.tutor-discovery-aura {
-    position: fixed;
-    pointer-events: none;
-    z-index: 9999;
-    background: radial-gradient(circle, rgba(59, 130, 246, 0.25) 0%, rgba(168, 85, 247, 0.1) 40%, transparent 70%);
-    border-radius: 50%;
-    opacity: 0;
-    filter: blur(8px);
-    animation: auraFade 1.2s ease-out forwards;
-}
-
-@media screen and (max-width: 768px) {
-    .tutor-discovery-aura {
-        background: radial-gradient(circle, rgba(59, 130, 246, 0.2) 0%, transparent 60%);
-        filter: blur(5px);
-    }
-}
-
-/* ✅ EFECTO NEÓN PARA EL BOTÓN DEL TUTOR */
-.flashcard-tutor-btn.neon-glow-pulse {
-    animation: neonPulse 1.2s ease-in-out infinite alternate;
-    border-color: #3b82f6 !important;
-    box-shadow: 
-        0 0 4px #3b82f6,
-        0 0 8px #a855f7,
-        inset 0 0 6px rgba(59, 130, 246, 0.4) !important;
-    transform: scale(1.015);
-}
-
-@keyframes neonPulse {
-    from {
-        box-shadow: 0 0 3px #3b82f6, 0 0 6px #a855f7, inset 0 0 3px rgba(59, 130, 246, 0.2);
-    }
-    to {
-        box-shadow: 0 0 8px #3b82f6, 0 0 15px #a855f7, inset 0 0 10px rgba(59, 130, 246, 0.5);
-        transform: scale(1.03);
-    }
-}
-
-/* Reducción extra en móviles */
-@media screen and (max-width: 768px) {
-    .flashcard-tutor-btn.neon-glow-pulse {
-        animation-duration: 1.5s;
-        box-shadow: 0 0 4px #3b82f6, 0 0 8px #a855f7 !important;
-    }
-    @keyframes neonPulse {
-        from { box-shadow: 0 0 2px #3b82f6, 0 0 4px #a855f7; }
-        to { box-shadow: 0 0 6px #3b82f6, 0 0 10px #a855f7; transform: scale(1.02); }
-    }
-}
-
-@keyframes auraFade {
-    0% { opacity: 0; transform: scale(0.5); }
-    30% { opacity: 1; transform: scale(1.2); }
-    100% { opacity: 0; transform: scale(1.5); }
-}
-
-/* Cleanup de partículas previas */
-
-/* Modificar el shimmer previo para que no sea necesario */
-.flashcard-tutor-btn::after { display: none; }
-
-/* ✅ MODO AUDIO CENTRALIZADO (Simplificado y Sin Deformación) */
-.fc-audio-btn--centered {
-    position: absolute !important;
-    top: 50% !important;
-    left: 50% !important;
-    transform: translate(-50%, -50%) !important;
-    margin: 0 !important;
-    bottom: auto !important;
-    right: auto !important;
-    /* Mantener tamaño original */
-    width: 52px !important;
-    height: 52px !important;
-    font-size: 1.3rem !important;
-    /* Evitar "achatamiento" en móviles */
-    flex-shrink: 0 !important;
-    display: flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    border-radius: 50% !important;
-}
-
-@media (hover: hover) {
-    .fc-audio-btn--centered:hover {
-        transform: translate(-50%, -50%) scale(1.1) !important;
-    }
-}
-
-@media (max-width: 768px) {
-    .fc-audio-btn--centered {
-        width: 48px !important;
-        height: 48px !important;
-        font-size: 1.1rem !important;
-    }
 }
 
 /* ==========================================================================

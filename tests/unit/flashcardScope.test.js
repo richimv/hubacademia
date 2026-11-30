@@ -28,8 +28,7 @@ describe('FlashcardManager Code Health & Scope Integrity', () => {
         expect(code).toContain('init,');
         expect(code).not.toContain('playAudio');
         expect(code).toContain('rate,');
-        expect(code).toContain('handleExit,');
-        expect(code).toContain('triggerDiscoveryEffect');
+        expect(code).toContain('handleExit');
 
         // Test runtime execution of FlashcardManager IIFE in mocked DOM sandbox
         const vm = require('vm');
@@ -64,7 +63,6 @@ describe('FlashcardManager Code Health & Scope Integrity', () => {
         expect(typeof exportedManager.init).toBe('function');
         expect(typeof exportedManager.rate).toBe('function');
         expect(typeof exportedManager.handleExit).toBe('function');
-        expect(typeof exportedManager.triggerDiscoveryEffect).toBe('function');
         expect(exportedManager.playAudio).toBeUndefined();
     });
 });

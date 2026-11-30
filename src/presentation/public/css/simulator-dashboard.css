@@ -230,26 +230,6 @@
 
 
 /* Exam mode presentation is owned by workspace-simulator.css. */
-.badge-soon {
-    position: absolute;
-    top: 1rem;
-    right: 1rem;
-    font-size: 0.58rem;
-    font-weight: 800;
-    text-transform: uppercase;
-    padding: 3px 8px;
-    background: rgba(245, 158, 11, 0.12);
-    color: #f59e0b;
-    border: 1px solid rgba(245, 158, 11, 0.3);
-    border-radius: 20px;
-    z-index: 3;
-}
-
-.mode-card--disabled {
-    opacity: 0.65;
-    cursor: not-allowed;
-}
-
 /* ── KPI Filter Controls ────────────────────────────────── */
 .kpi-filters-container {
     display: flex;

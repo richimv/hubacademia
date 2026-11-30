@@ -6,10 +6,10 @@
 
 body.landing-page {
     --home-display: clamp(3rem, 6.7vw, 6.2rem);
-    --home-head: clamp(2rem, 3.8vw, 3.35rem);
-    --home-row-head: clamp(1.5rem, 2.5vw, 2.15rem);
+    --home-head: clamp(2.125rem, 7vw, 5.9rem);
+    --home-row-head: clamp(1.625rem, 2.6vw, 2.35rem);
     --home-copy: clamp(1rem, 0.96rem + 0.2vw, 1.09375rem);
-    --home-lead: clamp(1rem, 1.45vw, 1.25rem);
+    --home-lead: clamp(1.0625rem, 1.45vw, 1.25rem);
     --home-small: 0.875rem;
     --home-gap: clamp(28px, 4.5vw, 72px);
 
@@ -91,8 +91,8 @@ html[data-particles="active"] .landing-page .particle-still {
 }
 
 /* Keep the shared canvas above the lighting and below text and controls. */
-.landing-page :is(.home-hero-copy, .section-intro, .story-copy, .inicial-intro, .inicial-example,
-    .bulletin-intro, .bulletin-preview-grid, .bulletin-more, .vision-intro, .vision-roadmap) {
+.landing-page :is(.home-hero-copy, .section-intro, .story-copy, .inicial-content,
+    .bulletin-preview-grid, .bulletin-more, .vision-roadmap) {
     position: relative;
     z-index: 2;
 }
@@ -121,7 +121,7 @@ html[data-particles="active"] .landing-page .particle-still {
 }
 
 .landing-page .home-section {
-    padding-block: clamp(48px, 6vw, 90px);
+    padding-block: clamp(40px, 4.25vw, 68px) clamp(44px, 5.3vw, 80px);
     scroll-margin-top: calc(72px + var(--trial-bar-height, 0px));
 }
 
@@ -147,9 +147,9 @@ html[data-particles="active"] .landing-page .particle-still {
 
 .landing-page main h2 {
     font-size: var(--home-head);
-    font-weight: 600;
-    line-height: 1.06;
-    letter-spacing: -0.04em;
+    font-weight: 800;
+    line-height: 1.02;
+    letter-spacing: -0.055em;
 }
 
 .landing-page main h3 {
@@ -420,13 +420,40 @@ html[data-particles="active"] .landing-page .particle-still {
 }
 
 .landing-page .section-intro {
-    margin-bottom: clamp(12px, 2vw, 28px);
+    margin-bottom: clamp(12px, 2.2vw, 30px);
+    text-align: center;
 }
 
-.landing-page :is(.section-intro, .bulletin-intro, .vision-intro) p {
-    max-width: 54ch;
-    margin-top: 14px;
-    font-size: var(--home-lead);
+.landing-page .section-intro p {
+    max-width: 56ch;
+    margin: clamp(12px, 1.35vw, 20px) auto 0;
+    font-size: clamp(1.0625rem, 1.65vw, 1.4rem);
+    line-height: 1.5;
+    text-wrap: balance;
+}
+
+.landing-page .section-accent {
+    color: var(--section-accent-end, #58dce9);
+}
+
+.landing-page .section-intro::after {
+    content: '';
+    display: block;
+    width: clamp(38px, 5vw, 64px);
+    height: 3px;
+    margin: clamp(16px, 2vw, 27px) auto 0;
+    border-radius: 3px;
+    background: linear-gradient(90deg, var(--section-accent-start, #7793ff), var(--section-accent-end, #58dce9));
+}
+
+@supports (background-clip: text) {
+    @media (forced-colors: none) {
+        .landing-page .section-accent {
+            background: linear-gradient(105deg, var(--section-accent-start, #7793ff), var(--section-accent-end, #58dce9));
+            background-clip: text;
+            color: transparent;
+        }
+    }
 }
 
 .landing-page .story-row {
@@ -434,7 +461,9 @@ html[data-particles="active"] .landing-page .particle-still {
     grid-template-columns: minmax(0, 43fr) minmax(0, 57fr);
     align-items: center;
     gap: var(--home-gap);
-    padding-block: clamp(16px, 2.5vw, 34px);
+    max-width: 1180px;
+    margin-inline: auto;
+    padding-block: clamp(8px, 1.4vw, 20px);
 }
 
 .landing-page .story-row--medical {
@@ -472,8 +501,18 @@ html[data-particles="active"] .landing-page .particle-still {
     max-width: 44ch;
 }
 
+.landing-page .story-copy h3 {
+    font-size: clamp(1.8rem, 3.55vw, 3.2rem);
+    font-weight: 700;
+}
+
+.landing-page :is(.story-copy p:not(.scene-label), .inicial-example dd, .bulletin-card-excerpt, .vision-step-detail) {
+    font-size: var(--home-lead);
+    line-height: 1.55;
+}
+
 .landing-page .story-copy .scene-label {
-    font-size: var(--home-small);
+    font-size: clamp(0.875rem, 1.16vw, 1.0625rem);
     color: var(--land-telemetry);
     font-weight: 600;
 }
@@ -503,62 +542,51 @@ html[data-particles="active"] .landing-page .particle-still {
 
 /* S03 — Educación Inicial */
 .landing-page .home-inicial {
-    background: radial-gradient(ellipse 66% 110% at 90% 50%, #59442f58 0%, #26222135 48%, transparent 77%);
+    --section-accent-start: #80c6a5;
+    --section-accent-end: #c4efce;
+    background: radial-gradient(ellipse 64% 84% at 81% 66%, #2b59486b, #193b3038 49%, transparent 82%);
 }
 
 .landing-page .inicial-layout {
     display: grid;
     grid-template-columns: minmax(0, 42fr) minmax(0, 58fr);
-    grid-template-areas: "intro figura" "ejemplo figura";
     align-items: center;
-    gap: 22px var(--home-gap);
+    gap: var(--home-gap);
+    max-width: 1180px;
+    margin-inline: auto;
 }
 
-.landing-page .inicial-intro {
-    grid-area: intro;
-}
-
-.landing-page .inicial-intro h2,
-.landing-page .inicial-intro p {
-    margin-top: 12px;
-}
-
-.landing-page .inicial-intro p {
-    max-width: 49ch;
-}
-
-.landing-page .inicial-intro .home-button {
-    margin-top: 20px;
+.landing-page .inicial-content {
+    display: grid;
+    justify-items: start;
+    gap: 18px;
 }
 
 .landing-page .inicial-particles {
     --particle-fit-x: .48;
     --particle-fit-y: .58;
-    --scene-light: #ae774542;
-    grid-area: figura;
-    height: clamp(270px, 34vw, 460px);
+    --scene-light: #61bd8b35;
+    height: clamp(250px, 29vw, 400px);
 }
 
 .landing-page .inicial-example {
-    grid-area: ejemplo;
     display: grid;
     gap: 14px;
     margin: 0;
     padding-inline-start: 16px;
-    border-inline-start: 2px solid #aa815c75;
+    border-inline-start: 2px solid #80c6a580;
     max-width: 49ch;
 }
 
 .landing-page .inicial-example dt {
-    font-size: var(--home-small);
+    font-size: 1rem;
     font-weight: 600;
-    color: #f0cba5;
+    color: var(--section-accent-end);
 }
 
 .landing-page .inicial-example dd {
     margin: 3px 0 0;
     color: var(--land-ink-muted);
-    line-height: 1.5;
 }
 
 /* S04 — Boletín IA */
@@ -568,15 +596,34 @@ html[data-particles="active"] .landing-page .particle-still {
 
 .landing-page .bulletin-layout {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, .85fr);
-    align-items: center;
-    gap: 20px var(--home-gap);
+    grid-template-columns: minmax(0, 1fr);
+    gap: clamp(12px, 2.3vw, 32px);
+}
+
+.landing-page .bulletin-layout .section-intro {
+    margin-bottom: 0;
 }
 
 .landing-page .bulletin-particles {
     --scene-light: #6377aa47;
     --particle-fit-x: .43;
-    height: clamp(170px, 18vw, 245px);
+    justify-self: center;
+    width: min(190px, 100%);
+    height: 96px;
+}
+
+@media (min-width: 1081px) {
+    .landing-page .bulletin-layout .section-intro,
+    .landing-page .bulletin-particles {
+        grid-area: 1 / 1;
+    }
+
+    .landing-page .bulletin-particles {
+        align-self: center;
+        justify-self: end;
+        width: clamp(164px, 17vw, 270px);
+        height: clamp(110px, 11vw, 160px);
+    }
 }
 
 .landing-page .bulletin-preview-grid {
@@ -608,6 +655,11 @@ html[data-particles="active"] .landing-page .particle-still {
     object-fit: cover;
 }
 
+.landing-page .bulletin-preview-card:not(.bulletin-preview-card--lead) .bulletin-card-cover {
+    aspect-ratio: 2 / 1;
+    border-radius: 6px;
+}
+
 .landing-page .bulletin-card-body {
     display: grid;
     gap: 10px;
@@ -619,7 +671,7 @@ html[data-particles="active"] .landing-page .particle-still {
 }
 
 .landing-page .bulletin-preview-card:not(.bulletin-preview-card--lead) .bulletin-card-title {
-    font-size: clamp(1.25rem, 2vw, 1.75rem);
+    font-size: clamp(1.5rem, 2.28vw, 2rem);
 }
 
 .landing-page .bulletin-card-meta {
@@ -662,8 +714,9 @@ html[data-particles="active"] .landing-page .particle-still {
 @property --vision-light-y { syntax: '<percentage>'; inherits: false; initial-value: 48%; }
 
 .landing-page .home-vision {
+    --section-accent-start: #83cfec;
+    --section-accent-end: #a0f4d6;
     overflow: clip;
-    padding-block: clamp(42px, 6vh, 74px) clamp(44px, 7vw, 110px);
     background: radial-gradient(ellipse 63% 81% at 8% 74%, #143033e0 0%, #0f1b1da6 38%, transparent 80%), #1016183b;
 }
 
@@ -674,15 +727,9 @@ html[data-particles="active"] .landing-page .particle-still {
     gap: 14px var(--home-gap);
 }
 
-.landing-page .vision-intro {
+.landing-page .vision-layout .section-intro {
     grid-column: 1 / -1;
-}
-
-.landing-page .vision-intro h2 {
-    font-size: clamp(2.6rem, 5.45vw, 5rem);
-    line-height: 1.01;
-    font-weight: 700;
-    letter-spacing: -.063em;
+    margin-bottom: 0;
 }
 
 .landing-page .vision-visual {
@@ -781,7 +828,7 @@ html[data-particles="active"] .landing-page .particle-still {
 }
 
 .landing-page .vision-step-title {
-    font-size: clamp(1.26rem, 2.18vw, 1.9rem);
+    font-size: clamp(1.375rem, 2.34vw, 2rem);
     font-weight: 650;
     letter-spacing: -.037em;
     line-height: 1.15;
@@ -789,12 +836,6 @@ html[data-particles="active"] .landing-page .particle-still {
 
 .landing-page .vision-step-detail {
     color: var(--land-ink-muted);
-    font-size: .9375rem;
-    line-height: 1.5;
-}
-
-.landing-page .vision-roadmap .home-link {
-    margin: 6px 0 0 30px;
 }
 
 /* S06 — Footer */
@@ -972,13 +1013,13 @@ html[data-particles="active"] .landing-page .particle-still {
         margin: 0 -4%;
     }
 
-    .landing-page :is(.story-row, .inicial-layout, .bulletin-layout, .bulletin-preview-grid, .vision-layout) {
+    .landing-page :is(.story-row, .inicial-layout, .bulletin-preview-grid, .vision-layout) {
         grid-template-columns: minmax(0, 1fr);
         gap: 16px;
     }
 
     .landing-page .story-row {
-        padding-block: 22px;
+        padding-block: 18px;
     }
 
     .landing-page :is(.story-row--medical, .story-row--tutor) .story-visual {
@@ -989,16 +1030,9 @@ html[data-particles="active"] .landing-page .particle-still {
         height: clamp(165px, 47vw, 300px);
     }
 
-    .landing-page .inicial-layout {
-        grid-template-areas: "intro" "figura" "ejemplo";
-    }
-
     .landing-page .inicial-particles {
-        height: clamp(215px, 54vw, 335px);
-    }
-
-    .landing-page .bulletin-particles {
-        height: clamp(140px, 40vw, 230px);
+        height: clamp(180px, 49vw, 310px);
+        order: -1;
     }
 
     .landing-page .bulletin-preview-grid {
@@ -1024,6 +1058,7 @@ html[data-particles="active"] .landing-page .particle-still {
 
 @media (max-width: 640px) {
     body.landing-page {
+        --home-head: clamp(2.125rem, 10.4vw, 3.75rem);
         padding-top: calc(64px + var(--trial-bar-height, 0px));
     }
 
@@ -1074,7 +1109,6 @@ html[data-particles="active"] .landing-page .particle-still {
     }
 
     .landing-page .home-section {
-        padding-block: 56px;
         scroll-margin-top: calc(64px + var(--trial-bar-height, 0px));
     }
 

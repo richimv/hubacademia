@@ -1,4 +1,4 @@
-/* STUDY SURFACES — quiz reading, review, and the existing 3D flashcard engine. */
+/* STUDY SURFACES — quiz reading, review and flashcard practice. */
 .workspace-page .study-session-title { margin: 0 0 24px; font-size: 1.125rem; font-weight: 600; line-height: 1.4; }
 body.workspace-page.quiz-body { display: block; padding: calc(104px + var(--trial-bar-height, 0px)) 24px 48px; }
 .workspace-page.quiz-body .quiz-container { max-width: 960px; margin-inline: auto; padding: 32px 40px; background: var(--bg-secondary); border: 0; border-radius: 8px; box-shadow: none; backdrop-filter: none; }
@@ -46,18 +46,17 @@ body.workspace-page.quiz-body { display: block; padding: calc(104px + var(--tria
 .workspace-page.quiz-body .loading-progress-bar { background: var(--primary); }
 .workspace-page.quiz-body .loading-tip-card { background: var(--bg-tertiary); border: 0; border-radius: 6px; box-shadow: none; }
 
-/* Preserve 3D transforms, scroll areas, image fitting and rating handlers. */
+/* Shared study typography and controls. Flashcard faces are owned by flashcards.css. */
 body.workspace-page[data-workspace="flashcards"] { display: block; padding-top: calc(88px + var(--trial-bar-height, 0px)); }
 .workspace-page[data-workspace="flashcards"] #app-root { min-height: calc(100dvh - 88px); margin-inline: auto; max-width: 1120px; }
 .workspace-page[data-workspace="flashcards"] .study-header { width: 100%; border: 0; margin-bottom: 20px; flex-wrap: wrap; gap: 16px; }
 .workspace-page[data-workspace="flashcards"] .study-header .study-session-title { margin: 0; }
-.workspace-page[data-workspace="flashcards"] :is(.fc-card-face, .empty-content) { background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 8px; box-shadow: none; }
+.workspace-page[data-workspace="flashcards"] .empty-content { background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 8px; box-shadow: none; }
 .workspace-page[data-workspace="flashcards"] .content-text { color: var(--text-main); font-size: 1rem; line-height: 1.7; }
 .workspace-page[data-workspace="flashcards"] :is(.control-btn, .btn-action, .back-nav, .fc-stats-badge) { border-radius: 6px; box-shadow: none; }
 .workspace-page[data-workspace="flashcards"] .control-btn { background: var(--bg-secondary); min-height: 52px; }
 .workspace-page[data-workspace="flashcards"] .control-btn:hover { transform: none; box-shadow: none; background: var(--bg-tertiary); }
 .workspace-page[data-workspace="flashcards"] .fc-stats-badge { background: var(--bg-tertiary); border: 0; color: var(--text-main); }
-.workspace-page[data-workspace="flashcards"] .scene { border-radius: 8px; box-shadow: none; }
 .workspace-page[data-workspace="flashcards"] .fc-badge { border-radius: 4px; text-transform: none; font-weight: 500; }
 .workspace-page[data-workspace="flashcards"] .btn-action:hover { transform: none; box-shadow: none; }
 @media (max-width: 768px) {

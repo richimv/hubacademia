@@ -23,6 +23,7 @@ const FlashcardManager = (() => {
 
     const ui = {
         card: document.getElementById('flashcard'),
+        flipButton: document.getElementById('flashcard-flip'),
         frontText: document.getElementById('front-text'),
         backText: document.getElementById('back-text'),
         topic: document.getElementById('card-topic'),
@@ -55,8 +56,6 @@ const FlashcardManager = (() => {
         currentDeckName = urlParams.get('deckName') || '';
         currentDeckCategory = urlParams.get('category') || 'General';
         setupNavigationButtons();
-        enableSmoothTextDrag(ui.frontText);
-        enableSmoothTextDrag(ui.backText);
 
         const isDemo = urlParams.get('demo') === 'true';
         isGuest = isDemo || !localStorage.getItem('authToken');
@@ -306,11 +305,7 @@ const FlashcardManager = (() => {
 
     function renderCard(card) {
         currentCard = card;
-        isFlipped = false;
-
-        // Reset UI
-        ui.card.classList.remove('is-flipped');
-        ui.controls.classList.remove('visible');
+        setFlipped(false);
 
         // ✅ Limpiar botón de tutor anterior y ocultar chat si está abierto
         const oldTutorBtn = document.getElementById('flashcard-tutor-trigger');
@@ -340,8 +335,8 @@ const FlashcardManager = (() => {
         // --- Render Images if they exist ---
         const hasFrontImage = !!card.image_url;
         const hasBackImage = !!card.explanation_image_url;
-        const hasFrontText = !!card.front_content.trim();
-        const hasBackText = !!card.back_content.trim();
+        const hasFrontText = Boolean(card.front_content?.trim());
+        const hasBackText = Boolean(card.back_content?.trim());
 
         renderMedia(ui.frontImage, card.image_url);
         renderMedia(ui.backImage, card.explanation_image_url);
@@ -353,29 +348,37 @@ const FlashcardManager = (() => {
         if (frontFace) {
             frontFace.classList.toggle('fc-has-image', hasFrontImage);
             frontFace.classList.toggle('fc-only-image', hasFrontImage && !hasFrontText);
-            frontFace.classList.toggle('fc-only-text', !hasFrontImage && hasFrontText);
         }
 
         if (backFace) {
             backFace.classList.toggle('fc-has-image', hasBackImage);
             backFace.classList.toggle('fc-only-image', hasBackImage && !hasBackText);
-            backFace.classList.toggle('fc-only-text', !hasBackImage && hasBackText);
         }
 
         // 🟢 FIX: Adjust Font Size to fit container (Maximizar visibilidad y prevenir scroll prematuro)
         adjustFontSize(ui.frontText, card.front_content || '', hasFrontImage, false);
         adjustFontSize(ui.backText, card.back_content || '', hasBackImage, true);
+        ui.frontText.scrollTop = 0;
+        ui.backText.scrollTop = 0;
+    }
+
+    function setFlipped(flipped) {
+        isFlipped = flipped;
+        ui.card.querySelector('.fc-card-face--front').inert = flipped;
+        ui.card.querySelector('.fc-card-face--back').inert = !flipped;
+        ui.controls.inert = !flipped;
+        ui.controls.classList.toggle('visible', flipped);
+        ui.flipButton.setAttribute('aria-expanded', String(flipped));
+        ui.flipButton.textContent = flipped ? 'Volver a la pregunta' : 'Mostrar respuesta';
     }
 
     function toggleFlip() {
-        isFlipped = !isFlipped;
+        setFlipped(!isFlipped);
         if (isFlipped) {
-            ui.card.classList.add('is-flipped');
-            ui.controls.classList.add('visible'); // Show controls when answer is revealed
-            
             // ✅ INYECTAR BOTÓN HERMOSO DEL TUTOR
             if (!document.getElementById('flashcard-tutor-trigger')) {
                 const tutorBtn = document.createElement('button');
+                tutorBtn.type = 'button';
                 tutorBtn.id = 'flashcard-tutor-trigger';
                 tutorBtn.className = 'flashcard-tutor-btn';
                 tutorBtn.innerHTML = `
@@ -414,12 +417,7 @@ const FlashcardManager = (() => {
                 ui.controls.appendChild(tutorBtn);
             }
 
-            // ✅ NUEVO: Lanzar efecto de descubrimiento del Tutor (Aura + Partículas)
-            // IMPORTANTE: Llamar DESPUÉS de que el botón existe en el DOM
-            triggerDiscoveryEffect();
         } else {
-            ui.card.classList.remove('is-flipped');
-            ui.controls.classList.remove('visible');
             const tutorBtn = document.getElementById('flashcard-tutor-trigger');
             if (tutorBtn) tutorBtn.remove();
         }
@@ -582,170 +580,13 @@ const FlashcardManager = (() => {
         window.location.href = targetUrl;
     }
 
-    // --- Event Listeners con Detección Inteligente de Scroll/Arrastre ---
-    let touchStartX = 0;
-    let touchStartY = 0;
-    let isTouchDragging = false;
-
-    ui.card.addEventListener('touchstart', (e) => {
-        if (e.touches.length === 1) {
-            touchStartX = e.touches[0].clientX;
-            touchStartY = e.touches[0].clientY;
-            isTouchDragging = false;
-        }
-    }, { passive: true });
-
-    ui.card.addEventListener('touchmove', (e) => {
-        if (e.touches.length === 1) {
-            const deltaX = Math.abs(e.touches[0].clientX - touchStartX);
-            const deltaY = Math.abs(e.touches[0].clientY - touchStartY);
-            if (deltaX > 6 || deltaY > 6) {
-                isTouchDragging = true;
-            }
-        }
-    }, { passive: true });
-
-    ui.card.addEventListener('touchend', () => {
-        if (isTouchDragging) {
-            setTimeout(() => { isTouchDragging = false; }, 180);
-        }
-    }, { passive: true });
-
-    ui.card.addEventListener('click', (e) => {
-        // 1. Si el usuario estaba arrastrando o scrolleando el texto, no voltear
-        if (isTouchDragging) {
-            isTouchDragging = false;
-            return;
-        }
-
-        // 2. Si el toque fue sobre un elemento interactivo (botones de audio, tutor, calificación, enlaces)
-        if (e.target.closest('.fc-audio-btn') || 
-            e.target.closest('.control-btn') || 
-            e.target.closest('#flashcard-tutor-trigger') ||
-            e.target.closest('a') ||
-            e.target.closest('button')) {
-            return;
-        }
-
-        // 3. Si el usuario seleccionó texto intencionalmente, no voltear
-        const selection = window.getSelection ? window.getSelection().toString() : '';
-        if (selection && selection.length > 0) {
-            return;
-        }
-
+    ui.flipButton.addEventListener('click', toggleFlip);
+    ui.card.addEventListener('click', (event) => {
+        if (event.target.closest('a, button') || window.getSelection()?.toString()) return;
+        const content = event.target.closest('.content-text');
+        if (content && content.scrollHeight > content.clientHeight + 1) return;
         toggleFlip();
     });
-
-    /**
-     * ✅ UX TÁCTIL: Habilita desplazamiento táctil directo arrastrando el contenedor de texto
-     * Permite al usuario arrastrar arriba y abajo directamente sobre el texto en celulares y tablets.
-     */
-    function enableSmoothTextDrag(element) {
-        if (!element) return;
-
-        let startY = 0;
-        let startScrollTop = 0;
-        let isTouching = false;
-        let hasMoved = false;
-
-        element.addEventListener('touchstart', (e) => {
-            if (e.touches.length !== 1) return;
-            if (element.scrollHeight > element.clientHeight + 2) {
-                startY = e.touches[0].clientY;
-                startScrollTop = element.scrollTop;
-                isTouching = true;
-                hasMoved = false;
-            }
-        }, { passive: true });
-
-        element.addEventListener('touchmove', (e) => {
-            if (!isTouching || e.touches.length !== 1) return;
-            const currentY = e.touches[0].clientY;
-            const deltaY = startY - currentY;
-            if (Math.abs(deltaY) > 3) {
-                hasMoved = true;
-                isTouchDragging = true;
-            }
-            element.scrollTop = startScrollTop + deltaY;
-        }, { passive: true });
-
-        const endDrag = () => {
-            if (hasMoved) {
-                isTouchDragging = true;
-                setTimeout(() => { isTouchDragging = false; }, 180);
-            }
-            isTouching = false;
-            hasMoved = false;
-        };
-
-        element.addEventListener('touchend', endDrag, { passive: true });
-        element.addEventListener('touchcancel', endDrag, { passive: true });
-
-        // Arrastre con mouse en simuladores de escritorio
-        let isMouseDown = false;
-        let mouseStartY = 0;
-        let mouseStartScrollTop = 0;
-        let mouseMoved = false;
-
-        element.addEventListener('mousedown', (e) => {
-            if (element.scrollHeight <= element.clientHeight + 2) return;
-            isMouseDown = true;
-            mouseStartY = e.clientY;
-            mouseStartScrollTop = element.scrollTop;
-            mouseMoved = false;
-        });
-
-        window.addEventListener('mousemove', (e) => {
-            if (!isMouseDown) return;
-            const deltaY = mouseStartY - e.clientY;
-            if (Math.abs(deltaY) > 3) {
-                mouseMoved = true;
-                isTouchDragging = true;
-            }
-            element.scrollTop = mouseStartScrollTop + deltaY;
-        });
-
-        window.addEventListener('mouseup', () => {
-            if (isMouseDown) {
-                isMouseDown = false;
-                if (mouseMoved) {
-                    setTimeout(() => { isTouchDragging = false; }, 180);
-                }
-            }
-        });
-    }
-
-    /**
-     * ✅ EFECTO DE DESCUBRIMIENTO DEL TUTOR
-     * Lanza un aura y partículas que suben desde el fondo para avisar que hay algo nuevo (el chat).
-     */
-    function triggerDiscoveryEffect() {
-        console.log("🚀 Lanza efecto Neon Discovery...");
-        const btn = document.getElementById('flashcard-tutor-trigger');
-        if (!btn) return;
-
-        const rect = btn.getBoundingClientRect();
-        
-        // 1. Crear el Aura base sutil (centrada en el botón)
-        const aura = document.createElement('div');
-        aura.className = 'tutor-discovery-aura';
-        const auraSize = Math.max(rect.width, rect.height) * 2;
-        aura.style.left = `${rect.left + rect.width / 2 - auraSize / 2}px`;
-        aura.style.top = `${rect.top + rect.height / 2 - auraSize / 2}px`;
-        aura.style.width = `${auraSize}px`;
-        aura.style.height = `${auraSize}px`;
-        document.body.appendChild(aura);
-
-        // 2. Activar efecto NEÓN en el botón mismo
-        btn.classList.add('neon-glow-pulse');
-        
-        // Cleanup Aura y remover pulso después de un tiempo
-        setTimeout(() => {
-            aura.remove();
-            // No quitamos el neón inmediatamente para que el usuario lo vea
-            setTimeout(() => btn.classList.remove('neon-glow-pulse'), 3000);
-        }, 2000);
-    }
 
     // --- Window Resize: Re-ajustar tipografía si cambia el tamaño de pantalla u orientación ---
     let _resizeTimer = null;
@@ -765,8 +606,7 @@ const FlashcardManager = (() => {
     return {
         init,
         rate,
-        handleExit,
-        triggerDiscoveryEffect
+        handleExit
     };
 
 })();

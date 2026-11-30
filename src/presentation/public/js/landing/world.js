@@ -2,9 +2,9 @@
  * One fixed WebGL canvas whose destinations are measured from the normal HTML slot layout.
  * Safely degrades to static .webp stills on WebGL failure, context loss, Save-Data, or reduced motion.
  */
-import { PARTICLE_SCENES } from './particle-shapes.js?v=1574d86f896f';
-import { clamp, computeParticleFrame } from './world-math.js?v=1574d86f896f';
-import { createParticleRenderer } from './particle-renderer.js?v=1574d86f896f';
+import { PARTICLE_SCENES } from './particle-shapes.js?v=e14dac0df200';
+import { clamp, computeParticleFrame } from './world-math.js?v=e14dac0df200';
+import { createParticleRenderer } from './particle-renderer.js?v=e14dac0df200';
 
 export function initLandingWorld() {
     const canvas = document.getElementById('landing-webgl-stage');

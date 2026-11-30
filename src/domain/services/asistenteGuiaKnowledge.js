@@ -33,7 +33,8 @@ class AsistenteGuiaKnowledge {
 **Hub Academia** es un ecosistema peruano de soluciones e **Inteligencia Artificial aplicada**, con foco prioritario en el magisterio nacional y herramientas especializadas de evaluación profesional:
 
 1. **Plataforma Docente Inicial (\`docentes.hubacademia.com\`)**
-   - Entorno especializado del ecosistema diseñado para docentes de **Educación Inicial** en el Perú.
+   - Ayuda a docentes de **Educación Inicial** del Ciclo II (3, 4 y 5 años) a elaborar las conclusiones descriptivas de sus estudiantes en cada bimestre.
+   - A partir de las observaciones y evidencias del aula por competencia, la IA ayuda a preparar borradores que la docente puede revisar y editar.
    - [Abrir Docentes Inicial](https://docentes.hubacademia.com/)
 
 2. **Simuladores de Exámenes Oficiales**
@@ -150,6 +151,8 @@ El registro es **instantáneo y gratuito**:
             normalized.includes('servicio') ||
             normalized.includes('simulador') ||
             normalized.includes('inicial') ||
+            normalized.includes('conclusion descriptiva') ||
+            normalized.includes('conclusiones descriptivas') ||
             normalized.includes('docente') ||
             normalized.includes('ascenso') ||
             normalized.includes('serums') ||

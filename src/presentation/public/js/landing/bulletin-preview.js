@@ -65,7 +65,9 @@ function summarizeExcerpt(value, maxLength = 148) {
     const cleaned = value.replace(/\s+/g, ' ').trim();
     if (!cleaned) return '';
     if (cleaned.length <= maxLength) return cleaned;
-    return cleaned.slice(0, maxLength - 1).trimEnd() + '…';
+    const limit = cleaned.slice(0, maxLength - 1);
+    const boundary = cleaned[maxLength - 1] === ' ' ? limit.length : limit.lastIndexOf(' ');
+    return limit.slice(0, boundary > 0 ? boundary : limit.length).trimEnd() + '…';
 }
 
 function makeBulletinCover(value) {
@@ -83,7 +85,7 @@ function makeBulletinCover(value) {
     return cover;
 }
 
-/** Builds a bulletin entry. Only the lead entry requests its cover. */
+/** Builds a bulletin entry with the cover above the lead and below the secondary story. */
 export function buildBulletinCard(item, featured = false) {
     if (!item || typeof item !== 'object') return null;
     const title = typeof item.title === 'string' ? item.title.trim() : '';
@@ -132,9 +134,10 @@ export function buildBulletinCard(item, featured = false) {
     foot.className = 'bulletin-card-foot';
     foot.append(byline, action);
     body.append(foot);
-    const cover = featured ? makeBulletinCover(item.image_url) : null;
-    if (cover) card.append(cover);
+    const cover = makeBulletinCover(item.image_url);
+    if (featured && cover) card.append(cover);
     card.append(body);
+    if (!featured && cover) card.append(cover);
     return card;
 }
 

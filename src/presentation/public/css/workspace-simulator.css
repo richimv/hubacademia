@@ -143,7 +143,7 @@
     padding: 24px;
     border: 1px solid var(--input-border);
     border-radius: 6px;
-    background: var(--bg-secondary);
+    background-color: var(--mode-surface, var(--bg-secondary));
     color: var(--text-main);
     text-decoration: none;
     box-shadow: none;
@@ -151,8 +151,8 @@
     transform: none;
     transition: background-color .16s ease, border-color .16s ease, transform .12s cubic-bezier(.22,1,.36,1);
 }
-.workspace-page[data-workspace="simulator"] .mode-card:is(:hover,:focus-visible) {
-    background: var(--surface-alt);
+.workspace-page[data-workspace="simulator"] .mode-card:is(:hover, :focus-visible) {
+    background-color: var(--surface-alt);
     border-color: var(--primary);
     transform: none;
     box-shadow: none;
@@ -160,17 +160,8 @@
 .workspace-page[data-workspace="simulator"] .mode-card:active {
     transform: scale(.99);
 }
-[data-theme="dark"] .workspace-page[data-workspace="simulator"] .mode-card--study {
-    border: 1px solid transparent;
-    background: linear-gradient(var(--bg-tertiary), var(--bg-tertiary)) padding-box,
-                var(--border-gradient-surface) border-box;
-}
-[data-theme="dark"] .workspace-page[data-workspace="simulator"][data-study-context="medicina"] .mode-card--study {
-    background: linear-gradient(var(--bg-tertiary), var(--bg-tertiary)) padding-box,
-                var(--border-gradient-teal) border-box;
-}
-[data-theme="light"] .workspace-page[data-workspace="simulator"] .mode-card--study {
-    background: var(--bg-tertiary);
+.workspace-page[data-workspace="simulator"] .mode-card--study {
+    --mode-surface: var(--bg-tertiary);
 }
 .workspace-page[data-workspace="simulator"] .mode-card::before, .workspace-page[data-workspace="simulator"] .stat-box::before {
     content: none;
@@ -213,7 +204,7 @@
     margin-top: auto;
     padding-top: 8px;
 }
-.workspace-page[data-workspace="simulator"] .mode-cta, .workspace-page[data-workspace="simulator"] .mode-card:is(:hover,:focus-visible) .mode-cta {
+.workspace-page[data-workspace="simulator"] .mode-cta {
     display: inline-flex;
     align-items: center;
     gap: 12px;

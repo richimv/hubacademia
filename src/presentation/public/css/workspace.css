@@ -253,13 +253,13 @@ body.workspace-page.sidebar-collapsed {
     font-size: .9375rem;
     max-width: 68ch;
 }
-.workspace-page :is(.deck-card, .note-card, .folder-card, .bulletin-source, .deck-skeleton-card) {
+.workspace-page :is(.folder-card, .bulletin-source, .deck-skeleton-card) {
     border-radius: var(--ui-radius);
     background: var(--ui-surface);
     border-color: var(--border-color);
     box-shadow: none;
 }
-.workspace-page :is(.deck-card, .note-card, .folder-card):hover {
+.workspace-page .folder-card:hover {
     transform: none;
     box-shadow: none;
     background: var(--ui-raised);

@@ -159,8 +159,9 @@ describe('Landing Boletín IA preview (bulletin-preview.js)', () => {
         expect(container.children).toHaveLength(2);
         expect(container.children[0].children[0].src).toBe('/assets/portada.webp');
         expect(container.children[0].children.at(-1).children[1].textContent).toBe('Primera noticia');
-        expect(container.children[1].children).toHaveLength(1);
+        expect(container.children[1].children).toHaveLength(2);
         expect(container.children[1].children[0].children[1].textContent).toBe('Segundo paper');
+        expect(container.children[1].children[1].src).toBe('/assets/secundaria.webp');
         expect(container.getAttribute('aria-busy')).toBeNull();
     });
 

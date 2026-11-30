@@ -15,7 +15,9 @@ La portada de Hub Academia presenta ocho figuras de partículas a lo largo de ci
 | `S04` Boletín IA (`#boletin-section`) | Globo orbital de señal y láminas editoriales | `data-particle-scene="boletin"` |
 | `S05` Visión | Neurona ramificada para las tres etapas de la hoja de ruta | `data-particle-scene="aprender"` |
 
-La luz ambiental se aplica en CSS. Portada tiene un foco azul lateral, Salud un acento turquesa, Inicial una luz cálida y Visión una luz que cambia de rama. El Boletín IA conserva dos enlaces de respaldo y muestra una publicación principal con portada cuando la API la proporciona, además de una lectura secundaria.
+La luz ambiental se aplica en CSS. Portada tiene un foco azul lateral, Salud un acento turquesa, Inicial una luz verde localizada alrededor de la figura y Visión una luz que cambia de rama. Los encabezados de sección comparten la clase `.section-intro` para la escala tipográfica, la alineación y el separador.
+
+El Boletín IA conserva dos enlaces de respaldo. Cuando la API proporciona las portadas, muestra la de la publicación principal encima de su texto y la de la segunda publicación debajo del suyo.
 
 ## Dónde realizar cada cambio
 

@@ -241,19 +241,14 @@
     box-sizing: border-box;
 }
 .explorer-sidebar {
-    background: var(--card-bg);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    border-radius: 16px;
-    border: 1px solid var(--border-color);
+    background: var(--bg-secondary);
+    border-radius: 6px;
     padding: 1.25rem 1rem;
     height: calc(100vh - 140px);
     overflow-y: auto;
     overflow-x: hidden;
     scrollbar-width: thin;
     scrollbar-color: var(--border-color) transparent;
-    transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-    box-shadow: var(--shadow-sm);
 }
 .explorer-sidebar-header {
     margin-bottom: 1.25rem;
