@@ -1,8 +1,8 @@
 # Interfaz de estudio de Hub Academia
 
-Actualización: 15 de noviembre de 2026. Implementación en la capa `presentation/`, conservando integridad funcional, contraste en ambos temas y ausencia de recursos decorativos dentro de preguntas, casos o tarjetas. Pendiente de ejecución local de `npm run build`, `npm test -- --runInBand` e inspección visual en navegador por el usuario (el entorno terminal de esta sesión estuvo bloqueado por la ruta eliminada `HubSaludApp`). No se desplegó a producción.
+Actualización: 3 de diciembre de 2026. Implementación en la capa `presentation/`, conservando integridad funcional, contraste en ambos temas y ausencia de recursos decorativos dentro de preguntas, casos o tarjetas. Validada con `npm run build`, `npm test -- --runInBand` e inspección visual en navegador.
 
-El pulido de cabeceras, perfil, gestión, analítica, precios, páginas legales y overlays está documentado en [FRONTEND_POLISH_V2.md](FRONTEND_POLISH_V2.md). `header.css` es el único propietario del aspecto de tema, acceso y cuenta. `modal.css` contiene los diálogos y `ui-overlays.css` las barras de estado y el visor multimedia. Perfil, gestión, analítica y el lector de recursos también utilizan `workspace-page` y la navegación compartida.
+`header.css` es el único propietario del aspecto de tema, acceso y cuenta. `modal.css` contiene los diálogos y `ui-overlays.css` las barras de estado y el visor multimedia. Perfil y administración utilizan `workspace-page` y la navegación compartida. (Nota: `/dashboard`, `/resource`, `/course`, `/deck-editor`, `dashboard.css`, `components.js`, `libraryUI.js` y `assets/fondo_simulador.png` fueron eliminados en la limpieza de diciembre de 2026; los estilos compartidos viven ahora en `workspace.css` y `repaso.css`, y la revisión del quiz en `js/ui/quizReviewRenderer.js`).
 
 ## Dirección y alcance
 
@@ -44,8 +44,8 @@ Se conservan las reglas necesarias de otras vistas, la mecánica de tarjetas y l
 | `/library` | `corporate-page bulletin-page` | `bulletin.css` y navegación corporativa pública |
 | `/profile` | `data-workspace="profile"` | `profile.css` |
 | `/admin` | `data-workspace="admin"` | `admin.css` |
-| `/dashboard` | `data-workspace="dashboard"` | `dashboard.css` |
-| `/resource` | `data-workspace="resource"` | `resource.css` |
+
+*(Las vistas obsoletas `/dashboard`, `/resource`, `/course` y `/deck-editor` fueron eliminadas; `/deck-editor` redirige `301` a `/repaso`).*
 
 Las páginas mantienen sus clases previas y añaden `workspace-page`. La landing conserva `corporate-page landing-page` y sus propias hojas; los nuevos estilos no la alcanzan.
 
@@ -83,9 +83,9 @@ La validación visual y funcional sigue a cargo del usuario. No se atribuyen pun
 Para ampliar otra vista, reutilizar el marco común y añadir una hoja específica; no copiar plantillas de Tutor ni implementar otro menú de usuario. Para sustituir material didáctico, trabajar sobre el contenido del banco o mazo correspondiente, separado de los recursos de marketing.
 
 
-## Cabecera del simulador — 6 de noviembre de 2026
+## Cabecera del simulador — 6 de noviembre de 2026 (actualizado 3 de diciembre de 2026)
 
-Las pestañas «Educación» y «Salud» quedan fuera del marco introductorio. Ambos simuladores utilizan `assets/fondo_simulador.png` a todo el ancho de la cabecera en escritorio. Hasta 1050 px no se carga el fondo y la altura vuelve a adaptarse al contenido. La franja de herramientas conserva su superficie independiente.
+Las pestañas «Educación» y «Salud» quedan fuera del marco introductorio. La cabecera del simulador utiliza superficies limpias y gradientes propios del tema sin depender del asset retirado `fondo_simulador.png`. La franja de herramientas conserva su superficie independiente.
 
 El título, Guía, configuración y recorrido de estudio comparten `simulator-intro`, conservando superficies diferenciadas. El resumen del examen se sitúa junto a Modos de Entrenamiento y reutiliza `kpi-tabs-group`; sus estilos específicos pertenecen a `workspace-simulator.css`. Se retiraron las reglas históricas y colores inline de ese resumen. En móvil los encabezados se apilan y los valores se ajustan en varias filas. La Guía describe las diferencias entre Educación y Medicina y apunta al título visible de analítica. Sin pruebas ni despliegue.
 

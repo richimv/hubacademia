@@ -1,84 +1,71 @@
-# Guía: Creación de Cuentas de Servicio Específicas en Google Cloud
+# Guía: Cuentas de Servicio y Autenticación Google Cloud (Zero-Warning)
 
-Esta guía detalla los pasos para crear cuentas de servicio individuales en Google Cloud Platform (GCP). Seguir este proceso te permitirá aislar los permisos, administrar cuotas individuales y controlar los costos de manera independiente para cada una de tus aplicaciones (Hub Academia, KiaraBot, etc.).
+> **Última Actualización:** 3 de diciembre de 2026
 
----
-
-## 1. ¿Por qué usar una Cuenta de Servicio por Aplicación?
-* **Aislamiento de Privilegios (Seguridad):** Si una credencial se ve comprometida, solo afectará a esa aplicación específica.
-* **Control de Costos:** Permite ver exactamente cuánto consume cada aplicación (IA, almacenamiento, traducción) en los paneles de facturación.
-* **Cuotas Independientes:** Evita que el uso intensivo de una aplicación (ej. KiaraBot) bloquee las llamadas de otra app por exceder la cuota por minuto.
+Esta guía detalla la configuración de cuentas de servicio de Google Cloud Platform (GCP) para **Hub Academia**, alineada con `@google/genai` (Vertex AI) y `@google-cloud/storage` v8 sin advertencias de deprecación.
 
 ---
 
-## 2. Paso a Paso para Crear una Cuenta de Servicio
-
-Sigue estos pasos en la consola de Google Cloud:
-
-### Paso 2.1: Acceder a IAM y Administración
-1. Ve a la consola de Google Cloud: [https://console.cloud.google.com/](https://console.cloud.google.com/).
-2. Selecciona tu **Proyecto GCP** en la barra superior.
-3. Abre el menú lateral izquierdo (hamburguesa) y dirígete a **IAM y administración** > **Cuentas de servicio**.
-
-### Paso 2.2: Crear la Cuenta de Servicio
-1. Haz clic en el botón superior **+ Crear cuenta de servicio**.
-2. **Detalles de la cuenta de servicio:**
-   * **Nombre de la cuenta de servicio:** Escribe un nombre descriptivo (ej. `hubacademia-backend-service` o `kiarabot-service`).
-   * **ID de la cuenta de servicio:** Se generará automáticamente a partir del nombre (ej. `hubacademia-backend-service@tu-proyecto.iam.gserviceaccount.com`).
-   * **Descripción de la cuenta de servicio:** Describe su propósito (ej. "Acceso a Vertex AI, TTS y Storage para Hub Academia").
-3. Haz clic en **Crear y continuar**.
-
-### Paso 2.3: Otorgar Roles (Permisos Mínimos Necesarios)
-Asigna únicamente los permisos que la aplicación requiere. Haz clic en **Seleccionar un rol** y añade los siguientes según tu app:
-
-*   **Para Modelos de IA (Gemini / Vertex AI):**
-    *   Rol: `Usuario de Vertex AI` (Vertex AI User) - *Permite enviar prompts y recibir respuestas de Gemini.*
-*   **Para Texto a Voz (Google Cloud TTS - Audio del Tutor):**
-    *   Rol: `Lector de Cloud Text-to-Speech` (Cloud Text-to-Speech Viewer) o `Administrador de Cloud Text-to-Speech` (según nivel de acceso requerido).
-*   **Para Almacenamiento (Google Cloud Storage - Imágenes y Audios):**
-    *   Rol: `Creador de objetos de Storage` (Storage Object Creator) - *Para subir archivos.*
-    *   Rol: `Lector de objetos de Storage` (Storage Object Viewer) - *Para leer archivos.*
-    *   *(O usa `Administrador de objetos de Storage` si necesitas que la app también elimine archivos obsoletos).*
-
-Haz clic en **Continuar** y luego en **Listo**.
+## 1. ¿Por qué usar una Cuenta de Servicio Dedicada?
+* **Aislamiento de Privilegios (Menor Privilegio):** Si una credencial se compromete o rota, solo impacta a esta aplicación.
+* **Control de Costos:** Permite auditar en GCP el consumo real de Vertex AI (Gemini / embeddings) y Google Cloud Storage.
+* **Cuotas Independientes:** Evita colisiones de cuota con otros proyectos.
 
 ---
 
-## 3. Generar y Descargar la Clave Privada (JSON)
+## 2. Creación de la Cuenta de Servicio y Roles Mínimos
 
-Una vez creada la cuenta de servicio, debes obtener el archivo de credenciales para tu servidor backend:
+En **Google Cloud Console → IAM y administración → Cuentas de servicio**:
 
-1. En la lista de cuentas de servicio, haz clic sobre el correo de la cuenta que acabas de crear.
-2. Ve a la pestaña **Claves** (Keys) en la parte superior.
-3. Haz clic en el botón **Agregar clave** > **Crear clave nueva**.
-4. Selecciona el formato **JSON** (recomendado) y haz clic en **Crear**.
-5. Se descargará automáticamente un archivo `.json` en tu computadora (ej. `nombre-proyecto-xxxxxx.json`).
-6. **Importante:** Renombra este archivo a `service-account-key.json` y colócalo en la raíz del proyecto correspondiente. Debe permanecer fuera de Git mediante `.gitignore` y no utilizarse como archivo en producción cuando la plataforma disponga de credenciales administradas.
+1. Crea una cuenta dedicada (ej. `hubacademia-backend-service`).
+2. Asigna **únicamente** los roles necesarios para los servicios activos:
+   * **Vertex AI (`@google/genai` + embeddings RAG):**
+     * Rol: `Usuario de Vertex AI` (`roles/aiplatform.user`) — permite inferencia Gemini (Tutor IA, reescritura RAG y diagnóstico) y generación de embeddings `text-multilingual-embedding-002`.
+   * **Google Cloud Storage (`@google-cloud/storage` — portadas, imágenes de preguntas/casos/flashcards):**
+     * Rol: `Administrador de objetos de Storage` (`roles/storage.objectAdmin`) limitado al bucket de producción (o combinación de Creator + Viewer si no se requiere borrado en cascada).
+   * *(Nota: Los roles de Cloud Text-to-Speech y Google Drive API ya **NO** son necesarios porque TTS y Drive Sync fueron retirados del sistema).*
 
 ---
 
-## 4. Configurar las Variables de Entorno (.env)
+## 3. Credenciales en Local y Producción (`googleCredentials.js`)
 
-En el archivo `.env` de tu nueva aplicación independiente, configura la ruta absoluta o relativa al archivo JSON:
+El módulo `src/infrastructure/config/googleCredentials.js` centraliza la carga de credenciales para `@google/genai`, `GoogleAuth` y `@google-cloud/storage` de forma segura y **libre de advertencias de deprecación** (`keyFilename` y `credentials` obsoletos en `google-auth-library@11` / `@google-cloud/storage@8`):
+
+### Fuentes soportadas (en orden de prioridad):
+1. `GOOGLE_SERVICE_ACCOUNT_JSON` (JSON en string — recomendado en Vercel/producción).
+2. `GOOGLE_CREDENTIALS_JSON` (JSON en string).
+3. `GOOGLE_CREDENTIALS_BASE64` (JSON codificado en Base64).
+4. `GOOGLE_APPLICATION_CREDENTIALS` (ruta local a un archivo JSON).
+5. `./service-account-key.json` (solo desarrollo local, excluido por `.gitignore`).
+
+### Implementación Zero-Warning e Inicialización Perezosa:
+- `resolveGoogleAuthOptions()` parsea el JSON en memoria y construye un cliente `JWT` explícito (`{ authClient: new JWT({ email, key, scopes }), projectId }`) para `@google/genai` y `RagService`, sin pasar `keyFilename` ni mutar `process.env.GOOGLE_APPLICATION_CREDENTIALS`.
+- `resolveStorageAuthOptions()` construye el cliente `GoogleAuth` + `JWT` desde la librería `google-auth-library@11` anidada en `@google-cloud/storage@8` con `jsonContent` en memoria, habilitando firma local RSA V4 (`getSignedUrl`) en `gcsMediaStorage.js` y `mediaController.js` con **0 advertencias de deprecación y 0 `MetadataLookupWarning`**.
+- Tanto `src/infrastructure/storage/gcsMediaStorage.js` como los clientes de IA (`TutorAiService`, `DiagnosticService`, `RagService`, `MediaController`) utilizan **inicialización perezosa (lazy)**, evitando instanciaciones prematuras y garantizando un arranque del servidor con **0 advertencias**.
+
+---
+
+## 4. Variables de Entorno Recomendadas
 
 ```env
-# Ruta de credenciales de Google
+# Producción (Vercel): pega el JSON completo de la cuenta de servicio
+GOOGLE_SERVICE_ACCOUNT_JSON='{"type":"service_account","project_id":"..."}'
+
+# O en desarrollo local:
 GOOGLE_APPLICATION_CREDENTIALS="./service-account-key.json"
 
-# Configuración del Bucket de Storage exclusivo (Recomendado)
+# Proyecto y ubicación Vertex AI (@google/genai)
+GOOGLE_CLOUD_PROJECT="tu-proyecto-gcp"
+VERTEX_GENERATIVE_LOCATION="global"
+GOOGLE_CLOUD_LOCATION="us-central1"
+
+# Bucket de Google Cloud Storage
 GCS_BUCKET_NAME="bucket-exclusivo-hubacademia-prod"
 ```
 
 ---
 
-## 5. Recomendaciones de Seguridad Críticas
-
-*   **NUNCA subas el archivo `service-account-key.json` a GitHub/GitLab.**
-    Asegúrate de agregar la ruta al archivo `.gitignore` de tu proyecto:
-    ```gitignore
-    # Credenciales de Google Cloud
-    service-account-key.json
-    *.json
-    ```
-*   **Limita los permisos (Principio de Menor Privilegio):** No le otorgues el rol de `Propietario` (Owner) o `Editor` de la cuenta de Google Cloud a la cuenta de servicio. Dale solo los roles específicos listados en el Paso 2.3.
-*   **Rotación periódica:** Es una buena práctica eliminar las claves antiguas y generar claves nuevas cada 6 o 12 meses en producción.
+## 5. Seguridad
+* **Nunca** versiones `service-account-key.json` en Git.
+* No otorgues `Owner` ni `Editor` a la cuenta de servicio.
+* Rota las claves periódicamente cada 6–12 meses.

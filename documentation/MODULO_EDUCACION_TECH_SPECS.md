@@ -497,7 +497,7 @@ Ubicado en `src/domain/services/mineduScoringService.js`, desacoplado de infraes
 
 ### 19.6 Diagnóstico Inteligente por IA Adaptado a Escala y Limpieza de Modal (Septiembre 2026)
 1. **Calibración Heurística y Cognitiva por Escala:**
-   - Tanto el generador heurístico (`analyticsService.generateHeuristicDiagnostic`) como el motor de IA profunda con Gemini (`analyticsController.getAIDiagnostic`) reciben y procesan `targetScale`.
+   - Tanto el generador heurístico (`diagnosticService.generateHeuristicDiagnostic`) como el motor de IA profunda con Gemini vía `@google/genai` (`diagnosticController.getAIDiagnostic`) reciben y procesan `targetScale`.
    - Comparan la nota proyectada en Base 90 ($P_{90} = \frac{\text{avg\_score}}{20} \times 90$) con el puntaje de corte oficial de la escala (54 a 69 pts).
    - Generan diagnósticos pedagógicos de acierto/error orientados a la escala:
      - **Fortalezas:** Proyección aprobatoria oficial y margen de puntos a favor.

@@ -1,5 +1,11 @@
 # 🧠 Specs Técnicas: Módulo de Repaso y Notas (Hub Academia)
 
+## Actualización de Arquitectura — 3 de diciembre de 2026
+
+- **Categorías activas de Repaso:** `DECK_CATEGORIES` queda reducido a `['General', 'Medicina', 'Educación']` (retirada la categoría `'Idiomas'` de UI y backend; se preservan las redirecciones SEO `301` `/my-vocabulary` → `/repaso`, `/language-tutor` → `/simulator-dashboard` y la nueva `/deck-editor` → `/repaso`).
+- **Separación de Notas (`/notas`):** `libraryService.js` y `repasoNotesUI.js` consumen únicamente `GET/POST/PUT/DELETE /api/library/notes` (eliminados `my-library`, `libraryUI.js` y la columna `source_conversation_id`).
+- **Depuración de Frontend y BD:** Eliminados `deck-editor.html`, `dashboard.css`, `components.js`, `analyticsApiService.js` en Repaso y las columnas legacy de TTS (`audio_url_frente/dorso`, `tts_lang_*`) en `user_flashcards`. Los estilos del explorador viven en `css/repaso.css` y `css/workspace.css`.
+
 ## Interfaz web — 3 de noviembre de 2026
 
 Repaso y Notas adoptan `workspace.css` y `workspace-repaso.css`; Flashcards usa `workspace-study.css` y la cabecera común. El explorador y las tarjetas mantienen sus estados y handlers; las acciones de Notas permanecen visibles y los campos de edición/búsqueda tienen nombres accesibles. `_syncViewSwitcher` emite `repaso:view-changed` para sincronizar el módulo activo de la cabecera.

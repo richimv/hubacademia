@@ -2,7 +2,7 @@
 
 > **Dominio Oficial:** `https://www.hubacademia.com`  
 > **Estado Operativo:** Producción / Alta Visibilidad e Indexación en Google  
-> **Última Actualización:** 2026-11-28  
+> **Última Actualización:** 2026-12-03  
 
 ---
 
@@ -19,26 +19,25 @@ La infraestructura de posicionamiento orgánico de **Hub Academia** está diseñ
 
 | Ruta Limpia | Vista HTML | Rol / Intención SEO | Estado Indexación | Prioridad Sitemap | Changefreq |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `/` | `index.html` | Ecosistema Maestro, Hub Multidisciplinario, One Tap Google | `index, follow` | **1.0** | `daily` |
+| `/` | `index.html` | Ecosistema Maestro, Hub Multidisciplinario | `index, follow` | **1.0** | `daily` |
 | `/simulator-dashboard` | `simulator-dashboard.html` | Hub de Simulacros Oficiales MINEDU / MINSA con IA | `index, follow` | **0.9** | `weekly` |
 | `/repaso` | `repaso.html` | Centro de Repaso Espaciado SM-2 y Creador de Mazos | `index, follow` | **0.9** | `weekly` |
-| `/library` | `library.html` | Repositorio Digital de Balotarios, Normas y Recursos | `index, follow` | **0.8** | `weekly` |
+| `/library` | `library.html` | Boletín IA Público (Noticias y Papers sobre IA) | `index, follow` | **0.8** | `weekly` |
 | `/pricing` | `pricing.html` | Pases de Estudio (Simuladores, Flashcards, Notas y Tutor IA) | `index, follow` | **0.8** | `monthly` |
 | `/privacy` | `privacy.html` | Políticas de Privacidad y Tratamiento de Datos | `index, follow` | **0.3** | `monthly` |
 | `/terms` | `terms.html` | Términos y Condiciones del Servicio | `index, follow` | **0.3** | `monthly` |
 | `/notas` | `notas.html` | Libreta privada unificada de Mis Notas (`/notes` redirige `301`) | `noindex, nofollow` | **Excluido** | N/A |
 | `/simulators` | *Eliminada (`301` → `/simulator-dashboard`)* | Redirección permanente en `vercel.json` y `server.js` | N/A | **Excluido** | N/A |
-| `/my-vocabulary` | *Eliminada (`301` → `/repaso`)* | Redirección permanente en `vercel.json` y `server.js` (limpieza de 404 legacy) | N/A | **Excluido** | N/A |
-| `/language-tutor` | *Eliminada (`301` → `/simulator-dashboard`)* | Redirección permanente en `vercel.json` y `server.js` (limpieza de ruta legacy) | N/A | **Excluido** | N/A |
-| `/course` | `course.html` | *Página Draft / Obsoleta (Cursos deshabilitados)* | `noindex, nofollow` | **Excluido** | N/A |
-| `/login` | `login.html` | *Página Draft / Método Alternativo* | `noindex, nofollow` | **Excluido** | N/A |
-| `/resource` | `resource.html` | *Página Draft / Legacy* | `noindex, nofollow` | **Excluido** | N/A |
-| `/admin` | `admin.html` | Panel Administrativo Privado | `noindex, nofollow` | **Excluido** | N/A |
-| `/dashboard` | `dashboard.html` | Panel de Usuario Privado | `noindex, nofollow` | **Excluido** | N/A |
-| `/deck-editor` | `deck-editor.html` | Editor Privado de Tarjetas | `noindex, nofollow` | **Excluido** | N/A |
+| `/my-vocabulary` | *Eliminada (`301` → `/repaso`)* | Redirección permanente en `vercel.json` y `server.js` (validación activa Search Console) | N/A | **Excluido** | N/A |
+| `/language-tutor` | *Eliminada (`301` → `/simulator-dashboard`)* | Redirección permanente en `vercel.json` y `server.js` (validación activa Search Console) | N/A | **Excluido** | N/A |
+| `/deck-editor` | *Eliminada (`301` → `/repaso`)* | Redirección permanente en `vercel.json` y `server.js` | N/A | **Excluido** | N/A |
+| `/login` | `login.html` | Acceso privado / Google OAuth | `noindex, nofollow` | **Excluido** | N/A |
+| `/admin` | `admin.html` | Panel Administrativo Minimalista Privado | `noindex, nofollow, noarchive` | **Excluido** | N/A |
 | `/profile` | `profile.html` | Perfil de Usuario | `noindex, nofollow` | **Excluido** | N/A |
 | `/flashcards` | `flashcards.html` | Sesión Activa de Estudio | `noindex, nofollow` | **Excluido** | N/A |
 | `/quiz` | `quiz.html` | Sesión Activa de Simulacro | `noindex, nofollow` | **Excluido** | N/A |
+
+*(Nota: Las vistas obsoletas `course.html`, `resource.html`, `dashboard.html` y `deck-editor.html` fueron eliminadas del repositorio en diciembre de 2026).*
 
 ---
 
@@ -72,8 +71,8 @@ Se mantienen esquemas sobrios y fieles al producto real para evitar falsos posit
 
 ### 5.1 `robots.txt` y Headers HTTP `X-Robots-Tag` (Resolución de conflicto Search Console)
 * Permite explícitamente el rastreo de las landing pages públicas y de los assets requeridos por Googlebot para el renderizado visual (`/css/`, `/js/`, `/assets/`, `/favicon.ico`).
-* Bloquea en `robots.txt` únicamente `/admin`, `/dashboard` y `/api/`.
-* Las rutas de sesión privada y páginas draft (`/login`, `/course`, `/resource`, `/deck-editor`, `/profile`, `/flashcards`, `/quiz`, `/notas`) **no se bloquean en `robots.txt`** y envían tanto `<meta name="robots" content="noindex, nofollow">` como el header HTTP `X-Robots-Tag: noindex, nofollow, noarchive` (configurado en `vercel.json` y `src/infrastructure/config/server.js`). Así Googlebot puede leer la directiva `noindex` (y las redirecciones `301` de `/simulators`, `/my-vocabulary` y `/language-tutor`) sin quedar atascado en *"Bloqueada por robots.txt"* ni en *"Duplicada sin canónica"*.
+* Bloquea en `robots.txt` únicamente `/admin` y `/api/`.
+* Las rutas privadas activas (`/login`, `/profile`, `/flashcards`, `/quiz`, `/notas`) **no se bloquean en `robots.txt`** y envían tanto `<meta name="robots" content="noindex, nofollow">` como el header HTTP `X-Robots-Tag: noindex, nofollow, noarchive` (configurado en `vercel.json` bajo `/(admin)(.*)` y `/(login|profile|flashcards|quiz|notas)(.*)`, y en `src/infrastructure/config/server.js`). Así Googlebot puede leer la directiva `noindex` (y las redirecciones `301` de `/simulators`, `/notes`, `/deck-editor`, `/my-vocabulary` y `/language-tutor`) sin quedar atascado en *"Bloqueada por robots.txt"* ni en *"Duplicada sin canónica"*.
 * Los enlaces públicos que apuntan a `/notas` y `/login` llevan `rel="nofollow"`.
 * Vincula directamente el sitemap canónico: `https://www.hubacademia.com/sitemap.xml` (enviado en Google Search Console para `sc-domain:hubacademia.com`).
 * **Subdominio externo `n8n.hubacademia.com`:** Apunta mediante registro `A` en Namecheap al servidor `34.136.200.105`; para impedir que aparezca en Search Console como *"La página se ha indexado sin contenido"*, el proxy inverso del servidor de n8n debe devolver `X-Robots-Tag: noindex, nofollow`.
@@ -102,4 +101,4 @@ Se mantienen esquemas sobrios y fieles al producto real para evitar falsos posit
 
 Los archivos de prueba ejecutan aserciones automatizadas mediante Jest para validar:
 - `tests/unit/seoArchitecture.test.js`: Valida presencia de metaetiquetas clave, canonicals, `robots.txt`, `sitemap.xml` y JSON-LD.
-- `tests/unit/cacheBustIntegrity.test.js`: Valida que los 17 archivos HTML mantengan sincronizado el hash determinista SHA256 de los assets estáticos para garantizar paso limpio en CI de GitHub Actions (`git diff --exit-code -- src/presentation/public`).
+- `tests/unit/cacheBustIntegrity.test.js`: Valida que los 13 archivos HTML activos mantengan sincronizado el hash determinista SHA256 de los assets estáticos para garantizar paso limpio en CI de GitHub Actions (`git diff --exit-code -- src/presentation/public`).

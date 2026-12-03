@@ -129,7 +129,6 @@ CREATE TABLE public.users (
     id UUID PRIMARY KEY,
     name VARCHAR(255),
     email VARCHAR(255) UNIQUE NOT NULL,
-    password_hash TEXT,
     role VARCHAR(50) DEFAULT 'student',
     avatar_url TEXT,                               -- Foto oficial sincronizada desde Google CDN
     subscription_status VARCHAR(50) DEFAULT 'pending', -- 'pending' | 'active' | 'expired'

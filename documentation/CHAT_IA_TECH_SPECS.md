@@ -1,5 +1,11 @@
 # 🤖 Specs Técnicas: Chat Tutor IA (V6.2 - Gemini 3.1 Flash Lite & Pinecone)
 
+## Migración a `@google/genai`, Optimización RAG y Limpieza de 4 Capas — 3 de diciembre de 2026
+
+- **SDK Oficial `@google/genai` (Vertex AI):** Todos los servicios de IA (`tutorAiService.js`, `diagnosticService.js`, `ragService.js`) migraron de `@google-cloud/vertexai` (desinstalado) a `@google/genai` en modo Vertex AI (`vertexai: true`) con inicialización perezosa y credenciales JSON en memoria sin advertencias de deprecación (`googleCredentials.js`).
+- **Optimización RAG y Limpieza del Tutor:** `TutorAiService` omite `RagService.extractSmartTerms()` cuando `useRag === false` (usuarios Free/Basic o `flashcard_tutor`) y eliminó `_searchVisualResources()` (joins obsoletos a `courses`/`course_books`). `Pinecone RAG` queda reservado exclusivamente para suscriptores `advanced` y `admin` en `quiz_tutor`.
+- **Controles y Endpoints Depurados:** Eliminados `chatService.js`, `chatRepository.js`, `POST /api/chat/train-model` y el prompt `CHAT_PROMPTS.neutral` (reemplazado por Hubi en `platformSupportService.js`). `quizReviewRenderer.js` reemplaza al eliminado `components.js` en `quiz.html`, y el destino web de Notas guardadas es `/notas` vía `GET/POST/PUT/DELETE /api/library/notes`.
+
 ## Atención pública de Hubi — 4 de noviembre de 2026
 
 Excepción autorizada por el usuario: Hubi utiliza Google AI Studio exclusivamente para atención sobre la empresa y sus servicios, con ficha compacta del negocio, historial acotado, clave del servidor y respaldo local. `/api/chat` separa ese flujo del control de cuotas académicas. Los tutores de Quiz y Flashcards, RAG y analítica mantienen Vertex AI. Esta sección sustituye la descripción histórica de Hubi como servicio exclusivamente estático y la exclusividad absoluta de Vertex que aparece abajo. Detalles, configuración, límites y privacidad en [HUBI_SUPPORT_GUIDE.md](HUBI_SUPPORT_GUIDE.md). No se ejecutaron inferencias, pruebas ni despliegues en esta entrega.

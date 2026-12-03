@@ -1,7 +1,7 @@
 # 🌲 Specs Técnicas: RAG con Pinecone (V7.0 - Inmersive & Tutor Retrieval Only)
 
 > [!NOTE]
-> **Alcance Operativo V7.0:** El motor vectorial Pinecone opera exclusivamente como fuente de consulta y citación bibliográfica/normativa para el **Tutor IA (`TutorAiService`)**. La generación automática o sintética de reactivos de examen mediante RAG ha sido completamente retirada del sistema; los simuladores operan únicamente con preguntas oficiales históricas auditadas.
+> **Alcance Operativo V7.1 (Actualizado 2026-12-03):** El motor vectorial Pinecone opera exclusivamente como fuente de consulta y citación bibliográfica/normativa para el **Tutor IA (`TutorAiService`)** en el simulador (`quiz_tutor`) para suscriptores `advanced` y `admin` (se omite `extractSmartTerms` cuando `useRag === false` o en `flashcard_tutor`). La reescritura semántica en `RagService` usa `@google/genai` (Vertex AI) con inicialización perezosa. La generación sintética de reactivos mediante RAG fue retirada.
 
 ## 🛠️ Stack Tecnológico
 - **Base de Datos Vectorial**: Pinecone (Serverless).

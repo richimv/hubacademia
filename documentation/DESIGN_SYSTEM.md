@@ -69,7 +69,7 @@ La portada conserva vídeo controlado por scroll y fotogramas de respaldo. Los r
 
 ## Conservación y referencias
 
-Se conserva `course.html` para formación asíncrona futura. Los accesos `/simulators` y `/deck-editor` conducen a las herramientas vigentes. Se conservan los originales multimedia y el historial SQL necesario para comprender y reconstruir la base.
+Las vistas legacy (`course.html`, `resource.html`, `dashboard.html`, `deck-editor.html`) fueron retiradas en diciembre de 2026. Los accesos `/simulators`, `/notes`, `/deck-editor`, `/my-vocabulary` y `/language-tutor` redirigen (`301`) a las herramientas vigentes. Se conserva el historial SQL necesario para comprender y reconstruir el esquema actual de 13 tablas.
 
 Guías: [WORKSPACE_FRONTEND_GUIDE.md](WORKSPACE_FRONTEND_GUIDE.md), [LANDING_FRONTEND_GUIDE.md](LANDING_FRONTEND_GUIDE.md), [LANDING_VIDEO_INTEGRATION.md](LANDING_VIDEO_INTEGRATION.md) y [FRONTEND_POLISH_V2.md](FRONTEND_POLISH_V2.md).
 

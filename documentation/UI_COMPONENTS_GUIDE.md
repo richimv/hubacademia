@@ -1,8 +1,9 @@
 # 🧩 Guía Maestra de Componentes de UI: Hub Academia
 
-> **Versión:** 2.0.0  
+> **Versión:** 2.1.0 (Actualizada: 3 de diciembre de 2026)  
 > **Área:** Presentation Layer / UI & UX Core Components  
-> **Archivos Fuente:** `src/presentation/public/js/ui/` (`uiManager.js`, `confirmationModal.js`, `tooltipManager.js`, `components.js`, `libraryUI.js`)
+> **Archivos Fuente:** `src/presentation/public/js/ui/` (`uiManager.js`, `confirmationModal.js`, `tooltipManager.js`, `quizReviewRenderer.js`, `repasoNotesUI.js`, `studyTutorView.js`, `workspace-shell.js`)
+> *(Nota: `components.js` y `libraryUI.js` fueron eliminados en diciembre de 2026; `createReviewCardHTML` y `getQuestionExplanation` viven en `quizReviewRenderer.js`, `createAdminItemCardHTML` vive encapsulado en `js/admin.js`, y las notas personales se gestionan con `repasoNotesUI.js` + `libraryService.js` vía `/api/library/notes`).*
 
 Esta documentación técnica detalla la arquitectura, APIs y estándares de implementación de los componentes interactivos centrales de la plataforma: **alertas, notificaciones (toasts), modales de sistema, tooltips contextuales, tours de onboarding y gestión de biblioteca**.
 

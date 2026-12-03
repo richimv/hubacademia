@@ -330,29 +330,28 @@ El middleware interceptor inspecciona defensivamente la propiedad `req.user.emai
 El registro y sincronización de usuarios se ejecuta mediante una función atómica en PostgreSQL (`src/infrastructure/database/sp_register_user.sql`):
 
 ```sql
-CREATE OR REPLACE FUNCTION sp_register_user(
+CREATE OR REPLACE FUNCTION public.sp_register_user(
     p_id UUID,
     p_name TEXT,
     p_email TEXT,
-    p_password_hash TEXT,
     p_role TEXT DEFAULT 'student',
     p_avatar_url TEXT DEFAULT NULL
 )
 RETURNS SETOF public.users AS $$
 BEGIN
-    -- UPSERT Atómico y Seguro:
+    -- UPSERT Atómico y Seguro (5 argumentos; columna obsoleta password_hash eliminada):
     -- 1. Si el correo ya existe, sincroniza el ID de Supabase Auth, avatar, actualiza timestamp
     --    y promueve el rol a 'admin' si el nuevo rol es 'admin' sin degradar admins existentes.
     -- 2. Si es un usuario nuevo, inserta con tier 'free' y 10 vidas iniciales.
     RETURN QUERY
     INSERT INTO public.users (
-        id, name, email, password_hash, role, avatar_url,
+        id, name, email, role, avatar_url,
         subscription_status, subscription_tier, 
         usage_count, max_free_limit, last_usage_reset, 
         last_free_renewal, created_at, updated_at
     ) 
     VALUES (
-        p_id, p_name, lower(p_email), p_password_hash, p_role, p_avatar_url,
+        p_id, p_name, lower(p_email), p_role, p_avatar_url,
         'pending', 'free', 0, 10, CURRENT_DATE, NOW(), NOW(), NOW()
     )
     ON CONFLICT (email) 
@@ -370,7 +369,8 @@ END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
 -- Revocación de privilegios públicos (Solo backend con credenciales seguras de servicio)
-REVOKE EXECUTE ON FUNCTION public.sp_register_user(uuid, text, text, text, text, text) FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.sp_register_user(uuid, text, text, text, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.sp_register_user(uuid, text, text, text, text) TO service_role;
 ```
 
 ### Garantías de este diseño:
@@ -525,18 +525,16 @@ Todas las plantillas HTML con `{{ .Token }}` de 8 dígitos y estilos corporativo
 - **Solución:** Se renombró la función interna a `resolveSupabaseClient()` con guard clause defensivo y se garantizó la inclusión de `<script src="/js/config.js"></script>` en `profile.html` y `login.html`.
 
 ### 12.3. Eliminación Atómica en Cascada de Cuentas (`userRepository.js` & `authService.js`)
-- Cuando un usuario o administrador solicita la eliminación permanente de una cuenta (`DELETE /api/auth/profile`), el sistema ejecuta una transacción atómica completa en PostgreSQL:
+- Cuando un usuario o administrador solicita la eliminación permanente de una cuenta (`DELETE /api/auth/profile`), el sistema ejecuta una transacción atómica sobre las tablas activas del esquema de 13 tablas en PostgreSQL:
   1. Purga de `user_flashcards` y `decks` propios.
   2. Eliminación de preguntas de simulacros (`quiz_session_questions`), sesiones (`quiz_sessions`), historial (`quiz_history`, `user_question_history`) y preferencias (`user_simulator_preferences`).
-  3. Eliminación de bibliotecas de libros y cursos (`user_book_library`, `user_course_library`) y notas (`user_notes`).
-  4. Eliminación de registros de feedback, historial de búsqueda y eventos de pago (`payment_events`).
-  5. Desasociación analítica (`page_views.user_id = NULL`, `web_traffic.user_id = NULL`).
-  6. Eliminación final del registro maestro en `users` y su correspondiente usuario en Supabase Auth mediante la API de administración (`supabaseAdmin.auth.admin.deleteUser`).
-  *(Nota: Los chats y consultas con IA no requieren purga por ser 100% efímeros en memoria de sesión, sin tablas en base de datos).*
+  3. Eliminación de notas personales (`user_notes`) y eventos de pago (`payment_events`).
+  4. Eliminación final del registro maestro en `users` y su correspondiente usuario en Supabase Auth mediante la API de administración (`supabaseAdmin.auth.admin.deleteUser`).
+  *(Nota: Las tablas legacy `user_book_library`, `user_course_library`, `page_views`, `search_history` y `web_traffic` fueron eliminadas del esquema; los chats con IA siguen siendo 100% efímeros sin tablas en BD).*
 
 ---
 *Documentación técnica de arquitectura - Hub Academia.*  
-*Última actualización: 2026-09-28.*
+*Última actualización: 2026-12-03.*
 
 
 

@@ -2,6 +2,27 @@
 
 Este documento es el **Historial Técnico Central de Mejoras por Fecha** de **Hub Academia**. Registra cronológicamente todas las optimizaciones de arquitectura, correcciones de errores, refactorizaciones de base de datos, mejoras de interfaz y actualizaciones de infraestructura implementadas en la plataforma.
 
+### 🟢 [2026-12-03] - Limpieza Absoluta de 4 Capas, Admin Minimalista (Opción A), Migración a `@google/genai` y Esquema Supabase de 13 Tablas
+* **Infraestructura, Dependencias y Cero Advertencias en Arranque (`package.json`, `vercel.json`, `server.js`, `googleCredentials.js`, `gcsMediaStorage.js`, `.github/workflows/ci.yml`):**
+  * Eliminado el directorio `ml_service/` completo, scripts obsoletos (`split_pdf.py`, `prepare-landing-videos.py`, `prepare-landing-assets.js`, `autoIngestResources.js`) y los pasos Python de CI.
+  * Desinstalados `@google-cloud/vertexai`, `@google-cloud/text-to-speech`, `googleapis` y `natural`; promovido `@google/genai` como dependencia directa (`npm audit --omit=dev --audit-level=high` exit 0).
+  * `googleCredentials.js` elimina warnings de `keyFilename`/`credentials` y `gcsMediaStorage.js` inicializa `Storage` de forma perezosa.
+  * `vercel.json` y `server.js` eliminan rutas/headers retirados (`/dashboard`, `/course`, `/resource`, `fondo_simulador.png`), fijan cabeceras privadas en `/(admin)(.*)` y `/(login|profile|flashcards|quiz|notas)(.*)`, añaden redirección `301` `/deck-editor(.html)` → `/repaso` y preservan intactos los `301` activos en Search Console (`/simulators`, `/notes`, `/my-vocabulary`, `/language-tutor`).
+* **Base de Datos Supabase (`20261203_absolute_legacy_cleanup.sql`, `database_schema.sql`, `sp_register_user.sql`):**
+  * Migración transaccional ejecutada en producción dejando un esquema limpio de **13 tablas activas** (12 core + `resources` exclusivo para Boletín IA con `resource_type IN ('noticia', 'paper')` y `publish_in_bulletin = true`).
+  * Eliminadas 12 tablas legacy (`course_books`, `course_careers`, `course_topics`, `topic_resources`, `user_book_library`, `user_course_library`, `page_views`, `search_history`, `web_traffic`, `topics`, `courses`, `careers`), 3 funciones almacenadas obsoletas y columnas muertas (`user_flashcards.audio_url_*`/`tts_lang_*`, `users.password_hash`, `user_notes.source_conversation_id`).
+  * `sp_register_user` simplificada a 5 argumentos (`p_id, p_name, p_email, p_role, p_avatar_url`) y `purge_stale_operational_data()` actualizada sin tablas retiradas.
+* **Backend (`src/infrastructure/routes/`, `src/application/`, `src/domain/`):**
+  * Migrados `tutorAiService.js`, `diagnosticService.js` y `ragService.js` a `@google/genai` (Vertex AI) con inicialización perezosa.
+  * Extraído `POST /api/analytics/diagnostic` a `diagnosticController.js` + `diagnosticService.js`; eliminados 21 archivos legacy (`analyticsRoutes/Controller/Service/Repository`, `coursesController`, `speechController`, `usageController`, `ttsService`, `driveService`, `mlService`, `chatService/Repository`, `searchService`, `resourceAutoIngestService`, `career/course/topicRepository`, `knowledgeBaseRepository`, `entities/Course.js`).
+  * `/api/library/notes` adelgazado exclusivamente a Notas personales; `/api/admin/bulletin` restringido a `noticia`/`paper`; `/api/students` y `/api/admins` en `adminController.js`; `DECK_CATEGORIES` reducido a `['General', 'Medicina', 'Educación']` (sin `'Idiomas'`).
+  * Optimización de `TutorAiService` (omite `extractSmartTerms` si `useRag === false` y elimina `_searchVisualResources`).
+* **Frontend (`src/presentation/public/`):**
+  * Eliminados 24 archivos legacy (`course.html`, `resource.html`, `deck-editor.html`, `dashboard.html`, `components.js`, `dashboard.css`, `libraryUI.js`, `googleOneTapService.js`, `search.js`, `security.js`, `fondo_simulador.png`, `hubi.png`, etc.).
+  * Extraído `js/ui/quizReviewRenderer.js` (cargado solo en `quiz.html`), consolidados estilos compartidos en `workspace.css`/`repaso.css`, migrado `libraryService.js` + `repasoNotesUI.js` a `GET /api/library/notes`, eliminado `'Idiomas'` de Repaso y retirados hooks residuales de TTS.
+  * Panel `/admin` (`admin.html`, `js/admin.js`, `css/admin.css`) reducido estrictamente a 3 dominios operativos (4 pestañas: Preguntas, Casuísticas, Boletín IA, Usuarios y Planes) con escudo Zero-Flicker intacto y `createAdminItemCardHTML` autocontenido.
+* **Documentación y Verificación:** Eliminados 6 documentos obsoletos, sincronizada la documentación técnica activa en `/documentation` y validados todos los gates de CI + QA visual en navegador.
+
 ### 🟢 [2026-11-16] - Optimización de Memoria en Knowledge Base, Reutilización de Cliente Supabase Admin y Observabilidad DNS/PostgreSQL
 * **Carga Liviana de Títulos en Knowledge Base (`src/domain/repositories/bookRepository.js`, `src/domain/repositories/knowledgeBaseRepository.js`):**
   * **Diagnóstico:** `KnowledgeBaseRepository.load()` invocaba `this.bookRepo.findAll()`, descargando innecesariamente `content_html` y ejecutando 3 subconsultas `JSON_AGG` (`areas`, `topics`, `courseIds`) cuando únicamente consumía `b.title`.

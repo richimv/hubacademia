@@ -2,7 +2,7 @@
 
 > **Documento de Verdad y Coherencia de Negocio (Single Source of Truth)**  
 > **Ámbito:** Plataforma Web (`hubacademia`) ↔ Aplicación Celular (`HubRepasoApp`)  
-> **Fecha de Sincronización:** Agosto 2026  
+> **Fecha de Sincronización:** 3 de diciembre de 2026  
 > **Regla de Oro:** Cero invención. Todo componente, endpoint, entidad y flujo móvil debe ser un reflejo exacto y adaptado de las capacidades reales existentes en el sistema web.
 
 ---
@@ -44,7 +44,7 @@ CREATE TABLE public.decks (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID NOT NULL REFERENCES public.users(id),
     name VARCHAR(100) NOT NULL,
-    category VARCHAR(50) DEFAULT 'General',    -- 'General', 'Medicina', 'Educación', 'Idiomas'
+    category VARCHAR(50) DEFAULT 'General',    -- 'General', 'Medicina', 'Educación'
     type VARCHAR(20) DEFAULT 'USER',           -- 'SYSTEM' (Mazos Oficiales), 'USER' (Mazos Creados)
     source_module VARCHAR(50) DEFAULT 'MANUAL',-- 'MANUAL', 'AI_GENERATED', 'QUIZ_FAILURE'
     icon VARCHAR(50) DEFAULT '📚',             -- Emoji o identificador de icono
@@ -75,29 +75,25 @@ CREATE TABLE public.user_flashcards (
     next_review_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
     image_url TEXT,                           -- Imagen en Anverso (GCS / Web)
     explanation_image_url TEXT,               -- Imagen en Reverso
-    audio_url_frente TEXT,                    -- Audio TTS Neural para Anverso
-    audio_url_dorso TEXT,                     -- Audio TTS Neural para Reverso
-    tts_lang_frente VARCHAR(10),              -- 'es-ES', 'en-US', 'fr-FR', 'it-IT', 'de-DE'
-    tts_lang_dorso VARCHAR(10),
-    hide_text_frente BOOLEAN DEFAULT false,   -- Modo Listening (oculta texto hasta presionar play)
+    hide_text_frente BOOLEAN DEFAULT false,   -- Oculta texto frontal opcional
     hide_text_dorso BOOLEAN DEFAULT false,
     sort_order INTEGER DEFAULT 0,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT now()
 );
 ```
+*(Nota: Las columnas legacy de TTS `audio_url_frente`, `audio_url_dorso`, `tts_lang_frente` y `tts_lang_dorso` fueron eliminadas en la migración `20261203_absolute_legacy_cleanup.sql`).*
 
 ---
 
 ## 3. 🎯 Entidades Reales y Modelos de Negocio
 
-### 3.1 Categorías Temáticas Oficiales (`categories`) [Septiembre 2026]
-Tras el desacoplamiento de la app móvil MeduCat, el módulo web Hub Academia limita sus áreas a cuatro dominios oficiales:
+### 3.1 Categorías Temáticas Oficiales (`categories`) [Diciembre 2026]
+El módulo web Hub Academia limita sus áreas a tres dominios oficiales:
 1. **General** (Conocimientos generales y comodín para mazos multidisciplinarios)
 2. **Medicina** (Casos clínicos, diagnóstico, farmacología, salud humana)
 3. **Educación** (Pedagogía CNEB, teorías de aprendizaje, didáctica docente)
-4. **Idiomas** (Vocabulario, estructuras y aprendizaje lingüístico: inglés, italiano, etc.)
 
-*(Nota: Categorías históricas como Derecho, Tecnología, Matemáticas, Historia o Ciencia se normalizan a `General` en la plataforma web).*
+*(Nota: Categorías históricas como Idiomas, Derecho, Tecnología, Matemáticas, Historia o Ciencia se normalizan a `General` en la plataforma web. Las redirecciones SEO `301` `/my-vocabulary` → `/repaso` y `/language-tutor` → `/simulator-dashboard` se mantienen activas para Search Console).*
 
 ---
 

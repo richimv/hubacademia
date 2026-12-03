@@ -140,7 +140,7 @@ La lógica de renovación de vidas para usuarios Free/Pending está centralizada
 
 ### 5.2 Repositorios de Pagos, Cuotas y Preferencias (Desacoplamiento Fase 2 - Noviembre 2026)
 *   **`PaymentRepository`** (`src/domain/repositories/paymentRepository.js`): Centraliza el ledger idempotente de `payment_events` (`recordEventIfNew`, `markEventProcessed`, `markEventFailed`), la activación/upgrade de suscripciones (`upgradeUserPlanByWebhook`) y el flujo transaccional completo (`processApprovedWebhook`). `paymentController.js` delega completamente el procesamiento del webhook aprobado a `paymentRepository.processApprovedWebhook` sin importar `db`.
-*   **`UserRepository` / `UsageService`**: Incorporan `findLimitsProfileById(userId)`, `expireSubscription(userId)`, `resetDailyUsage(userId, fields)`, `resetMonthlyFlashcards(userId, currentMonth)` e `incrementUsageColumn(userId, columnName, amount)` para erradicar el SQL crudo de `src/application/` (`checkLimitsMiddleware.js`, `analyticsController.js`, `chatController.js` y `deckController.js`).
+*   **`UserRepository` / `UsageService`**: Incorporan `findLimitsProfileById(userId)`, `expireSubscription(userId)`, `resetDailyUsage(userId, fields)`, `resetMonthlyFlashcards(userId, currentMonth)` e `incrementUsageColumn(userId, columnName, amount)` para erradicar el SQL crudo de `src/application/` (`checkLimitsMiddleware.js`, `diagnosticController.js`, `chatController.js` y `deckController.js`).
 *   **`UserPreferencesRepository`** (`src/domain/repositories/userPreferencesRepository.js`): Encapsula las lecturas (`findByUserAndDomain`) y escrituras (`upsert`) sobre `user_simulator_preferences` consumidas por `UserPreferencesService`.
 
 ---
@@ -197,4 +197,4 @@ Se ha consolidado el control de accesos y modales Paywall mediante `uiManager.js
     * **Coerción Numérica Estricta**: Todas las comparaciones (`usage >= limit`) se ejecutan obligatoriamente mediante `Number()`, evitando trampas de coerción en JavaScript (donde el string `'9' >= '10'` evalúa a `true`).
 
 ---
-*Última actualización de la documentación consolidada: 10 de Septiembre de 2026 (Extensión de Reposición a 30 Días / Mensual, Rediseño Dual-Theme de Barra de Vidas y Unificación Arquitectónica)*
+*Última actualización de la documentación consolidada: 3 de diciembre de 2026 (Actualización de controladores activos tras extracción de `diagnosticController.js`, eliminación de `/api/usage/verify`, retiro de `dailyArenaUsage` y consolidación del esquema de 13 tablas).*

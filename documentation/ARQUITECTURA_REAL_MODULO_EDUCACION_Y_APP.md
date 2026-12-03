@@ -129,7 +129,6 @@ CREATE TABLE public.users (
     id UUID PRIMARY KEY,
     name VARCHAR(255),
     email VARCHAR(255) UNIQUE NOT NULL,
-    password_hash TEXT,
     role VARCHAR(50) DEFAULT 'student',
     avatar_url TEXT,                               -- Foto oficial sincronizada desde Google CDN
     subscription_status VARCHAR(50) DEFAULT 'pending', -- 'pending' | 'active' | 'expired'
@@ -731,14 +730,14 @@ CAPA                IMPLEMENTACIÓN WEB (hubacademia)               APP MÓVIL (
 2. APPLICATION      • docenteController.js                         • application/hooks/useDocenteQuiz.ts
                       (Extracción y sanitización de targetScale,     (Propagación de targetScale en fetchs)
                       inyección en stats y evolution)              • application/state/quizState.ts
-                    • analyticsController.js                         (Retención de targetScale en sesión)
+                    • diagnosticController.js                        (Retención de targetScale en sesión)
                       (Inyección de escala, corte y brecha
-                      en prompt de Gemini 2.5 Flash)
+                      en prompt de Vertex AI vía @google/genai)
 
 3. DOMAIN           • mineduScoringService.js                      • domain/types/docente.ts
                       (Servicio desacoplado con tabla inmutable      (Tipado targetScale?: 2|3|4|5|6|7|8)
                       MINEDU_SCALE_CUTOFFS, Base 90 y brechas)     • domain/services/docenteService.ts
-                    • analyticsService.js                            (Envío de targetScale en getAIDiagnostic)
+                    • diagnosticService.js                           (Envío de targetScale en getAIDiagnostic)
                       (Proyección base 90 y recomendaciones
                       adaptadas a la escala en motor heurístico)
                     • securityUtils.js
@@ -777,11 +776,11 @@ En lugar de una línea estática fija en 14.0 puntos vigesimales, la plataforma 
 ### 8.3 Diagnóstico Inteligente por IA (Patrones de Error) con Enfoque Magisterial
 El servicio de diagnóstico cognitivo integra la escala magisterial objetivo del docente:
 1. **Saneamiento de Seguridad (`securityUtils.js`):** `validateDiagnosticStats` valida y acota `targetScale` (enteros entre 2 y 8).
-2. **Motor Heurístico (`analyticsService.js`):** Proyecta la nota vigesimal a base 90, calcula `evaluateScaleStatus` y enriquece:
+2. **Motor Heurístico (`diagnosticService.js`):** Proyecta la nota vigesimal a base 90, calcula `evaluateScaleStatus` y enriquece:
    - **Fortalezas y Oportunidades:** Indica si supera o dista del mínimo legal de la escala.
    - **Estrategia Recomendada:** Propone focos de estudio orientados a cerrar la brecha de puntos (`gapPoints`).
    - **Sprint Táctico en 3 Pasos:** Pasos priorizados según las subáreas deficitarias detectadas en la escala.
-3. **Razonamiento Profundo LLM (`analyticsController.js`):** Inyecta en el prompt contextual de Google Cloud Vertex AI (Gemini 2.5 Flash) la escala objetivo, el corte aprobatorio en base 90 y la brecha del postulante.
+3. **Razonamiento Profundo LLM (`diagnosticController.js` / `diagnosticService.js`):** Inyecta en el prompt contextual de Google Cloud Vertex AI (`@google/genai`) la escala objetivo, el corte aprobatorio en base 90 y la brecha del postulante.
 4. **Visualización Multiplataforma:**
    - **Web:** El informe del dashboard y el modo demo proyectan las métricas oficiales.
    - **Móvil:** `AIDiagnosisCard.tsx` luce un badge visual con la escala meta y renderiza las sugerencias de la IA con tipografía `RichMarkdown.tsx`.

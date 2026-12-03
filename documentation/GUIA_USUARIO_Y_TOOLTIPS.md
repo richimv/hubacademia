@@ -220,7 +220,7 @@ window.TooltipManager.endTour();
 ## 🔗 10. Matriz de Documentación UI/UX Centralizada
 
 Para evitar duplicación y mantener la verdad técnica del proyecto:
-* 📖 [UI_COMPONENTS_GUIDE.md](file:///c:/Users/ricar/Downloads/PROYECTOS/hubacademia/documentation/UI_COMPONENTS_GUIDE.md): Catálogo exhaustivo de APIs y componentes Frontend (`UIManager`, `ConfirmationModal`, `Components.js`).
+* 📖 [UI_COMPONENTS_GUIDE.md](file:///c:/Users/ricar/Downloads/PROYECTOS/hubacademia/documentation/UI_COMPONENTS_GUIDE.md): Catálogo exhaustivo de APIs y componentes Frontend (`UIManager`, `ConfirmationModal`, `QuizReviewRenderer`, `RepasoNotesUI`).
 * 🎨 [DESIGN_SYSTEM.md](file:///c:/Users/ricar/Downloads/PROYECTOS/hubacademia/documentation/DESIGN_SYSTEM.md): Especificación visual maestra de tokens CSS, paletas Manta, temas oscuro/claro y glassmorphism.
 * 🧭 [GUIA_USUARIO_Y_TOOLTIPS.md](file:///c:/Users/ricar/Downloads/PROYECTOS/hubacademia/documentation/GUIA_USUARIO_Y_TOOLTIPS.md): Flujos de usuario, Onboarding Tour y alertas contextuales por módulo.
 
