@@ -386,8 +386,8 @@ class FlashcardRepository {
             if (front) existingFronts.add(front);
 
             const sortOrder = Number.isInteger(c.sort_order) ? c.sort_order : idx;
-            const offset = insertCount * 11;
-            placeholders.push(`($${offset + 1}, $${offset + 2}, $${offset + 3}, $${offset + 4}, $${offset + 5}, $${offset + 6}, $${offset + 7}, $${offset + 8}, $${offset + 9}, $${offset + 10}, $${offset + 11})`);
+            const offset = insertCount * 9;
+            placeholders.push(`($${offset + 1}, $${offset + 2}, $${offset + 3}, $${offset + 4}, $${offset + 5}, $${offset + 6}, $${offset + 7}, $${offset + 8}, $${offset + 9})`);
             values.push(
                 userId,
                 deckId,
@@ -397,8 +397,6 @@ class FlashcardRepository {
                 new Date(),
                 c.image_url || null,
                 c.explanation_image_url || null,
-                c.audioUrlFront || null,
-                c.audioUrlBack || null,
                 sortOrder
             );
             insertCount++;
@@ -407,7 +405,7 @@ class FlashcardRepository {
         if (insertCount === 0) return { inserted: 0 };
 
         const query = `
-            INSERT INTO user_flashcards (user_id, deck_id, front_content, back_content, topic, created_at, image_url, explanation_image_url, audio_url_frente, audio_url_dorso, sort_order)
+            INSERT INTO user_flashcards (user_id, deck_id, front_content, back_content, topic, created_at, image_url, explanation_image_url, sort_order)
             VALUES ${placeholders.join(', ')}
         `;
 
@@ -482,28 +480,28 @@ class FlashcardRepository {
         }
     }
 
-    async createFlashcard(userId, deckId, front, back, imageUrl = null, backImageUrl = null, audioUrlFront = null, audioUrlBack = null, ttsLangFront = 'es-ES', ttsLangBack = 'es-ES', hideTextFront = false, hideTextBack = false) {
+    async createFlashcard(userId, deckId, front, back, imageUrl = null, backImageUrl = null) {
         const query = `
-            INSERT INTO user_flashcards (user_id, deck_id, front_content, back_content, topic, interval_days, easiness_factor, repetition_number, next_review_at, image_url, explanation_image_url, audio_url_frente, audio_url_dorso, tts_lang_frente, tts_lang_dorso, hide_text_frente, hide_text_dorso)
+            INSERT INTO user_flashcards (user_id, deck_id, front_content, back_content, topic, interval_days, easiness_factor, repetition_number, next_review_at, image_url, explanation_image_url)
             VALUES (
                 $1, $2, $3, $4, 
                 COALESCE((SELECT name FROM decks WHERE id = $2), 'GENERAL'), 
-                0, 2.5, 0, NOW(), $5, $6, $7, $8, $9, $10, $11, $12
+                0, 2.5, 0, NOW(), $5, $6
             )
-            RETURNING id, front_content, back_content, topic, image_url, explanation_image_url, audio_url_frente, audio_url_dorso, tts_lang_frente, tts_lang_dorso, hide_text_frente, hide_text_dorso
+            RETURNING id, front_content, back_content, topic, image_url, explanation_image_url
         `;
-        const result = await db.query(query, [userId, deckId, front, back, imageUrl, backImageUrl, audioUrlFront, audioUrlBack, ttsLangFront, ttsLangBack, hideTextFront, hideTextBack]);
+        const result = await db.query(query, [userId, deckId, front, back, imageUrl, backImageUrl]);
         return result.rows[0];
     }
 
-    async updateFlashcardContent(userId, cardId, front, back, imageUrl = null, backImageUrl = null, audioUrlFront = null, audioUrlBack = null, ttsLangFront = 'es-ES', ttsLangBack = 'es-ES', hideTextFront = false, hideTextBack = false) {
+    async updateFlashcardContent(userId, cardId, front, back, imageUrl = null, backImageUrl = null) {
         const query = `
             UPDATE user_flashcards 
-            SET front_content = $3, back_content = $4, image_url = $5, explanation_image_url = $6, audio_url_frente = $7, audio_url_dorso = $8, tts_lang_frente = $9, tts_lang_dorso = $10, hide_text_frente = $11, hide_text_dorso = $12
+            SET front_content = $3, back_content = $4, image_url = $5, explanation_image_url = $6
             WHERE id = $2 AND user_id = $1
-            RETURNING id, front_content, back_content, image_url, explanation_image_url, audio_url_frente, audio_url_dorso, tts_lang_frente, tts_lang_dorso, hide_text_frente, hide_text_dorso
+            RETURNING id, front_content, back_content, image_url, explanation_image_url
         `;
-        const result = await db.query(query, [userId, cardId, front, back, imageUrl, backImageUrl, audioUrlFront, audioUrlBack, ttsLangFront, ttsLangBack, hideTextFront, hideTextBack]);
+        const result = await db.query(query, [userId, cardId, front, back, imageUrl, backImageUrl]);
         return result.rows[0];
     }
 
@@ -744,7 +742,7 @@ class FlashcardRepository {
     }
 
     async isMediaInUse(url) {
-        const cardsQuery = `SELECT count(*) FROM user_flashcards WHERE image_url = $1 OR explanation_image_url = $1 OR audio_url_frente = $1 OR audio_url_dorso = $1`;
+        const cardsQuery = 'SELECT count(*) FROM user_flashcards WHERE image_url = $1 OR explanation_image_url = $1';
         const cardsRes = await db.query(cardsQuery, [url]);
         return parseInt(cardsRes.rows[0].count, 10) > 0;
     }
@@ -752,10 +750,10 @@ class FlashcardRepository {
     async getCardsImages(userId, cardIds) {
         if (!cardIds || cardIds.length === 0) return [];
         const query = `
-            SELECT image_url, explanation_image_url, audio_url_frente, audio_url_dorso 
+            SELECT image_url, explanation_image_url
             FROM user_flashcards 
             WHERE id = ANY($1::uuid[]) AND user_id = $2
-            AND (image_url IS NOT NULL OR explanation_image_url IS NOT NULL OR audio_url_frente IS NOT NULL OR audio_url_dorso IS NOT NULL);
+            AND (image_url IS NOT NULL OR explanation_image_url IS NOT NULL);
         `;
         const { rows } = await db.query(query, [cardIds, userId]);
         return rows;
@@ -772,12 +770,10 @@ class FlashcardRepository {
             )
             SELECT 
                 uf.image_url, 
-                uf.explanation_image_url,
-                uf.audio_url_frente,
-                uf.audio_url_dorso
+                uf.explanation_image_url
             FROM deck_tree dt
             LEFT JOIN user_flashcards uf ON dt.id = uf.deck_id
-            WHERE (uf.image_url IS NOT NULL OR uf.explanation_image_url IS NOT NULL OR uf.audio_url_frente IS NOT NULL OR uf.audio_url_dorso IS NOT NULL);
+            WHERE (uf.image_url IS NOT NULL OR uf.explanation_image_url IS NOT NULL);
         `;
         const { rows } = await db.query(query, [deckId, userId]);
         return rows;

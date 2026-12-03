@@ -129,7 +129,7 @@ describe('Quiz Tutor RAG Optimization & Page Citation Suite', () => {
 
     describe('ChatController - Response Enrichment with RAG Citations', () => {
         test('enrichResponse propaga citas, sources, ragSources y contextUsed en la salida de la API', async () => {
-            const fakeController = new ChatController({ chatService: {}, analyticsService: {}, usageService: {} });
+            const fakeController = new ChatController({});
 
             const mockLlmResult = {
                 intencion: 'consulta_quiz',
@@ -154,7 +154,7 @@ describe('Quiz Tutor RAG Optimization & Page Citation Suite', () => {
         });
 
         test('enrichResponse bloquea citas y sources cuando contextUsed es false (Usuario Free/Basic sin RAG)', async () => {
-            const fakeController = new ChatController({ chatService: {}, analyticsService: {}, usageService: {} });
+            const fakeController = new ChatController({});
 
             // Simulamos que el LLM intentó colar citas aunque no hubo RAG (usuario Free/Basic)
             const mockLlmResult = {

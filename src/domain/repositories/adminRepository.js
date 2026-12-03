@@ -1,5 +1,5 @@
 const db = require('../../infrastructure/database/db');
-const { validateCSVExportParams, sanitizeCSVCell } = require('../utils/securityUtils');
+const crypto = require('crypto');
 
 function formatPlainTextToHtml(text) {
     if (!text) return '';
@@ -11,12 +11,10 @@ function formatPlainTextToHtml(text) {
     const clean = str.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
     const paragraphs = clean.split(/\n\n+/);
 
-    const html = paragraphs.map(p => {
+    return paragraphs.map(p => {
         const pClean = p.trim().replace(/\n/g, '<br>');
         return pClean ? `<p>${pClean}</p>` : '';
     }).filter(Boolean).join('');
-
-    return html;
 }
 
 function decodeHtmlEntities(str) {
@@ -38,35 +36,6 @@ function decodeHtmlEntities(str) {
 }
 
 class AdminRepository {
-    async getOverallStats() {
-        const [usersRes, premiumRes, searchesRes, topCoursesRes, topResourcesRes] = await Promise.all([
-            db.query('SELECT COUNT(*) as count FROM users'),
-            db.query("SELECT COUNT(*) as count FROM users WHERE subscription_status = 'active'"),
-            db.query('SELECT COUNT(*) as count FROM search_history'),
-            db.query(`SELECT c.name, COUNT(*) as visits FROM page_views pv JOIN courses c ON pv.entity_id = c.id WHERE pv.entity_type = 'course' GROUP BY c.name ORDER BY visits DESC LIMIT 5`),
-            db.query(`
-                SELECT 
-                    r.title || ' (' || r.resource_type || ')' as name, 
-                    COUNT(*) as visits 
-                FROM page_views pv 
-                JOIN resources r ON pv.entity_id = r.id 
-                WHERE pv.entity_type = r.resource_type
-                GROUP BY r.title, r.resource_type 
-                ORDER BY visits DESC 
-                LIMIT 5
-            `)
-        ]);
-
-        return {
-            usersCount: parseInt(usersRes.rows[0].count, 10),
-            premiumCount: parseInt(premiumRes.rows[0].count, 10),
-            searchesCount: parseInt(searchesRes.rows[0].count, 10),
-            chatsCount: 0,
-            topCourses: topCoursesRes.rows,
-            topResources: topResourcesRes.rows
-        };
-    }
-
     async getAllQuestions(domain, search, page = 1, limit = 100, caseFilter = 'all') {
         const params = [];
         const conditions = [];
@@ -91,9 +60,9 @@ class AdminRepository {
         }
 
         if (caseFilter === 'linked') {
-            conditions.push(`qb.case_id IS NOT NULL`);
+            conditions.push('qb.case_id IS NOT NULL');
         } else if (caseFilter === 'unlinked') {
-            conditions.push(`qb.case_id IS NULL`);
+            conditions.push('qb.case_id IS NULL');
         }
 
         const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
@@ -104,7 +73,6 @@ class AdminRepository {
         const limitIdx = params.length - 1;
         const offsetIdx = params.length;
 
-        // Late Row Lookup: ordena y pagina solo IDs antes de unir textos pesados y casuísticas
         const query = `
             WITH FilteredIds AS (
                 SELECT qb.id
@@ -149,7 +117,7 @@ class AdminRepository {
         }
 
         if (conditions.length > 0) {
-            query += ` WHERE ` + conditions.join(' AND ');
+            query += ' WHERE ' + conditions.join(' AND ');
         }
 
         const safeLimit = Math.min(Math.max(parseInt(limit, 10) || 100, 1), 1000);
@@ -163,8 +131,7 @@ class AdminRepository {
     }
 
     async getCaseById(id) {
-        const caseQuery = `SELECT * FROM case_scenarios WHERE id = $1`;
-        const caseRes = await db.query(caseQuery, [id]);
+        const caseRes = await db.query('SELECT * FROM case_scenarios WHERE id = $1', [id]);
         if (caseRes.rows.length === 0) return null;
 
         const caseData = caseRes.rows[0];
@@ -235,11 +202,10 @@ class AdminRepository {
         }
 
         if (fields.length === 0) {
-            const current = await this.getCaseById(id);
-            return current;
+            return this.getCaseById(id);
         }
 
-        fields.push(`updated_at = NOW()`);
+        fields.push('updated_at = NOW()');
         values.push(id);
 
         const query = `
@@ -317,44 +283,6 @@ class AdminRepository {
         return result.rowCount > 0;
     }
 
-    async linkQuestionsToCase(caseId, questionIdsWithOrder) {
-        if (!Array.isArray(questionIdsWithOrder) || questionIdsWithOrder.length === 0) {
-            return { success: false, updated: 0 };
-        }
-
-        const client = await db.pool().connect();
-        try {
-            await client.query('BEGIN');
-            let count = 0;
-            for (let i = 0; i < questionIdsWithOrder.length; i++) {
-                const item = questionIdsWithOrder[i];
-                const qId = typeof item === 'object' ? item.id : item;
-                const order = (typeof item === 'object' && item.order !== undefined) ? parseInt(item.order, 10) : (i + 1);
-
-                await client.query(
-                    `UPDATE question_bank SET case_id = $1, case_order = $2 WHERE id = $3`,
-                    [caseId, order, qId]
-                );
-                count++;
-            }
-            await client.query('COMMIT');
-            return { success: true, updated: count };
-        } catch (e) {
-            await client.query('ROLLBACK');
-            throw e;
-        } finally {
-            client.release();
-        }
-    }
-
-    async unlinkQuestionFromCase(questionId) {
-        const result = await db.query(
-            `UPDATE question_bank SET case_id = NULL, case_order = 1 WHERE id = $1 RETURNING id`,
-            [questionId]
-        );
-        return result.rowCount > 0;
-    }
-
     async addQuestion({ question_text, options, correct_answer, explanation, explanation_image_url, domain, target, career, topic, subtopic, difficulty, image_url, hash, case_id = null, case_order = 1 }) {
         const insertQuery = `
             INSERT INTO question_bank (
@@ -404,72 +332,6 @@ class AdminRepository {
         return result.rowCount > 0;
     }
 
-    async getResourceByUrl(url) {
-        const result = await db.query('SELECT id, image_url FROM resources WHERE url = $1 LIMIT 1', [url]);
-        return result.rows[0];
-    }
-
-    async updateResource(id, title, resourceType, imageUrl, publishInBulletin = false, isPremium = false, visible = true, openDirectly = false, topicIds = null) {
-        await db.query(
-            'UPDATE resources SET title = $1, resource_type = $2, image_url = $3, publish_in_bulletin = $4, is_premium = $5, visible = $6, open_directly = $7 WHERE id = $8',
-            [title, resourceType, imageUrl, publishInBulletin, isPremium, visible, openDirectly, id]
-        );
-        if (id && Array.isArray(topicIds) && topicIds.length > 0) {
-            const cleanTopicIds = topicIds.map(tId => parseInt(tId, 10)).filter(n => !isNaN(n));
-            if (cleanTopicIds.length > 0) {
-                const placeholders = cleanTopicIds.map((_, i) => `($1, $${i + 2})`).join(', ');
-                await db.query(
-                    `INSERT INTO topic_resources (resource_id, topic_id) VALUES ${placeholders} ON CONFLICT DO NOTHING`,
-                    [id, ...cleanTopicIds]
-                );
-            }
-        }
-        try {
-            const BookRepository = require('./bookRepository');
-            if (BookRepository && typeof BookRepository.clearCache === 'function') {
-                BookRepository.clearCache();
-            }
-        } catch (_) {}
-    }
-
-    async addResource(resourceId, title, author, url, resourceType, imageUrl, publishInBulletin = false, isPremium = false, visible = true, openDirectly = false, topicIds = []) {
-        const result = await db.query(
-            'INSERT INTO resources (resource_id, title, author, url, resource_type, is_premium, image_url, publish_in_bulletin, visible, open_directly) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id',
-            [resourceId, title, author, url, resourceType, isPremium, imageUrl, publishInBulletin, visible, openDirectly]
-        );
-        const numericId = result.rows[0]?.id;
-        if (numericId && Array.isArray(topicIds) && topicIds.length > 0) {
-            const cleanTopicIds = topicIds.map(tId => parseInt(tId, 10)).filter(n => !isNaN(n));
-            if (cleanTopicIds.length > 0) {
-                const placeholders = cleanTopicIds.map((_, i) => `($1, $${i + 2})`).join(', ');
-                await db.query(
-                    `INSERT INTO topic_resources (resource_id, topic_id) VALUES ${placeholders} ON CONFLICT DO NOTHING`,
-                    [numericId, ...cleanTopicIds]
-                );
-            }
-        }
-        try {
-            const BookRepository = require('./bookRepository');
-            if (BookRepository && typeof BookRepository.clearCache === 'function') {
-                BookRepository.clearCache();
-            }
-        } catch (_) {}
-        return numericId;
-    }
-
-    async exportTableToCSVBuffer(tableName, columns = '*') {
-        validateCSVExportParams(tableName, columns);
-        const res = await db.query(`SELECT ${columns} FROM ${tableName} LIMIT 10000`);
-        if (res.rows.length === 0) return null;
-
-        const headers = Object.keys(res.rows[0]).join(',');
-        const rows = res.rows.map(row =>
-            Object.values(row).map(val => `"${sanitizeCSVCell(val)}"`).join(',')
-        ).join('\n');
-
-        return headers + "\n" + rows;
-    }
-
     async saveBulkQuestionBankAdmin(questionsArray) {
         if (!questionsArray || questionsArray.length === 0) return { success: false, inserted: 0 };
 
@@ -477,10 +339,8 @@ class AdminRepository {
         try {
             await client.query('BEGIN');
             let insertedCount = 0;
-            const crypto = require('crypto');
 
             const canonicalDifficulty = () => 'Senior';
-
             const canonicalDomain = (val) => {
                 const allowed = ['medicine', 'education'];
                 const v = String(val || '').toLowerCase().trim().replace(/\s+/g, '_');
@@ -489,8 +349,8 @@ class AdminRepository {
 
             const caseCodeToIdMap = new Map();
             const caseOrderCounters = new Map();
-
             const caseDefinitions = new Map();
+
             for (const q of questionsArray) {
                 const rawCaseCode = q.codigo_caso || q.case_code || q.code_caso || q.CODIGO_CASO || q.caso_codigo;
                 if (rawCaseCode && String(rawCaseCode).trim()) {
@@ -504,23 +364,17 @@ class AdminRepository {
                         caseDefinitions.set(normKey, {
                             code: cleanCode,
                             title: title || cleanCode,
-                            desc: desc,
-                            img: img,
+                            desc,
+                            img,
                             domain: q.domain,
                             target: q.target,
                             topic: 'General'
                         });
                     } else {
                         const def = caseDefinitions.get(normKey);
-                        if (desc && desc.length > (def.desc || '').length) {
-                            def.desc = desc;
-                        }
-                        if (title && (!def.title || def.title === def.code)) {
-                            def.title = title;
-                        }
-                        if (img && !def.img) {
-                            def.img = img;
-                        }
+                        if (desc && desc.length > (def.desc || '').length) def.desc = desc;
+                        if (title && (!def.title || def.title === def.code)) def.title = title;
+                        if (img && !def.img) def.img = img;
                     }
                 }
             }
@@ -539,13 +393,12 @@ class AdminRepository {
                     const title = def.title || def.code;
                     const domain = canonicalDomain(def.domain);
                     const target = def.target || 'N/A';
-                    const topic = 'General';
 
                     const insertCaseRes = await client.query(
                         `INSERT INTO case_scenarios (code, title, description_text, image_url, domain, target, topic, created_at, updated_at)
                          VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW())
                          RETURNING id`,
-                        [def.code, title, formattedDesc, def.img, domain, target, topic]
+                        [def.code, title, formattedDesc, def.img, domain, target, 'General']
                     );
                     caseCodeToIdMap.set(normKey, insertCaseRes.rows[0].id);
                 }
@@ -570,7 +423,7 @@ class AdminRepository {
                         const a = q.option_a || q.opcion_a || q.OPCION_A || q.optionA || q.opcionA || '';
                         const b = q.option_b || q.opcion_b || q.OPCION_B || q.optionB || q.opcionB || '';
                         const c = q.option_c || q.opcion_c || q.OPCION_C || q.optionC || q.opcionC || '';
-                        const d = q.option_d || q.opcion_d || q.OPCION_D || q.optionD || q.optionD || '';
+                        const d = q.option_d || q.opcion_d || q.OPCION_D || q.optionD || q.opcionD || '';
                         const e = q.option_e || q.opcion_e || q.OPCION_E || q.optionE || q.opcionE || '';
                         if (a || b || c) {
                             options = [a, b, c];

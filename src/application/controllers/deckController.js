@@ -11,7 +11,7 @@ const SECURITY_LIMITS = {
 };
 
 const DECK_CATEGORIES = new Set([
-    'General', 'Medicina', 'Educación', 'Idiomas'
+    'General', 'Medicina', 'Educación'
 ]);
 
 const ADMIN_ONLY_PUBLISH_ERROR = 'Solo los administradores pueden publicar o cambiar la visibilidad de un mazo en la comunidad.';
@@ -445,8 +445,6 @@ class DeckController {
             for (const img of imagesToDelete) {
                 if (img.image_url) urlsToDelete.push(img.image_url);
                 if (img.explanation_image_url) urlsToDelete.push(img.explanation_image_url);
-                if (img.audio_url_frente) urlsToDelete.push(img.audio_url_frente);
-                if (img.audio_url_dorso) urlsToDelete.push(img.audio_url_dorso);
             }
             await this._cleanOrphanMedia(urlsToDelete);
 
@@ -523,12 +521,10 @@ class DeckController {
 
             await DeckService.deleteCard(userId, cardId);
 
-            // 2. Limpiar GCS solo si nadie más usa la imagen/audio
+            // 2. Limpiar GCS solo si nadie más usa la imagen
             await this._cleanOrphanMedia([
                 card.image_url,
-                card.explanation_image_url,
-                card.audio_url_frente,
-                card.audio_url_dorso
+                card.explanation_image_url
             ]);
 
             res.json({ success: true });
@@ -557,8 +553,6 @@ class DeckController {
             for (const row of rawImageData) {
                 if (row.image_url) urlsToDelete.push(row.image_url);
                 if (row.explanation_image_url) urlsToDelete.push(row.explanation_image_url);
-                if (row.audio_url_frente) urlsToDelete.push(row.audio_url_frente);
-                if (row.audio_url_dorso) urlsToDelete.push(row.audio_url_dorso);
             }
             await this._cleanOrphanMedia(urlsToDelete);
 

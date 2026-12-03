@@ -1,34 +1,38 @@
-/** Resource format and editorial placement are independent from course/exam domains. */
-const RESOURCE_TYPES = Object.freeze(['book', 'paper', 'noticia', 'norma', 'guia', 'video', 'other']);
+/** Política editorial estricta del Boletín IA: solo `noticia` y `paper` con publicación activa. */
 const BULLETIN_TYPES = Object.freeze(['noticia', 'paper']);
+const RESOURCE_TYPES = BULLETIN_TYPES;
 const asBoolean = value => value === true || value === 'true' || value === 1;
 
 function normalizeResourceData(input, { partial = false } = {}) {
-    const result = { ...input };
+    const result = { ...(input || {}) };
     delete result.domain;
-    result.resource_type = result.resource_type === 'article' ? 'paper' : (result.resource_type || 'book');
+
     const invalid = message => Object.assign(new Error(message), { statusCode: 400 });
-    if (!RESOURCE_TYPES.includes(result.resource_type)) throw invalid('Tipo de recurso no válido.');
+
+    if (result.resource_type !== undefined || !partial) {
+        const rawType = String(result.resource_type || '').trim().toLowerCase();
+        result.resource_type = rawType === 'article' ? 'paper' : rawType;
+        if (!BULLETIN_TYPES.includes(result.resource_type)) {
+            throw invalid('Tipo de publicación no válido. Solo se permiten "noticia" o "paper".');
+        }
+    }
+
     if (result.url !== undefined || !partial) {
         try {
             const value = String(result.url || '').trim();
-            const storedImage = result.resource_type === 'other' && value === result.image_url && /^\/(?:api\/media\/|assets\/)/.test(value);
-            const url = storedImage ? null : new URL(value);
-            if (storedImage) result.url = value;
-            else {
-                if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error();
-                result.url = url.href;
+            const url = new URL(value);
+            if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
+                throw new Error();
             }
-        } catch { throw invalid('Indica un enlace HTTP o HTTPS válido al recurso o a su archivo en Drive.'); }
+            result.url = url.href;
+        } catch {
+            throw invalid('Indica un enlace HTTP o HTTPS válido para la publicación del boletín.');
+        }
     }
-    if (result.publish_in_bulletin !== undefined || !partial) {
-        result.publish_in_bulletin = asBoolean(result.publish_in_bulletin);
-    }
-    if (!BULLETIN_TYPES.includes(result.resource_type)) result.publish_in_bulletin = false;
-    if (result.publish_in_bulletin) {
-        result.is_premium = false;
-        result.open_directly = true;
-    }
+
+    result.publish_in_bulletin = true;
+    result.is_premium = false;
+    result.open_directly = true;
     return result;
 }
 

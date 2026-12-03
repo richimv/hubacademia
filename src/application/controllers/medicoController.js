@@ -228,16 +228,6 @@ class MedicoController {
         }
     }
 
-    async getLeaderboard(req, res) {
-        try {
-            const resultRows = await medicoService.getLeaderboard();
-            res.json({ success: true, leaderboard: resultRows });
-        } catch (error) {
-            console.error(error);
-            res.status(500).json({ error: 'Error leaderboard' });
-        }
-    }
-
     async getNextBatch(req, res) {
         try {
             const { quizSessionId, target, areas, difficulty, topic, career, seenIds, mode } = req.body;

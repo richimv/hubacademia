@@ -89,7 +89,8 @@ describe('Check Limits Middleware', () => {
     });
 
     it('should enforce limits for monthly_flashcards for free user with lives exhausted', async () => {
-        mockReq.path = '/generate';
+        mockReq.method = 'POST';
+        mockReq.path = '/decks/1/cards';
         dbUser.subscription_tier = 'free';
         dbUser.usage_count = 10;
 

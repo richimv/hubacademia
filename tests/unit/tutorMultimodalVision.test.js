@@ -54,7 +54,7 @@ describe('TutorAiService - Multimodal Vision (Quiz & Flashcards)', () => {
         const rawText = '¿Cómo se traduce esta tarjeta?';
         const context = {
             type: 'flashcard_tutor',
-            deckCategory: 'Idiomas',
+            deckCategory: 'General',
             front: '___ trousers are very nice.',
             back: 'These',
             imageUrl: 'flashcards/1777049044511-trousers.webp',

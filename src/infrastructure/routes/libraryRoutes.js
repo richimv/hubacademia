@@ -3,12 +3,8 @@ const router = express.Router();
 const libraryController = require('../../application/controllers/libraryController');
 const { auth } = require('../middleware/authMiddleware');
 
-// All routes require authentication
+// Todas las rutas de notas requieren autenticación
 router.use(auth);
-
-router.post('/toggle', libraryController.toggleItem);
-router.get('/my-library', libraryController.getMyLibrary);
-router.get('/status', libraryController.checkStatus);
 
 // Notas del usuario (CRUD)
 router.post('/notes', libraryController.saveNote);

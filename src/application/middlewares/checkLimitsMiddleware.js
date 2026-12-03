@@ -252,16 +252,6 @@ const checkAILimits = (type) => {
                         return res.status(403).json({ error: 'La Carga Masiva (Excel) es una función exclusiva para usuarios Premium. ¡Mejora tu plan para ahorrar tiempo!', reason: 'PREMIUM_ONLY_FEATURE' });
                     }
 
-                    // 🛡️ REGLA DE BLOQUEO: Generación con IA (Gemini) es SOLO para Premium
-                    const isAiGeneration = req.path.includes('/generate') || req.path.includes('check-ai-limits');
-                    if (isAiGeneration) {
-                        return res.status(403).json({
-                            error: 'La Generación de Flashcards con IA es una función exclusiva para usuarios Premium. ¡Mejora tu plan para crear cientos de tarjetas al instante!',
-                            reason: 'PREMIUM_ONLY_FEATURE',
-                            paywall: true
-                        });
-                    }
-
                     // 🛡️ REGLA DE JUSTICIA: Edición de metadatos (PUT) y Eliminación (DELETE) son GRATUITOS
                     const isMaintenance = req.method === 'DELETE' || (req.method === 'PUT' && !req.path.includes('/study')) || req.path.includes('/reorder');
 
@@ -278,24 +268,11 @@ const checkAILimits = (type) => {
                         });
                     }
                 } else {
-                    // ✅ LÓGICA REFINADA PARA PREMIUM: 
+                    // ✅ LÓGICA REFINADA PARA PREMIUM:
                     // El CRUD manual (crear, editar, subir imagen) es ILIMITADO.
-                    const isAiGeneration = req.path.includes('/generate') || req.path.includes('check-ai-limits');
                     const isBatchImport = req.path.includes('/batch');
 
-                    if (isAiGeneration) {
-                        if (!isAdmin && tier !== 'advanced' && tier !== 'admin') {
-                            return res.status(403).json({
-                                error: 'La Generación de Flashcards con IA es una función exclusiva del Plan Avanzado. ¡Mejora tu plan para crear cientos de tarjetas al instante!',
-                                reason: 'PREMIUM_ONLY_FEATURE',
-                                paywall: true
-                            });
-                        }
-                        if (!isAdmin && (user.monthly_flashcards_usage || 0) >= userLimits.monthly_flashcards) {
-                            return res.status(403).json({ error: `Límite mensual de generación de flashcards alcanzado (${userLimits.monthly_flashcards} intentos). Mejora tu plan.`, reason: 'MONTHLY_LIMIT_EXHAUSTED' });
-                        }
-                        req.usageType = isAdmin ? null : 'monthly_flashcards_usage';
-                    } else if (isBatchImport) {
+                    if (isBatchImport) {
                         if (!isAdmin && (user.daily_import_usage || 0) >= userLimits.batch_import) {
                             return res.status(403).json({ error: `Límite diario de importación masiva alcanzado (${userLimits.batch_import}). Vuelve mañana o mejora tu plan.`, reason: 'DAILY_LIMIT_EXHAUSTED' });
                         }

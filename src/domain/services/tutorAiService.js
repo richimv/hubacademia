@@ -1,9 +1,8 @@
-const { VertexAI } = require('@google-cloud/vertexai');
+const { GoogleGenAI } = require('@google/genai');
 const path = require('path');
 const fs = require('fs');
 const RagService = require('./ragService');
 const chatPrompts = require('../prompts/chatPrompts');
-const BookRepository = require('../repositories/bookRepository');
 const securityUtils = require('../utils/securityUtils');
 const gcsMediaStorage = require('../../infrastructure/storage/gcsMediaStorage');
 
@@ -19,38 +18,41 @@ const MAX_TOPIC_CACHE_SIZE = 200;
 const TOPIC_CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutos
 
 /**
- * 🎓 TUTOR AI SERVICE V7.0: El Cerebro del Chat y Tutoría.
- * - Estándar oficial Vertex AI: modelos definidos en vertexAiConfig (sin parámetros de muestreo depreciados).
+ * 🎓 TUTOR AI SERVICE V8.0: El Cerebro del Chat y Tutoría.
+ * - Migrado a @google/genai en modo Vertex AI (lazy-init, cero warnings de arranque).
  * - Circulación obligatoria de Thought Signatures en sesiones multi-turno.
- * - RAG Semántico (Pinecone) exclusivo para consulta normativa y clínica del Tutor.
+ * - RAG Semántico (Pinecone) exclusivo para Quiz Tutor (Advanced/Admin).
  */
 class TutorAiService {
     constructor() {
-        this.bookRepository = new BookRepository();
         this._topicCache = new Map();
-        const googleAuthOptions = resolveGoogleAuthOptions('TutorAiService');
-        const project = process.env.GOOGLE_CLOUD_PROJECT || 'mock-gcp-project';
+        this.genAi = null;
+        this._genAiInitialized = false;
+    }
+
+    /**
+     * Inicializa el cliente @google/genai en modo Vertex AI de forma perezosa y silenciosa.
+     */
+    _getGenAi() {
+        if (this.genAi) return this.genAi;
+        if (this._genAiInitialized) return null;
+        this._genAiInitialized = true;
 
         try {
-            const candidateModels = getVertexCandidateModels();
-            this.vertex_ai = new VertexAI({
+            const googleAuthOptions = resolveGoogleAuthOptions('TutorAiService');
+            const project = process.env.GOOGLE_CLOUD_PROJECT || 'mock-gcp-project';
+            const { location } = getVertexGenerativeEndpoint();
+            this.genAi = new GoogleGenAI({
+                vertexai: true,
                 project,
-                ...getVertexGenerativeEndpoint(),
+                location,
                 ...(Object.keys(googleAuthOptions).length > 0 ? { googleAuthOptions } : {})
             });
-            this.model = this.vertex_ai.getGenerativeModel({
-                model: candidateModels[0],
-                generationConfig: buildVertexGenerationConfig({
-                    maxOutputTokens: 8192,
-                    responseMimeType: 'application/json'
-                })
-            });
-            console.log(`✅ TutorAiService: Motor de Tutoría inicializado (${candidateModels[0]}).`);
         } catch (err) {
-            console.warn("⚠️ TutorAiService: VertexAI no inicializado (Modo test o credenciales incompletas):", err.message);
-            this.vertex_ai = null;
-            this.model = null;
+            console.warn('⚠️ TutorAiService: GoogleGenAI no inicializado:', err.message);
+            this.genAi = null;
         }
+        return this.genAi;
     }
 
     /**
@@ -87,40 +89,6 @@ class TutorAiService {
     }
 
     /**
-     * Busca recursos visuales (imágenes) relevantes delegando al repositorio de recursos.
-     * Solo busca en specializations que tienen recursos visuales (medicine, education).
-     * @param {Array<string>} topics - Temas extraídos de la consulta.
-     * @param {string} specialization - 'medicine', 'education', etc.
-     * @returns {Promise<string>} Texto del catálogo visual para inyectar en el prompt, o '' si no hay.
-     */
-    async _searchVisualResources(topics, specialization) {
-        try {
-            const visualDomains = ['medicine', 'education'];
-            if (!visualDomains.includes(specialization)) return '';
-
-            const keywords = (topics && topics.length > 0)
-                ? topics.map(t => t.toLowerCase()).slice(0, 5)
-                : [];
-
-            if (keywords.length === 0) return '';
-
-            if (!this.bookRepository) {
-                this.bookRepository = new BookRepository();
-            }
-            const rows = await this.bookRepository.searchVisualResources(keywords, specialization);
-            if (!rows || rows.length === 0) return '';
-
-            const catalog = rows.map(r => `- RECURSO: "${r.title}" | URL: ${r.image_url}`).join('\n');
-            console.log(`🖼️ [TutorAiService] ${rows.length} imagen(es) encontrada(s) para temas: ${keywords.join(', ')}`);
-
-            return `\n\n[CATÁLOGO VISUAL DISPONIBLE - PRIORIDAD ALTA]\nInstrucción: Si alguno de estos títulos coincide con el tema principal, DEBES insertarlo. Recursos:\n${catalog}`;
-        } catch (error) {
-            console.warn('⚠️ [TutorAiService] Error buscando recursos visuales:', error.message);
-            return '';
-        }
-    }
-
-    /**
      * Extrae imágenes en base64 de un texto y resuelve imágenes de GCS / locales
      * a partir del texto y del objeto context (Quiz y Flashcards) para la API de Gemini.
      */
@@ -130,7 +98,6 @@ class TutorAiService {
 
         const visitedSources = new Set();
 
-        // 1. Extraer imágenes Base64 inline en el texto
         if (text) {
             const base64Regex = /data:(image\/[a-z0-9-+.]+);base64,([^"'\s)>]+)/gi;
             let match;
@@ -141,7 +108,7 @@ class TutorAiService {
                     visitedSources.add(base64Data.substring(0, 40));
                     parts.push({
                         inlineData: {
-                            mimeType: mimeType,
+                            mimeType,
                             data: base64Data
                         }
                     });
@@ -149,10 +116,8 @@ class TutorAiService {
             }
         }
 
-        // 2. Extraer candidatos de URLs / GCS del texto y de context
         const rawCandidates = [];
 
-        // De etiquetas <img src="..."> en el texto
         if (text) {
             const imgSrcRegex = /<img[^>]+src=["']([^"']+)["']/gi;
             let match;
@@ -161,7 +126,6 @@ class TutorAiService {
             }
         }
 
-        // Del objeto context estructurado
         if (context) {
             if (context.caseImageUrl) rawCandidates.push(context.caseImageUrl);
             if (context.imageUrl) rawCandidates.push(context.imageUrl);
@@ -189,10 +153,9 @@ class TutorAiService {
             });
         }
 
-        // 3. Resolver candidatos de GCS / Local a buffers inlineData
         for (const candidate of rawCandidates) {
             if (!candidate || typeof candidate !== 'string') continue;
-            if (parts.length >= 4) break; // Límite de seguridad: máx 4 imágenes por request
+            if (parts.length >= 4) break;
 
             if (candidate.startsWith('data:image/')) {
                 const b64Match = candidate.match(/data:(image\/[a-z0-9-+.]+);base64,([^"'\s)>]+)/i);
@@ -211,7 +174,6 @@ class TutorAiService {
                 continue;
             }
 
-            // Normalizar y extraer ruta GCS sin acoplarse a la capa de aplicación
             const gcsPath = gcsMediaStorage.resolveGcsPath(candidate);
 
             if (gcsPath) {
@@ -230,7 +192,6 @@ class TutorAiService {
                                 data: buffer.toString('base64')
                             }
                         });
-                        console.log(`🖼️ [TutorAiService] Imagen GCS resuelta como inlineData: ${gcsPath} (${buffer.length} bytes)`);
                     }
                 } catch (gcsErr) {
                     console.warn(`⚠️ [TutorAiService] No se pudo descargar imagen de GCS (${gcsPath}):`, gcsErr.message);
@@ -238,7 +199,6 @@ class TutorAiService {
                 continue;
             }
 
-            // Si es un asset local relativo (/assets/... o assets/...)
             if (candidate.startsWith('/assets/') || candidate.startsWith('assets/')) {
                 try {
                     const cleanPath = candidate.replace(/^\/+/, '');
@@ -256,7 +216,6 @@ class TutorAiService {
                                 data: buffer.toString('base64')
                             }
                         });
-                        console.log(`🖼️ [TutorAiService] Imagen local resuelta como inlineData: ${cleanPath}`);
                     }
                 } catch (localErr) {
                     console.warn(`⚠️ [TutorAiService] Error leyendo asset local (${candidate}):`, localErr.message);
@@ -264,55 +223,53 @@ class TutorAiService {
             }
         }
 
-        // Reemplazar la data URI base64 en el texto por un placeholder indexado
         const cleanedText = (text || '').replace(/data:(image\/[a-z0-9-+.]+);base64,([^"'\s)>]+)/gi, '[Imagen Adjunta]');
 
         return { cleanedText, parts };
     }
 
     /**
-     * Ejecuta una llamada resiliente exclusiva hacia Vertex AI (Google Enterprise AI)
-     * Estándar oficial Gemini 3.6 (gemini-3.6-flash-lite -> gemini-3.6-flash) sin parámetros
-     * de muestreo depreciados (temperature, topP, topK) y preservando Thought Signatures.
+     * Ejecuta una llamada resiliente hacia Vertex AI vía @google/genai
+     * preservando Thought Signatures y sin parámetros de muestreo depreciados.
      */
     async _callModelResilientWithMetadata(contents, systemPrompt, options = {}) {
         let lastError = null;
+        const client = this._getGenAi();
 
-        if (this.vertex_ai) {
-            const vertexCandidateModels = getVertexCandidateModels();
+        if (client && client.models && typeof client.models.generateContent === 'function') {
+            const candidateModels = getVertexCandidateModels();
             const generationConfig = buildVertexGenerationConfig({
                 maxOutputTokens: options.maxOutputTokens || 8192,
                 responseMimeType: options.responseMimeType || 'application/json',
                 thinkingLevel: options.thinkingLevel || process.env.VERTEX_TUTOR_THINKING_LEVEL || null
             });
 
-            console.log('📡 [VertexAI Tutor] Conectando a Vertex AI (GCP Enterprise)...');
-            for (const modelName of vertexCandidateModels) {
+            const config = {
+                ...generationConfig,
+                ...(systemPrompt ? { systemInstruction: systemPrompt } : {})
+            };
+
+            for (const modelName of candidateModels) {
                 try {
-                    const vertexModel = this.vertex_ai.getGenerativeModel({
+                    const result = await client.models.generateContent({
                         model: modelName,
-                        generationConfig
-                    });
-
-                    const result = await vertexModel.generateContent({
                         contents,
-                        systemInstruction: { role: 'system', parts: [{ text: systemPrompt }] }
+                        config
                     });
 
-                    const payload = extractModelResponsePayload(result);
+                    const payload = extractModelResponsePayload(result?.response ? result : { response: result });
                     if (payload && payload.text) {
-                        console.log(`✅ [VertexAI Tutor Éxito] Respuesta generada con modelo: ${modelName}`);
                         return payload;
                     }
                 } catch (err) {
                     lastError = err;
-                    console.warn(`⚠️ [VertexAI Tutor Fallo - ${modelName}]:`, err.message);
+                    console.warn(`⚠️ [TutorAiService Fallo - ${modelName}]:`, err.message);
                 }
             }
         }
 
         console.error('❌ [TutorAiService] La llamada a Vertex AI falló con todos los modelos de la cascada.');
-        throw (lastError || new Error('VertexAI no está inicializado'));
+        throw (lastError || new Error('GoogleGenAI no está inicializado'));
     }
 
     async _callModelResilient(contents, systemPrompt, options = {}) {
@@ -322,29 +279,33 @@ class TutorAiService {
 
     /**
      * Maneja la conversación del usuario con el Tutor.
-     * @param {string} message - El mensaje del usuario.
-     * @param {Array} history - Historial de la conversación.
-     * @param {Object} filters - { target, specialization, namespace, userTier }
+     * Optimizado: solo invoca extractSmartTerms() y Pinecone RAG cuando useRag === true en medicine/education.
      */
     async handleChat(userMessage, history = [], filters = {}) {
-        // 1. Extraer imágenes base64 y resolver imágenes GCS/locales del mensaje y del contexto (Quiz y Flashcards)
         const { cleanedText: preCleanedMessage, parts: imageParts } = await this._extractMultimodalParts(userMessage, filters.context);
 
-        // 2. Sanitizar el mensaje limpio (soporta payloads de contexto de tarjetas/simulacro)
         const message = securityUtils.sanitizeInputForAI(preCleanedMessage, securityUtils.LIMITS.CONTEXT_TEXT);
         const conversationId = filters.conversationId || 'default';
 
-        const target = (filters.target || "ENAM").toUpperCase();
+        const target = (filters.target || 'ENAM').toUpperCase();
         const specialization = filters.specialization || 'medicine';
         const namespace = filters.namespace || specialization;
 
-        console.log(`🎓 [TutorAiService] Consulta (${specialization} | NS: ${namespace}): "${message.substring(0, 40)}..."`);
-
         try {
-            // Inicializar caché si no existe (Persistencia de temas por conversación)
             if (!this._topicCache) this._topicCache = new Map();
 
-            // 1. EXTRAER TEMAS INTELIGENTES (Solo para medicina y educación con RAG, no para flashcards multidisciplinarias)
+            const resourceContext = filters.resourceContext || null;
+            const plainResourceText = resourceContext?.content_html
+                ? resourceContext.content_html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
+                : '';
+            const isShortResource = Boolean(plainResourceText && plainResourceText.length > 0 && plainResourceText.length < 15000);
+
+            const shouldRunRag = Boolean(
+                filters.useRag === true &&
+                specialization !== 'flashcard_tutor' &&
+                (['medicine', 'education'].includes(specialization) || (resourceContext && !isShortResource))
+            );
+
             let smartTopics = [];
             let ragQuerySeed = message;
             if (filters.context && filters.context.type === 'quiz_tutor') {
@@ -357,38 +318,26 @@ class TutorAiService {
                 ragQuerySeed = filters.rawUserMessage;
             }
 
-            if (specialization !== 'flashcard_tutor') {
+            if (shouldRunRag) {
                 smartTopics = await RagService.extractSmartTerms(ragQuerySeed, specialization, target);
-                
-                // LÓGICA DE PERSISTENCIA CON COTA Y TTL: Si no hay temas nuevos pero hay historial, recuperar últimos temas
+
                 const cachedTopics = this._getCachedTopics(conversationId);
                 if ((!smartTopics || smartTopics.length === 0 || smartTopics[0].toLowerCase() === 'ninguno') && cachedTopics) {
                     smartTopics = cachedTopics;
-                    console.log(`♻️ [TutorAiService] Reutilizando temas del cache para ${conversationId}: ${smartTopics.join(', ')}`);
                 } else if (smartTopics && smartTopics.length > 0 && smartTopics[0].toLowerCase() !== 'ninguno') {
                     this._setCachedTopics(conversationId, smartTopics);
                 }
             }
 
             const mainSearchQuery = (smartTopics && smartTopics.length > 0) ? smartTopics.join(' ') : ragQuerySeed;
-            console.log(`🧠 [TutorAiService] Temas finales: ${smartTopics?.join(', ') || 'ninguno'}`);
 
-            // 2. Determinar Contexto de Estudio (Ruta Express vs RAG Híbrido Multiuso)
-            let context = "";
-            const resourceContext = filters.resourceContext || null;
-
+            let context = '';
             let retrievedRagData = null;
-            if (resourceContext) {
-                // Modo Contexto de Recurso (Asistente de Voz / Chat del Recurso)
-                const content = resourceContext.content_html || "";
-                const plainText = content ? content.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim() : '';
-                const isContentShort = plainText && plainText.length > 0 && plainText.length < 15000;
 
-                if (isContentShort) {
-                    console.log(`📚 [TutorAiService] Usando content_html de recurso directo (< 15k texto plano)`);
-                    context = `--- CONTEXTO OFICIAL DEL RECURSO: "${resourceContext.title}" ---\n${plainText}\n\n[INSTRUCCIONES DE RESPUESTA]:\nResponde a la pregunta del usuario utilizando este material como tu base de verdad técnica primaria. Si la pregunta requiere profundizar o no está explícita aquí, usa tu experiencia clínica/pedagógica para dar una respuesta rica y veraz.`;
-                } else if (filters.useRag !== false) {
-                    console.log(`🔍 [TutorAiService] Usando RAG Semántico Normativo basado en el Título del Recurso: "${resourceContext.title}"`);
+            if (resourceContext) {
+                if (isShortResource) {
+                    context = `--- CONTEXTO OFICIAL DEL RECURSO: "${resourceContext.title}" ---\n${plainResourceText}\n\n[INSTRUCCIONES DE RESPUESTA]:\nResponde a la pregunta del usuario utilizando este material como tu base de verdad técnica primaria. Si la pregunta requiere profundizar o no está explícita aquí, usa tu experiencia clínica/pedagógica para dar una respuesta rica y veraz.`;
+                } else if (filters.useRag === true) {
                     retrievedRagData = await RagService.searchContextSmart(
                         `${resourceContext.title} ${mainSearchQuery}`,
                         8,
@@ -403,44 +352,26 @@ class TutorAiService {
                         ? retrievedRagData.contextText
                         : (retrievedRagData ? String(retrievedRagData) : '');
 
-                    // Fallback Generativo Experto basado en el título (Si RAG falló por completo)
                     if (!context || context.trim() === '') {
-                        if (plainText && plainText.length > 0) {
-                            console.log(`⚠️ [TutorAiService] RAG de título no disponible pero se usará plainText del recurso como fallback de contingencia.`);
-                            context = `--- CONTEXTO OFICIAL DEL RECURSO (Fragmento Contingencia): "${resourceContext.title}" ---\n${plainText.substring(0, 20000)}\n\n[INSTRUCCIONES DE RESPUESTA]:\nResponde a la pregunta utilizando este fragmento del material como tu base primaria de verdad.`;
+                        if (plainResourceText && plainResourceText.length > 0) {
+                            context = `--- CONTEXTO OFICIAL DEL RECURSO (Fragmento Contingencia): "${resourceContext.title}" ---\n${plainResourceText.substring(0, 20000)}\n\n[INSTRUCCIONES DE RESPUESTA]:\nResponde a la pregunta utilizando este fragmento del material como tu base primaria de verdad.`;
                         } else {
-                            console.warn(`⚠️ [TutorAiService] RAG de título no disponible, usando fallback básico centrado en el título: "${resourceContext.title}"`);
-                            context = `[MODO ASISTENTE DE RECURSO - FALLBACK GENERATIVO EXPERTO]
-Tema principal de estudio: "${resourceContext.title}".
-INSTRUCCIÓN CRÍTICA: El usuario te ha pedido resumir o responder una duda sobre el recurso titulado "${resourceContext.title}". Como el material completo no está indexado en la base vectorial ni en la base de datos, debes actuar como un especialista senior en ${specialization} y generar una respuesta rica, detallada y perfectamente estructurada basándote estrictamente en tus conocimientos expertos sobre el tema exacto del título ("${resourceContext.title}").
-🚨 REGLA DE ORO: TIENES ABSOLUTAMENTE PROHIBIDO decir "no tengo acceso al contenido", "proporcióname el enlace", "no puedo acceder a páginas web externas" o excusas similares. El usuario sabe que eres el tutor integrado. Responde directamente con el resumen o explicación experta del tema indicado en el título de forma proactiva para deslumbrarlo, usando viñetas o tablas Markdown.`;
+                            context = `[MODO ASISTENTE DE RECURSO - FALLBACK GENERATIVO EXPERTO]\nTema principal de estudio: "${resourceContext.title}".\nResponde directamente con una explicación experta y estructurada sobre el tema del título.`;
                         }
                     }
                 } else {
-                    console.log(`⚠️ [TutorAiService] RAG desactivado por límite. Usando fallback generativo experto para recurso.`);
-                    context = `[MODO ASISTENTE DE RECURSO - FALLBACK GENERATIVO EXPERTO]
-Tema principal de estudio: "${resourceContext.title}".
-INSTRUCCIÓN CRÍTICA: El usuario te ha pedido resumir o responder una duda sobre el recurso titulado "${resourceContext.title}". Como RAG está deshabilitado por límites, debes actuar como un especialista senior en ${specialization} y generar una respuesta rica, detallada y perfectamente estructurada basándote en tus conocimientos expertos sobre el tema exacto del título ("${resourceContext.title}").`;
+                    context = `[MODO ASISTENTE DE RECURSO - FALLBACK GENERATIVO EXPERTO]\nTema principal de estudio: "${resourceContext.title}".\nResponde directamente con una explicación experta y estructurada sobre el tema del título.`;
                 }
-            } else if (specialization === 'flashcard_tutor') {
-                // Modo Tutor Flashcard Multidisciplinario (El contexto detallado ya fue inyectado en userMessage)
-                console.log(`🧠 [TutorAiService] Modo flashcard_tutor activo. Disciplina: ${filters.category || 'General'}`);
-                context = "";
-            } else {
-                // Modo Chat General (Normal RAG)
-                const activeRAG = ['medicine', 'education'].includes(specialization) && filters.useRag === true;
-                if (activeRAG) {
-                    // Pasamos predefinedTerms para evitar la doble llamada a la IA reescritora
-                    retrievedRagData = await RagService.searchContextSmart(mainSearchQuery, 20, { 
-                        mode: 'SEMANTIC', 
-                        target,
-                        namespace,
-                        predefinedTerms: smartTopics
-                    });
-                    context = (retrievedRagData && typeof retrievedRagData === 'object' && retrievedRagData.contextText !== undefined)
-                        ? retrievedRagData.contextText
-                        : (retrievedRagData ? String(retrievedRagData) : "");
-                }
+            } else if (shouldRunRag) {
+                retrievedRagData = await RagService.searchContextSmart(mainSearchQuery, 20, {
+                    mode: 'SEMANTIC',
+                    target,
+                    namespace,
+                    predefinedTerms: smartTopics
+                });
+                context = (retrievedRagData && typeof retrievedRagData === 'object' && retrievedRagData.contextText !== undefined)
+                    ? retrievedRagData.contextText
+                    : (retrievedRagData ? String(retrievedRagData) : '');
             }
 
             const hasRagContext = Boolean(
@@ -451,18 +382,8 @@ INSTRUCCIÓN CRÍTICA: El usuario te ha pedido resumir o responder una duda sobr
                 context.trim().length > 0
             );
 
-            // 3. Buscar imágenes (Solo para simuladores medicina/educación, nunca para flashcard_tutor multidisciplinario)
-            let visualCatalog = '';
-            if (specialization === 'medicine' || specialization === 'education') {
-                visualCatalog = await this._searchVisualResources(smartTopics || [], specialization);
-            }
+            const systemPrompt = chatPrompts.buildPrompt(specialization, target, context, { hasRagContext });
 
-            // 4. Construir prompt según la especialización
-            const contextConImagenes = visualCatalog ? `${visualCatalog}\n\n${context}` : context;
-
-            let systemPrompt = chatPrompts.buildPrompt(specialization, target, contextConImagenes, { hasRagContext });
-
-            // Reconstruir historial multi-turno preservando intactas las firmas de pensamiento (thoughtSignature) de Gemini 3
             const contents = history.map(h => {
                 const role = (h.role === 'user' || h.sender === 'user') ? 'user' : 'model';
                 const text = h.content || '';
@@ -476,29 +397,23 @@ INSTRUCCIÓN CRÍTICA: El usuario te ha pedido resumir o responder una duda sobr
                     parts: [part]
                 };
             });
-            
-            // Añadir mensaje actual limpio y adjuntar las imágenes extraídas como partes multimodales
+
             const userParts = [{ text: message }];
             if (imageParts && imageParts.length > 0) {
                 userParts.push(...imageParts);
-                console.log(`📸 [TutorAiService] Inyectadas ${imageParts.length} imágenes como partes multimodales.`);
             }
             contents.push({ role: 'user', parts: userParts });
 
-            // 5. Generación de respuesta resiliente en Vertex AI preservando Thought Signatures
             const modelPayload = await this._callModelResilientWithMetadata(contents, systemPrompt, {
                 thinkingLevel: filters.thinkingLevel || null
             });
             const rawText = modelPayload.text;
             const thoughtSignature = modelPayload.thoughtSignature || null;
 
-            // 6. Parsear la respuesta JSON de forma ultra-resiliente sin truncamiento por comillas internas
             const parsed = this._parseAiResponse(rawText);
             let sanitizedRespuesta = parsed.respuesta || '';
 
-            // Si NO hubo contexto RAG (ej. usuario Free/Basic o sin fragmentos encontrados):
             if (!hasRagContext) {
-                // Limpiar cualquier número de página hallucinated colado por el modelo
                 sanitizedRespuesta = sanitizedRespuesta
                     .replace(/,\s*Pág\.?\s*\d+/gi, '')
                     .replace(/\s*\(\s*Pág\.?\s*\d+\s*\)/gi, '')
@@ -506,22 +421,12 @@ INSTRUCCIÓN CRÍTICA: El usuario te ha pedido resumir o responder una duda sobr
                     .replace(/\[\s*Pág\.?\s*\d+\s*\]/gi, '');
             }
 
-            // Neutralizar cualquier código o identificador interno de casuística en el saludo o cuerpo
             sanitizedRespuesta = sanitizedRespuesta.replace(/Caso-[A-Za-z0-9_-]+/gi, 'esta casuística');
 
-            // 7. Log de la respuesta (Debug Visual)
-            if (sanitizedRespuesta && sanitizedRespuesta.includes('![')) {
-                console.log('✅ [TutorAiService] IA insertó imagen en la respuesta.');
-            } else {
-                console.warn('⚠️ [TutorAiService] IA NO insertó ninguna imagen del catálogo.');
-            }
-
-            // Consolidar fuentes y citas
             const rawCitas = Array.isArray(parsed?.citas) ? parsed.citas : [];
             let finalizedCitas = [];
 
             if (hasRagContext) {
-                // 1. Normalizar citas devueltas por el modelo
                 if (rawCitas.length > 0) {
                     finalizedCitas = rawCitas.map(c => {
                         if (typeof c === 'string') {
@@ -533,16 +438,12 @@ INSTRUCCIÓN CRÍTICA: El usuario te ha pedido resumir o responder una duda sobr
                     }).filter(c => c.fuente);
                 }
 
-                // 2. Red de seguridad inteligente: Si el modelo no colocó citas en su JSON pero RAG obtuvo fuentes estructuradas con página
                 if (finalizedCitas.length === 0 && retrievedRagData?.sources && retrievedRagData.sources.length > 0) {
                     finalizedCitas = retrievedRagData.sources.slice(0, 3).map(s => ({
                         fuente: s.title || s.fuente || 'Documento Oficial',
                         pagina: s.page ? `Pág. ${s.page}` : (s.pagina || 'Consultada')
                     }));
                 }
-            } else {
-                // Usuario Free, Basic o sin fragmentos RAG: Estrictamente NINGUNA cita ni pastilla RAG
-                finalizedCitas = [];
             }
 
             const ragSourcesSummary = (hasRagContext && retrievedRagData?.sources && retrievedRagData.sources.length > 0)
@@ -561,7 +462,6 @@ INSTRUCCIÓN CRÍTICA: El usuario te ha pedido resumir o responder una duda sobr
                 ragSources: hasRagContext ? (retrievedRagData?.sources || []) : [],
                 thoughtSignature
             };
-
         } catch (error) {
             console.error('❌ Error en TutorAiService:', error.message);
             throw error;
@@ -570,8 +470,6 @@ INSTRUCCIÓN CRÍTICA: El usuario te ha pedido resumir o responder una duda sobr
 
     /**
      * Parsea la respuesta del modelo IA de forma ultra-resiliente.
-     * Si el JSON viene con comillas dobles sin escapar dentro del texto en Markdown (ej. en opciones o citas pedagógicas),
-     * extrae la respuesta completa mediante límites semánticos sin truncar ni cortar nada.
      */
     _parseAiResponse(rawText) {
         if (!rawText || typeof rawText !== 'string') {
@@ -580,13 +478,11 @@ INSTRUCCIÓN CRÍTICA: El usuario te ha pedido resumir o responder una duda sobr
 
         let text = rawText.trim();
 
-        // 1. Quitar bloques de código Markdown si envuelven el JSON (```json ... ```)
         const codeBlockMatch = text.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
         if (codeBlockMatch && codeBlockMatch[1]) {
             text = codeBlockMatch[1].trim();
         }
 
-        // 2. Intento 1: Parseo JSON directo estándar
         try {
             const parsed = JSON.parse(text);
             if (parsed && typeof parsed.respuesta === 'string' && parsed.respuesta.trim()) {
@@ -603,13 +499,11 @@ INSTRUCCIÓN CRÍTICA: El usuario te ha pedido resumir o responder una duda sobr
             // Continuar a la extracción semántica defensiva
         }
 
-        // 3. Intento 2: Extracción semántica por límites de clave sin truncamiento por comillas internas
         const respKeyMatch = text.match(/"respuesta"\s*:\s*"/i);
         if (respKeyMatch) {
             const valueStartIndex = respKeyMatch.index + respKeyMatch[0].length;
             const remainder = text.substring(valueStartIndex);
 
-            // El valor de "respuesta" termina antes de la siguiente clave del esquema o antes de la llave de cierre final
             const boundaryRegex = /",\s*"(?:sugerencias|citas|fuentes|idioma_detectado|intencion|confianza|sources|contextUsed)"\s*:|"\s*\}\s*$/i;
             const boundaryMatch = remainder.match(boundaryRegex);
 
@@ -626,7 +520,6 @@ INSTRUCCIÓN CRÍTICA: El usuario te ha pedido resumir o responder una duda sobr
                 }
             }
 
-            // Extraer sugerencias si existen
             let sugerencias = [];
             const sugMatch = text.match(/"sugerencias"\s*:\s*\[([\s\S]*?)\]/i);
             if (sugMatch && sugMatch[1]) {
@@ -635,7 +528,6 @@ INSTRUCCIÓN CRÍTICA: El usuario te ha pedido resumir o responder una duda sobr
                 } catch (err) {}
             }
 
-            // Extraer citas si existen
             let citas = [];
             const citMatch = text.match(/"(?:citas|fuentes)"\s*:\s*\[([\s\S]*?)\]/i);
             if (citMatch && citMatch[1]) {
@@ -661,7 +553,6 @@ INSTRUCCIÓN CRÍTICA: El usuario te ha pedido resumir o responder una duda sobr
             };
         }
 
-        // 4. Fallback si no hay estructura JSON identificable: devolver el texto tal cual
         return {
             intencion: 'consulta',
             respuesta: this._cleanResponseText(text),
@@ -671,20 +562,17 @@ INSTRUCCIÓN CRÍTICA: El usuario te ha pedido resumir o responder una duda sobr
     }
 
     /**
-     * Sanitiza el texto de respuesta final para evitar cualquier contaminación de JSON,
-     * llaves/corchetes residuales o escapes literales de saltos de línea sin romper LaTeX.
+     * Sanitiza el texto de respuesta final preservando comandos LaTeX.
      */
     _cleanResponseText(text) {
         if (!text || typeof text !== 'string') return '';
         let cleaned = text.trim();
 
-        // 1. Si el texto viene con bloques de código json
         const codeBlockMatch = cleaned.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
         if (codeBlockMatch && codeBlockMatch[1]) {
             cleaned = codeBlockMatch[1].trim();
         }
 
-        // 2. Si el texto sigue siendo un string JSON, extraer su valor mediante boundaries seguros
         if (cleaned.startsWith('{') && (cleaned.includes('"respuesta"') || cleaned.includes('"intencion"'))) {
             try {
                 const parsed = JSON.parse(cleaned);
@@ -710,18 +598,15 @@ INSTRUCCIÓN CRÍTICA: El usuario te ha pedido resumir o responder una duda sobr
             }
         }
 
-        // 3. Normalizar saltos de línea y comillas escapadas sin destruir comandos LaTeX (\neq, \nabla, \nu, \times, \theta, etc.)
         cleaned = cleaned
             .replace(/\\r\\n/g, '\n')
             .replace(/\r\n/g, '\n')
             .replace(/\\"/g, '"');
 
-        // Convertir secuencias \n literales a saltos reales preservando comandos LaTeX específicos que inician con 'n' (\neq, \nabla, \nu, etc.)
         const latexNRemainders = 'eq|abla|eg|u|otin|i|ull|exists|rightarrow|leftarrow|subseteq|supseteq|less|gtr|leq|geq|sim|cong|mid|atural';
         const latexNRegex = new RegExp(`\\\\n(?!(?:${latexNRemainders})\\b)`, 'g');
         cleaned = cleaned.replace(latexNRegex, '\n');
 
-        // 4. Limpiar fragmentos residuales de JSON al inicio o final
         cleaned = cleaned
             .replace(/^\s*\{\s*"respuesta"\s*:\s*"/i, '')
             .replace(/^\s*\{\s*"intencion"\s*:\s*"[^"]*",\s*"respuesta"\s*:\s*"/i, '')
@@ -731,14 +616,8 @@ INSTRUCCIÓN CRÍTICA: El usuario te ha pedido resumir o responder una duda sobr
         return cleaned.trim();
     }
 
-
-    /**
-     * Genera un título corto para una conversación.
-     */
     async generateConversationTitle(userMessage, botResponse) {
         try {
-            console.log("📝 [TutorAiService] Generando título automático...");
-
             const prompt = `Analiza el primer intercambio de un chat y genera un título corto, elegante y descriptivo de máximo 5 palabras.
             Usuario: ${userMessage}
             IA: ${botResponse.substring(0, 150)}...
@@ -746,7 +625,7 @@ INSTRUCCIÓN CRÍTICA: El usuario te ha pedido resumir o responder una duda sobr
             Devuelve un JSON con el campo "titulo".`;
 
             const contents = [{ role: 'user', parts: [{ text: prompt }] }];
-            const systemInstruction = "Eres un experto en síntesis de contenido. Generas títulos para chats de medicina y educación.";
+            const systemInstruction = 'Eres un experto en síntesis de contenido. Generas títulos para chats de medicina y educación.';
             const rawText = await this._callModelResilient(contents, systemInstruction);
 
             let parsed;
@@ -763,8 +642,8 @@ INSTRUCCIÓN CRÍTICA: El usuario te ha pedido resumir o responder una duda sobr
 
             return parsed.titulo || userMessage.substring(0, 30);
         } catch (error) {
-            console.error("⚠️ Error generando título:", error.message);
-            return userMessage.substring(0, 30) + "...";
+            console.error('⚠️ Error generando título:', error.message);
+            return userMessage.substring(0, 30) + '...';
         }
     }
 }

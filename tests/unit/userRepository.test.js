@@ -17,7 +17,6 @@ describe('UserRepository', () => {
             const mockRow = {
                 id: 'user-123',
                 email: 'test@example.com',
-                password_hash: 'hash123',
                 role: 'student',
                 name: 'Test Student',
                 subscription_status: 'active',
@@ -28,7 +27,6 @@ describe('UserRepository', () => {
                 subscription_expires_at: '2026-12-31',
                 daily_simulator_usage: 2,
                 daily_ai_usage: 10,
-                daily_arena_usage: 3,
                 last_usage_reset: '2026-06-02',
                 last_name_change_at: null,
                 monthly_flashcards_usage: 4,
@@ -46,9 +44,37 @@ describe('UserRepository', () => {
             );
             expect(result.id).toBe('user-123');
             expect(result.email).toBe('test@example.com');
+            expect(result.dailyArenaUsage).toBeUndefined();
+            expect(result.passwordHash).toBeUndefined();
             expect(result.monthlyFlashcardsUsage).toBe(4);
             expect(result.dailyImportUsage).toBe(1);
             expect(result.lastFreeRenewal).toBe('2026-06-12T12:00:00Z');
+        });
+    });
+
+    describe('create', () => {
+        it('should call 5-arg sp_register_user without password_hash', async () => {
+            const mockRow = {
+                id: 'user-new-1',
+                email: 'nuevo@example.com',
+                role: 'student',
+                name: 'Nuevo Usuario'
+            };
+            db.query.mockResolvedValueOnce({ rows: [mockRow] });
+
+            const created = await userRepository.create({
+                id: 'user-new-1',
+                email: 'Nuevo@Example.com',
+                name: 'Nuevo Usuario',
+                role: 'student',
+                avatar_url: 'https://lh3.googleusercontent.com/avatar.png'
+            });
+
+            expect(db.query).toHaveBeenCalledWith(
+                'SELECT * FROM sp_register_user($1, $2, $3, $4, $5)',
+                ['user-new-1', 'Nuevo Usuario', 'nuevo@example.com', 'student', 'https://lh3.googleusercontent.com/avatar.png']
+            );
+            expect(created.email).toBe('nuevo@example.com');
         });
     });
 

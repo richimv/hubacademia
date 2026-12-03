@@ -1,7 +1,14 @@
 const sharp = require('sharp');
 const mediaController = require('../../src/application/controllers/mediaController');
 
-describe('MediaController image hardening', () => {
+describe('MediaController image hardening & lazy initialization', () => {
+    test('keeps GCS Storage lazy-initialized and removes retired uploadBuffer/uploadRawBuffer/handleDeleteMedia', () => {
+        expect(mediaController._storage).toBeNull();
+        expect(mediaController.uploadBuffer).toBeUndefined();
+        expect(mediaController.uploadRawBuffer).toBeUndefined();
+        expect(mediaController.handleDeleteMedia).toBeUndefined();
+    });
+
     test('validates and converts a real PNG buffer to WebP', async () => {
         const png = await sharp({
             create: {
@@ -26,5 +33,14 @@ describe('MediaController image hardening', () => {
         await expect(
             mediaController._validateImageBuffer(Buffer.from('<script>alert(1)</script>'))
         ).rejects.toThrow();
+    });
+
+    test('rejects legacy media folders (cursos, carreras, audio, tts_cache) on uploadFile', async () => {
+        const validBuf = Buffer.from('test');
+        for (const retiredFolder of ['cursos', 'carreras', 'audio', 'audio-cards', 'tts_cache']) {
+            await expect(
+                mediaController.uploadFile({ buffer: validBuf, originalname: 'x.png', mimetype: 'image/png' }, retiredFolder)
+            ).rejects.toThrow();
+        }
     });
 });

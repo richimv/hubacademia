@@ -90,7 +90,7 @@ class DeckService {
         return await this.flashcardRepository.getFlashcardById(cardId);
     }
 
-    async addCard(userId, deckId, front, back, imageUrl = null, backImageUrl = null, audioUrlFront = null, audioUrlBack = null, ttsLangFront = 'es-ES', ttsLangBack = 'es-ES', hideTextFront = false, hideTextBack = false) {
+    async addCard(userId, deckId, front, back, imageUrl = null, backImageUrl = null) {
         const deck = await this.flashcardRepository.getDeckById(userId, deckId);
         if (!deck) {
             throw new Error('Mazo no encontrado o acceso denegado');
@@ -101,32 +101,20 @@ class DeckService {
             front,
             back,
             imageUrl,
-            backImageUrl,
-            audioUrlFront,
-            audioUrlBack,
-            ttsLangFront,
-            ttsLangBack,
-            hideTextFront,
-            hideTextBack
+            backImageUrl
         );
         await this.flashcardRepository.touchDeck(deckId);
         return card;
     }
 
-    async updateCard(userId, cardId, front, back, imageUrl = null, backImageUrl = null, audioUrlFront = null, audioUrlBack = null, ttsLangFront = 'es-ES', ttsLangBack = 'es-ES', hideTextFront = false, hideTextBack = false) {
+    async updateCard(userId, cardId, front, back, imageUrl = null, backImageUrl = null) {
         return await this.flashcardRepository.updateFlashcardContent(
             userId,
             cardId,
             front,
             back,
             imageUrl,
-            backImageUrl,
-            audioUrlFront,
-            audioUrlBack,
-            ttsLangFront,
-            ttsLangBack,
-            hideTextFront,
-            hideTextBack
+            backImageUrl
         );
     }
 

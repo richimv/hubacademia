@@ -11,25 +11,27 @@ const ALLOWED_MEDIA_PREFIXES = new Set([
     'thumbnails',
     'editor-content',
     'recursos',
-    'cursos',
-    'carreras',
-    'flashcards',
-    'audio-cards',
-    'audio',
-    'tts_cache'
+    'flashcards'
 ]);
 
 const DIRECT_IMAGE_TYPES = Object.freeze({
-    '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
-    '.webp': 'image/webp', '.gif': 'image/gif', '.avif': 'image/avif'
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.webp': 'image/webp',
+    '.gif': 'image/gif',
+    '.avif': 'image/avif'
 });
 
 // Study/editor assets can be reused across questions, cases and saved HTML.
 // Detaching a reference is not proof that the object is unreferenced globally.
-// Keep these versions until a separate, reference-aware maintenance operation.
 const SHARED_ASSET_PREFIXES = new Set([
-    'cases', 'questions', 'explanations', 'editor-content',
-    'recursos', 'cursos', 'carreras', 'thumbnails'
+    'cases',
+    'questions',
+    'explanations',
+    'editor-content',
+    'recursos',
+    'thumbnails'
 ]);
 
 function normalizeMediaPath(rawPath) {
@@ -77,13 +79,21 @@ function extractMediaPath(rawValue) {
 
 class MediaController {
     constructor() {
-        this.storage = new Storage(resolveGoogleAuthOptions('MediaController'));
+        this._storage = null;
         this.bucketName = process.env.GCS_BUCKET_NAME || 'chatbot-tutor-medical-images';
     }
 
-    /**
-     * ✅ NUEVO: Optimiza un buffer de imagen y lo convierte a WebP.
-     */
+    get storage() {
+        if (!this._storage) {
+            this._storage = new Storage(resolveGoogleAuthOptions('MediaController'));
+        }
+        return this._storage;
+    }
+
+    set storage(value) {
+        this._storage = value;
+    }
+
     async _validateImageBuffer(buffer) {
         const image = sharp(buffer, { limitInputPixels: 40_000_000, failOn: 'warning' });
         const metadata = await image.metadata();
@@ -104,7 +114,7 @@ class MediaController {
 
     /**
      * Sube un archivo a GCS con optimización automática a WebP.
-     * Retorna su ruta relativa (ej: 'explanations/nombre.webp')
+     * Retorna su ruta relativa (ej: 'explanations/nombre.webp').
      */
     async uploadFile(file, folder = 'explanations', optimize = true, ownerId = null) {
         try {
@@ -116,7 +126,6 @@ class MediaController {
             let fileName = file.originalname.replace(/[^a-z0-9.]/gi, '_').toLowerCase();
             let contentType = file.mimetype;
 
-            // ✅ OPTIMIZACIÓN A WEBP
             if (contentType.startsWith('image/')) {
                 if (optimize) {
                     buffer = await this._optimizeImage(buffer);
@@ -141,7 +150,6 @@ class MediaController {
             if (ownerId) saveOptions.metadata.metadata = { ownerId: String(ownerId) };
             await gcsFile.save(buffer, saveOptions);
 
-            console.log(`✅ Archivo subido y optimizado a GCS: ${gcsPath}`);
             return gcsPath;
         } catch (error) {
             console.error('❌ Error subiendo a GCS:', error);
@@ -150,7 +158,7 @@ class MediaController {
     }
 
     /**
-     * ✅ NUEVO: Elimina un archivo de GCS de forma segura.
+     * Elimina un archivo de GCS de forma segura.
      */
     async deleteFile(gcsPath, options = {}) {
         const normalizedPath = extractMediaPath(gcsPath);
@@ -177,7 +185,6 @@ class MediaController {
             }
 
             await file.delete();
-            console.log(`🗑️ Archivo eliminado de GCS: ${normalizedPath}`);
             return true;
         } catch (error) {
             console.error(`⚠️ Error eliminando archivo de GCS (${normalizedPath}):`, error.message);
@@ -185,36 +192,22 @@ class MediaController {
         }
     }
 
-    /**
-     * Proxy de previsualización para el Administrador.
-     */
     async serveGCSPreview(req, res) {
         return this._serveGCSByPath(req, res, true);
     }
 
-    /**
-     * Proxy general para servir imágenes de GCS por ruta (Capa de Usuarios).
-     * GET /api/media/gcs?path=...
-     */
     async serveGCSGeneral(req, res) {
         return this._serveGCSByPath(req, res, false);
     }
 
-    /**
-     * Lógica interna compartida para servir archivos de GCS por ruta.
-     */
     async _serveGCSByPath(req, res, isAdminOnly = false) {
-        // Error responses and signed redirects must never survive in a CDN cache.
         res.setHeader('Cache-Control', 'no-store');
         res.setHeader('Vercel-CDN-Cache-Control', 'no-store');
         try {
-            // Soportamos ?file= (Nuevo Estandar Seguro) y ?path= (Legacy)
             let gcsPath = req.query.file || req.query.path;
-            
-            // Si el servidor detecta que Vercel sobrescribió el path de la URL real
-            // con el nombre del endpoint (media/gcs), abortar con error técnico claro.
+
             if (gcsPath === 'media/gcs' || gcsPath === 'media/explanation' || gcsPath === 'media/preview') {
-                return res.status(502).send('Error de Enrutamiento en Producción: Conflicto de Vercel Route Parameter detectado. El parámetro query "path" fue sobrescrito. La plataforma ya fue parcheada, los nuevos archivos usarán "?file=".');
+                return res.status(502).send('Error de Enrutamiento en Producción: Conflicto de Vercel Route Parameter detectado. Los nuevos archivos usarán "?file=".');
             }
 
             if (!gcsPath) return res.status(400).send('Falta el parámetro de archivo (file/path).');
@@ -226,9 +219,6 @@ class MediaController {
             const ext = path.extname(gcsPath).toLowerCase();
             const isDownload = req.query.download === 'true' || req.query.download === '1';
 
-            // Opt-in for <img> delivery only. Preview/blob fetches and downloads
-            // retain the same-origin stream (no new GCS CORS requirement).
-            // Nothing expiring is persisted in PostgreSQL or TinyMCE HTML.
             if (!isAdminOnly && req.method === 'GET' && !isDownload &&
                 req.query.delivery === 'direct' && DIRECT_IMAGE_TYPES[ext]) {
                 try {
@@ -242,15 +232,12 @@ class MediaController {
                     res.setHeader('Location', signedUrl);
                     return res.status(302).end();
                 } catch (error) {
-                    // ADC setups may lack signing permission. The compatible
-                    // proxy remains available; never fall back to Render.
                     console.warn('[GCS_SIGN_FALLBACK]', { code: error.code || 'SIGNING_UNAVAILABLE' });
                 }
             }
 
             const [exists] = await file.exists();
             if (!exists) {
-                // Silencioso o 404 estándar
                 return res.status(404).send('Archivo no encontrado en GCS.');
             }
 
@@ -271,14 +258,12 @@ class MediaController {
             res.setHeader('Content-Type', contentTypes[ext] || 'application/octet-stream');
             const forceDownload = isDownload || ext === '.svg';
             res.setHeader('Content-Disposition', forceDownload ? `attachment; filename="${baseName}"` : 'inline');
-            const isStudyImage = /^(cases|questions|explanations|thumbnails|editor-content|recursos|cursos|carreras)\//.test(gcsPath) && DIRECT_IMAGE_TYPES[ext];
+            const isStudyImage = /^(cases|questions|explanations|thumbnails|editor-content|recursos)\//.test(gcsPath) && DIRECT_IMAGE_TYPES[ext];
             res.setHeader('Cache-Control', !isAdminOnly && isStudyImage && !isDownload
                 ? 'public, max-age=86400' : 'private, no-store');
             res.setHeader('Vercel-CDN-Cache-Control', !isAdminOnly && isStudyImage && !isDownload
                 ? 'public, max-age=86400' : 'no-store');
 
-            // Await and handle stream failures instead of letting the function
-            // fail after headers or leave an incomplete image response behind.
             await pipeline(file.createReadStream(), res);
         } catch (error) {
             console.error('[GCS_READ_FAILED]', { code: error.code || 'UNKNOWN' });
@@ -287,90 +272,6 @@ class MediaController {
             res.setHeader('Cache-Control', 'no-store');
             res.setHeader('Vercel-CDN-Cache-Control', 'no-store');
             res.status(error.code === 404 ? 404 : 503).type('text/plain').send('No se pudo recuperar el archivo multimedia.');
-        }
-    }
-
-    /**
-     * ✅ NUEVO: Recibe un Buffer de imagen, lo optimiza y lo sube a GCS.
-     * Ideal para miniaturas descargadas de fuentes externas (Drive).
-     */
-    async uploadBuffer(buffer, originalName, mimeType, folder = 'thumbnails') {
-        try {
-            const bucket = this.storage.bucket(this.bucketName);
-
-            // 1. Optimización forzada a WebP
-            const optimizedBuffer = await this._optimizeImage(buffer);
-
-            // 2. Preparar metadatos
-            const baseName = path.parse(originalName).name.replace(/[^a-z0-9.]/gi, '_').toLowerCase();
-            const fileName = `${Date.now()}-${baseName}.webp`;
-            const gcsPath = `${folder}/${fileName}`;
-            const gcsFile = bucket.file(gcsPath);
-
-            // 3. Guardar en GCS con caché agresivo
-            await gcsFile.save(optimizedBuffer, {
-                metadata: {
-                    contentType: 'image/webp',
-                    cacheControl: 'public, max-age=31536000' // ✅ MEJORA: Caché de 1 año
-                }
-            });
-
-            console.log(`✅ Buffer subido y optimizado a GCS: ${gcsPath}`);
-            return gcsPath;
-        } catch (error) {
-            console.error('❌ Error subiendo buffer a GCS:', error.message);
-            return null;
-        }
-    }
-
-    /**
-     * ✅ NUEVO: Sube un buffer crudo a GCS (ej: Audio, PDF, etc) sin optimización.
-     */
-    async uploadRawBuffer(buffer, fileName, contentType, folder = 'audio') {
-        try {
-            const bucket = this.storage.bucket(this.bucketName);
-            const safeName = fileName.replace(/[^a-z0-9.]/gi, '_').toLowerCase();
-            const finalPath = `${folder}/${Date.now()}-${safeName}`;
-            const gcsFile = bucket.file(finalPath);
-
-            await gcsFile.save(buffer, {
-                metadata: {
-                    contentType,
-                    cacheControl: 'public, max-age=31536000'
-                }
-            });
-
-            console.log(`✅ Buffer crudo subido a GCS: ${finalPath}`);
-            return finalPath;
-        } catch (error) {
-            console.error('❌ Error subiendo raw buffer a GCS:', error);
-            throw error;
-        }
-    }
-
-    /**
-     * Endpoint Handler: DELETE /api/media/delete
-     * Permite a los usuarios borrar imágenes que subieron (ej: durante edición de guías)
-     */
-    async handleDeleteMedia(req, res) {
-        try {
-            const { url } = req.body;
-            if (!url) return res.status(400).json({ error: 'Falta la URL de la imagen' });
-
-            const gcsPath = extractMediaPath(url);
-            if (!gcsPath) return res.status(400).json({ error: 'Ruta de media inválida.' });
-
-            const deleted = await this.deleteFile(gcsPath, {
-                requireAuthorization: true,
-                actorId: req.user?.id,
-                isAdmin: req.user?.role === 'admin'
-            });
-
-            if (!deleted) return res.status(403).json({ error: 'No autorizado para eliminar este archivo.' });
-            res.json({ success: true });
-        } catch (error) {
-            console.error('Error in handleDeleteMedia:', error);
-            res.status(500).json({ error: 'Error al eliminar el archivo' });
         }
     }
 }

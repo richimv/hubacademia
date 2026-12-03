@@ -104,24 +104,34 @@ describe('Vertex AI model configuration, Sniper-RAG Eradication & Supabase Expli
         expect(patchSpec.body).toEqual({ retentionType: 'EPHEMERAL' });
     });
 
-    test("Los servicios académicos mantienen Vertex y parámetros vigentes; Hubi usa su proveedor independiente", () => {
+    test("Los servicios académicos usan @google/genai (Vertex AI) y parámetros vigentes; Hubi usa su proveedor independiente", () => {
         const aiFiles = [
             'src/infrastructure/config/vertexAiConfig.js',
             'src/domain/services/tutorAiService.js',
             'src/domain/services/ragService.js',
-            'src/application/controllers/analyticsController.js'
+            'src/domain/services/diagnosticService.js',
+            'src/application/controllers/diagnosticController.js'
         ];
         for (const rel of aiFiles) {
             const source = readProjectFile(rel);
             expect(source).not.toMatch(/generativelanguage\.googleapis\.com/i);
             expect(source).not.toMatch(/thinking_budget/i);
         }
+        for (const genaiFile of [
+            'src/domain/services/tutorAiService.js',
+            'src/domain/services/ragService.js',
+            'src/domain/services/diagnosticService.js'
+        ]) {
+            const source = readProjectFile(genaiFile);
+            expect(source).toContain("require('@google/genai')");
+            expect(source).not.toContain('@google-cloud/vertexai');
+        }
         process.env.VERTEX_MODEL_PRIMARY = 'primary-project-model';
         process.env.VERTEX_MODEL_FALLBACK = 'fallback-project-model';
         expect(getVertexCandidateModels()).toEqual(['primary-project-model', 'fallback-project-model']);
         process.env.VERTEX_MODEL_FALLBACK = 'primary-project-model';
         expect(getVertexCandidateModels()).toEqual(['primary-project-model']);
-        });
+    });
 
     test('Sniper-RAG question generation files and endpoints are 100% eradicated', () => {
         expect(fs.existsSync(path.join(ROOT, 'src/domain/services/questionRagService.js'))).toBe(false);
@@ -179,16 +189,13 @@ describe('Vertex AI model configuration, Sniper-RAG Eradication & Supabase Expli
         expect(medicoQuiz.questions).toHaveLength(1);
     });
 
-    test('ACT-04: Supabase SQL schema and migration enforce RLS and explicit GRANT statements for anon, authenticated, and service_role', () => {
+    test('ACT-04: Supabase SQL schema enforces RLS and explicit GRANT statements for anon, authenticated, and service_role', () => {
         const masterSchema = readProjectFile('src/infrastructure/database/database_schema.sql');
-        const grantsMigration = readProjectFile('src/infrastructure/database/supabase_explicit_grants_migration.sql');
 
-        for (const sql of [masterSchema, grantsMigration]) {
-            expect(sql).toMatch(/GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;/i);
-            expect(sql).toMatch(/GRANT SELECT ON TABLE[\s\S]*TO anon;/i);
-            expect(sql).toMatch(/GRANT SELECT, INSERT, UPDATE, DELETE ON[\s\S]*TO authenticated;/i);
-            expect(sql).toMatch(/TO service_role;/i);
-            expect(sql).toMatch(/REVOKE ALL ON TABLE[\s\S]*public\.question_bank[\s\S]*FROM PUBLIC, anon, authenticated;/i);
-        }
+        expect(masterSchema).toMatch(/GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;/i);
+        expect(masterSchema).toMatch(/GRANT SELECT ON TABLE[\s\S]*TO anon;/i);
+        expect(masterSchema).toMatch(/GRANT SELECT, INSERT, UPDATE, DELETE ON[\s\S]*TO authenticated;/i);
+        expect(masterSchema).toMatch(/TO service_role;/i);
+        expect(masterSchema).toMatch(/REVOKE ALL ON TABLE[\s\S]*public\.question_bank[\s\S]*FROM PUBLIC, anon, authenticated;/i);
     });
 });

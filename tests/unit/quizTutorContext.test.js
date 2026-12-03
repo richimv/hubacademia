@@ -7,7 +7,6 @@ const { buildQuizTutorPrompt } = require('../../src/domain/prompts/chatPrompts')
 const ChatController = require('../../src/application/controllers/chatController');
 const TutorAiService = require('../../src/domain/services/tutorAiService');
 
-jest.mock('../../src/domain/repositories/knowledgeBaseRepository');
 jest.mock('../../src/domain/services/tutorAiService');
 
 describe('Quiz Tutor Context Normalization & Prompt Construction (Real Module)', () => {
@@ -118,8 +117,6 @@ describe('Quiz Tutor Context Normalization & Prompt Construction (Real Module)',
         });
 
         const controller = new ChatController(
-            { addMessage: jest.fn() },
-            { logEvent: jest.fn() },
             { checkAndIncrementUsage: jest.fn() }
         );
         controller.enrichResponse = jest.fn(async (_msg, aiResult) => aiResult);
@@ -171,11 +168,7 @@ describe('Quiz Tutor Context Normalization & Prompt Construction (Real Module)',
             checkAndIncrementUsage: jest.fn(),
             incrementUsageColumn: jest.fn().mockResolvedValue(undefined)
         };
-        const controller = new ChatController(
-            { addMessage: jest.fn() },
-            { logEvent: jest.fn() },
-            mockUsageService
-        );
+        const controller = new ChatController(mockUsageService);
         controller.enrichResponse = jest.fn(async (_msg, aiResult) => aiResult);
 
         const req = {

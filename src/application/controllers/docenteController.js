@@ -251,16 +251,6 @@ class DocenteController {
         }
     }
 
-    async getLeaderboard(req, res) {
-        try {
-            const resultRows = await docenteService.getLeaderboard();
-            res.json({ success: true, leaderboard: resultRows });
-        } catch (error) {
-            console.error(error);
-            res.status(500).json({ error: 'Error leaderboard' });
-        }
-    }
-
     async getNextBatch(req, res) {
         try {
             const { quizSessionId, target, difficulty, career, seenIds, mode } = req.body;

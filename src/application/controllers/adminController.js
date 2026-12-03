@@ -1,121 +1,17 @@
-const fs = require('fs');
-const path = require('path');
-const { spawn } = require('child_process');
-const AnalyticsService = require('../../domain/services/analyticsService');
 const adminService = require('../../domain/services/adminService');
 const mediaController = require('./mediaController');
-
-const os = require('os');
 const { resolvePublicBaseUrl } = require('../../infrastructure/config/publicUrl');
 
-// ==========================================
-// 🛡️ CONFIGURACIÓN BLINDADA DE RUTAS
-// ==========================================
-const isWindows = process.platform === 'win32';
-const ROOT_DIR = process.cwd();
-const DATA_DIR = process.env.VERCEL ? path.join(os.tmpdir(), 'data_dump') : path.join(ROOT_DIR, 'data_dump');
-const ML_SCRIPT = path.join(ROOT_DIR, 'ml_service', 'run_batch.py');
-const PREDICTIONS_FILE = path.join(DATA_DIR, 'ai_predictions.json');
-const PYTHON_PATH = isWindows ? 'C:/Python313/python.exe' : 'python3';
+const ALLOWED_BULK_DELETE_TYPES = new Set(['question', 'case', 'bulletin', 'student', 'admin']);
 
-try {
-    if (!fs.existsSync(DATA_DIR)) {
-        fs.mkdirSync(DATA_DIR, { recursive: true });
-    }
-} catch (dirError) {
-    console.warn('⚠️ [AdminController] No se pudo inicializar carpeta temporal data_dump:', dirError.message);
+function parsePositiveIntId(rawId) {
+    const normalized = String(rawId ?? '').trim();
+    if (!/^\d+$/.test(normalized)) return null;
+    const parsed = Number.parseInt(normalized, 10);
+    return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
 }
 
 class AdminController {
-    constructor() {
-        this.analyticsService = new AnalyticsService();
-    }
-
-    async _exportTableToCSV(tableName, fileName, dataStr) {
-        if (!dataStr) return;
-        fs.writeFileSync(path.join(DATA_DIR, fileName), dataStr);
-    }
-
-    async runAiAnalysis(req, res) {
-        try {
-            console.log('🤖 Iniciando proceso Batch de IA...');
-
-            // 1. Obtener CSVs preparados desde la capa de Dominio (AdminService)
-            const exportData = await adminService.generateExportData();
-
-            await this._exportTableToCSV('search_history', 'search_history.csv', exportData.search_history);
-            await this._exportTableToCSV('courses', 'courses.csv', exportData.courses);
-            await this._exportTableToCSV('resources', 'resources.csv', exportData.resources);
-
-            console.log(`🐍 Ejecutando script: ${ML_SCRIPT}`);
-
-            const pythonProcess = spawn(PYTHON_PATH, [ML_SCRIPT], { cwd: ROOT_DIR });
-
-            pythonProcess.stdout.on('data', (data) => console.log(`[PY]: ${data}`));
-            pythonProcess.stderr.on('data', (data) => console.error(`[PY ERROR]: ${data}`));
-
-            pythonProcess.on('error', (err) => {
-                console.error('❌ Error al iniciar el script de IA (spawn):', err);
-                if (!res.headersSent) {
-                    res.status(500).json({ error: 'No se pudo iniciar el proceso de análisis de IA.' });
-                }
-            });
-
-            pythonProcess.on('close', (code) => {
-                if (res.headersSent) return;
-                if (code === 0) {
-                    res.json({ success: true, message: 'Análisis de tendencias actualizado.' });
-                } else {
-                    res.status(500).json({ error: 'El script de IA terminó con errores.' });
-                }
-            });
-        } catch (error) {
-            console.error('Error ejecutando IA:', error);
-            if (!res.headersSent) {
-                res.status(500).json({ error: 'Error interno ejecutando IA' });
-            }
-        }
-    }
-
-    async getDashboardStats(req, res) {
-        try {
-            // Se invoca métricas robustamente abstraidas
-            const dbStats = await adminService.getDashboardStats();
-            const uniqueVisitorsCount = await this.analyticsService.getUniqueVisitorsCount(1);
-
-            let aiTrends = null;
-            if (fs.existsSync(PREDICTIONS_FILE)) {
-                try {
-                    const rawData = fs.readFileSync(PREDICTIONS_FILE, 'utf8');
-                    aiTrends = JSON.parse(rawData);
-                } catch (e) {
-                    console.warn("No se pudo leer el JSON de IA:", e.message);
-                }
-            }
-
-            const stats = {
-                kpi: {
-                    totalUsers: dbStats.usersCount,
-                    premiumUsers: dbStats.premiumCount,
-                    estimatedRevenue: dbStats.premiumCount * 9.90,
-                    totalSearches: dbStats.searchesCount,
-                    totalChatMessages: dbStats.chatsCount,
-                    uniqueVisitors: uniqueVisitorsCount
-                },
-                charts: {
-                    topCourses: dbStats.topCourses,
-                    topResources: dbStats.topResources
-                },
-                ai: aiTrends
-            };
-
-            res.json(stats);
-        } catch (error) {
-            console.error('❌ Error crítico en Dashboard:', error);
-            res.status(500).json({ error: 'Error interno.' });
-        }
-    }
-
     async bulkInjectQuestions(req, res) {
         try {
             const questions = req.body;
@@ -125,7 +21,6 @@ class AdminController {
 
             console.log(`📥 Administrador subiendo lote de ${questions.length} preguntas masivas...`);
 
-            // Sanitizar Base64 en lote antes de insertar
             for (let i = 0; i < questions.length; i++) {
                 if (questions[i].question_text) {
                     questions[i].question_text = await this._sanitizeHtmlImages(questions[i].question_text, 'questions');
@@ -138,14 +33,12 @@ class AdminController {
             const result = await adminService.saveBulkQuestionBankAdmin(questions);
 
             if (result.success) {
-                res.json({ success: true, message: `Lote inyectado con éxito: ${result.inserted} preguntas`, count: result.inserted });
-            } else {
-                res.status(500).json({ error: 'Fallo al inyectar el lote.' });
+                return res.json({ success: true, message: `Lote inyectado con éxito: ${result.inserted} preguntas`, count: result.inserted });
             }
-
+            return res.status(500).json({ error: 'Fallo al inyectar el lote.' });
         } catch (error) {
             console.error('❌ Error en inyección masiva:', error);
-            res.status(500).json({ error: 'Error del servidor procesando el lote.' });
+            return res.status(500).json({ error: 'Error del servidor procesando el lote.' });
         }
     }
 
@@ -158,7 +51,6 @@ class AdminController {
 
             console.log(`📥 Administrador subiendo lote de ${cases.length} casuísticas masivas...`);
 
-            // Sanitizar Base64 en lote antes de insertar
             for (let i = 0; i < cases.length; i++) {
                 if (cases[i].description_text) {
                     cases[i].description_text = await this._sanitizeHtmlImages(cases[i].description_text, 'cases');
@@ -170,14 +62,12 @@ class AdminController {
             const result = await adminService.saveBulkCasesAdmin(cases);
 
             if (result.success) {
-                res.json({ success: true, message: `Lote de casuísticas inyectado con éxito: ${result.inserted} casos`, count: result.inserted });
-            } else {
-                res.status(500).json({ error: 'Fallo al inyectar el lote de casuísticas.' });
+                return res.json({ success: true, message: `Lote de casuísticas inyectado con éxito: ${result.inserted} casos`, count: result.inserted });
             }
-
+            return res.status(500).json({ error: 'Fallo al inyectar el lote de casuísticas.' });
         } catch (error) {
             console.error('❌ Error en inyección masiva de casuísticas:', error);
-            res.status(500).json({ error: 'Error del servidor procesando el lote de casuísticas.' });
+            return res.status(500).json({ error: 'Error del servidor procesando el lote de casuísticas.' });
         }
     }
 
@@ -185,10 +75,10 @@ class AdminController {
         try {
             const { domain, search, page, limit, caseFilter } = req.query;
             const rows = await adminService.getAllQuestions(domain, search, page, limit, caseFilter);
-            res.json(rows);
+            return res.json(rows);
         } catch (error) {
             console.error('Error fetching questions:', error);
-            res.status(500).json({ error: 'Error interno obteniendo preguntas.' });
+            return res.status(500).json({ error: 'Error interno obteniendo preguntas.' });
         }
     }
 
@@ -196,10 +86,10 @@ class AdminController {
         try {
             const { domain, search, page, limit } = req.query;
             const rows = await adminService.getAllCases(domain, search, page, limit);
-            res.json(rows);
+            return res.json(rows);
         } catch (error) {
             console.error('Error fetching cases:', error);
-            res.status(500).json({ error: 'Error interno obteniendo casuísticas.' });
+            return res.status(500).json({ error: 'Error interno obteniendo casuísticas.' });
         }
     }
 
@@ -210,10 +100,10 @@ class AdminController {
             if (!caseData) {
                 return res.status(404).json({ error: 'Casuística no encontrada.' });
             }
-            res.json(caseData);
+            return res.json(caseData);
         } catch (error) {
             console.error('Error fetching case by ID:', error);
-            res.status(500).json({ error: 'Error interno obteniendo la casuística.' });
+            return res.status(500).json({ error: 'Error interno obteniendo la casuística.' });
         }
     }
 
@@ -224,7 +114,6 @@ class AdminController {
             const description_text = typeof rawDescription === 'string' ? rawDescription.trim() : '';
 
             const rawCode = body.code && body.code.trim() !== '' ? body.code.trim() : `CASO-${Date.now().toString().slice(-4)}`;
-            // Si el usuario no especificó título, usar directamente el código del caso; nunca un extracto del texto/enunciado
             const rawTitle = body.title && body.title.trim() !== '' ? body.title.trim() : rawCode;
 
             let image_url = body.image_url && body.image_url.trim() !== '' ? body.image_url.trim() : null;
@@ -247,10 +136,10 @@ class AdminController {
                 target,
                 topic
             });
-            res.json({ success: true, case: created });
+            return res.json({ success: true, case: created });
         } catch (error) {
             console.error('Error creating case:', error);
-            res.status(500).json({ error: error.message || 'Error interno creando casuística.' });
+            return res.status(500).json({ error: error.message || 'Error interno creando casuística.' });
         }
     }
 
@@ -271,9 +160,6 @@ class AdminController {
             const rawDescription = body.description_text !== undefined ? body.description_text.trim() : undefined;
             const sanitizedDescription = rawDescription ? await this._sanitizeHtmlImages(rawDescription, 'editor-content') : rawDescription;
 
-            // Shared/editor object versions are retained. Removing a reference
-            // here does not prove that another case/question no longer uses it.
-
             const payload = {
                 code: body.code !== undefined ? body.code.trim() : undefined,
                 title: body.title !== undefined ? body.title.trim() : undefined,
@@ -286,10 +172,10 @@ class AdminController {
 
             const updated = await adminService.updateCase(id, payload);
             if (!updated) return res.status(404).json({ error: 'Casuística no encontrada.' });
-            res.json({ success: true, case: updated });
+            return res.json({ success: true, case: updated });
         } catch (error) {
             console.error('Error updating case:', error);
-            res.status(500).json({ error: error.message || 'Error interno actualizando casuística.' });
+            return res.status(500).json({ error: error.message || 'Error interno actualizando casuística.' });
         }
     }
 
@@ -342,35 +228,10 @@ class AdminController {
             await this._cleanupCaseMedia(oldCase);
 
             const success = await adminService.deleteCase(id);
-            res.json({ success });
+            return res.json({ success });
         } catch (error) {
             console.error('Error deleting case:', error);
-            res.status(500).json({ error: 'Error interno eliminando casuística.' });
-        }
-    }
-
-    async linkQuestionsToCase(req, res) {
-        try {
-            const { caseId, questions } = req.body;
-            if (!caseId || !Array.isArray(questions) || questions.length === 0) {
-                return res.status(400).json({ error: 'caseId y un array de preguntas son requeridos.' });
-            }
-            const result = await adminService.linkQuestionsToCase(caseId, questions);
-            res.json(result);
-        } catch (error) {
-            console.error('Error linking questions to case:', error);
-            res.status(500).json({ error: error.message || 'Error interno vinculando preguntas al caso.' });
-        }
-    }
-
-    async unlinkQuestionFromCase(req, res) {
-        try {
-            const { questionId } = req.params;
-            const success = await adminService.unlinkQuestionFromCase(questionId);
-            res.json({ success });
-        } catch (error) {
-            console.error('Error unlinking question from case:', error);
-            res.status(500).json({ error: 'Error interno desvinculando la pregunta.' });
+            return res.status(500).json({ error: 'Error interno eliminando casuística.' });
         }
     }
 
@@ -406,17 +267,16 @@ class AdminController {
                 if (req.files['questionImage'] && req.files['questionImage'][0]) {
                     q.image_url = await mediaController.uploadFile(req.files['questionImage'][0], 'questions');
                 }
-
                 if (req.files['explanationImage'] && req.files['explanationImage'][0]) {
                     q.explanation_image_url = await mediaController.uploadFile(req.files['explanationImage'][0], 'explanations');
                 }
             }
 
             const rowId = await adminService.addSingleQuestion(q);
-            res.json({ success: true, message: 'Pregunta añadida existosamente', id: rowId });
+            return res.json({ success: true, message: 'Pregunta añadida existosamente', id: rowId });
         } catch (error) {
             console.error('Error adding single question:', error);
-            res.status(500).json({ error: error.message || 'Error del servidor al añadir pregunta.' });
+            return res.status(500).json({ error: error.message || 'Error del servidor al añadir pregunta.' });
         }
     }
 
@@ -458,7 +318,6 @@ class AdminController {
             const currentExplanationImg = oldData?.explanation_image_url;
 
             if (!oldData) return res.status(404).json({ error: 'Pregunta no encontrada.' });
-            // Keep both previous references when a client only edits the text.
             if (q.image_url === undefined) q.image_url = currentQuestionImg || null;
             if (q.explanation_image_url === undefined) q.explanation_image_url = currentExplanationImg || null;
 
@@ -477,12 +336,10 @@ class AdminController {
             const isUpdated = await adminService.updateSingleQuestion(id, q);
             if (!isUpdated) return res.status(404).json({ error: 'Pregunta no encontrada.' });
 
-            // Keep older objects: another question/case/note can reuse them.
-
-            res.json({ success: true, message: 'Pregunta actualizada exitosamente.' });
+            return res.json({ success: true, message: 'Pregunta actualizada exitosamente.' });
         } catch (error) {
             console.error('Error updating single question:', error);
-            res.status(500).json({ error: 'Error del servidor al actualizar pregunta.' });
+            return res.status(500).json({ error: 'Error del servidor al actualizar pregunta.' });
         }
     }
 
@@ -496,153 +353,173 @@ class AdminController {
             const isDeleted = await adminService.deleteSingleQuestion(id);
             if (!isDeleted) return res.status(404).json({ error: 'Pregunta no encontrada.' });
 
-            res.json({ success: true, message: 'Pregunta eliminada exitosamente.' });
+            return res.json({ success: true, message: 'Pregunta eliminada exitosamente.' });
         } catch (error) {
             console.error('Error deleting single question:', error);
-            res.status(500).json({ error: 'Error del servidor al eliminar pregunta.' });
+            return res.status(500).json({ error: 'Error del servidor al eliminar pregunta.' });
         }
     }
 
-    async syncDriveFolder(req, res) {
+    // ==========================================
+    // 📰 BOLETÍN IA (ADMIN CRUD — noticia & paper)
+    // ==========================================
+
+    async getBulletinItems(req, res) {
         try {
-            const { folderId, resourceType, author, publish_in_bulletin, is_premium, visible, open_directly, topicIds } = req.body;
-
-            if (!folderId || !resourceType) {
-                return res.status(400).json({ error: 'Faltan parámetros: folderId y resourceType son obligatorios.' });
-            }
-
-            const { normalizeResourceData } = require('../../domain/utils/resourcePolicy');
-            const editorial = normalizeResourceData({ resource_type: resourceType, publish_in_bulletin }, { partial: true });
-
-            // Normalizar a booleanos nativos
-            const isPremium = editorial.publish_in_bulletin ? false : (is_premium === true || String(is_premium).toLowerCase() === 'true' || is_premium === 1);
-            const isVisible = visible !== false && String(visible).toLowerCase() !== 'false' && visible !== 0;
-            const openDirectly = editorial.publish_in_bulletin || open_directly === true || String(open_directly).toLowerCase() === 'true' || open_directly === 1;
-
-            // Normalizar temas asociados
-            let parsedTopicIds = [];
-            if (Array.isArray(topicIds)) {
-                parsedTopicIds = topicIds.map(t => parseInt(t, 10)).filter(t => !isNaN(t));
-            } else if (typeof topicIds === 'string' && topicIds.trim()) {
-                try {
-                    const parsed = JSON.parse(topicIds);
-                    if (Array.isArray(parsed)) {
-                        parsedTopicIds = parsed.map(t => parseInt(t, 10)).filter(t => !isNaN(t));
-                    }
-                } catch {
-                    parsedTopicIds = [];
-                }
-            }
-
-            console.log('[Admin] Sincronizando enlaces de Drive:', { resourceType: editorial.resource_type, bulletin: editorial.publish_in_bulletin });
-
-            const DriveService = require('../../domain/services/driveService');
-            const files = await DriveService.getFilesFromFolder(folderId);
-
-            if (!files || files.length === 0) {
-                return res.json({ success: true, message: 'La carpeta está vacía o no se encontraron archivos.', inserted: 0 });
-            }
-
-            let insertedCount = 0;
-            let updatedCount = 0;
-            let failedCount = 0;
-            const syncErrors = [];
-
-            for (const file of files) {
-                const driveUrl = `https://drive.google.com/open?id=${file.id}`;
-                const cleanTitle = file.name.replace(/\.[^/.]+$/, "");
-
-                // Lógica de Persistencia de Miniatura en GCS con Fallback
-                let persistentThumbnailUrl = null;
-                try {
-                    const thumbData = await DriveService.downloadThumbnailBuffer(file.id);
-                    if (thumbData && thumbData.buffer) {
-                        persistentThumbnailUrl = await mediaController.uploadBuffer(
-                            thumbData.buffer,
-                            `${file.id}.jpg`,
-                            thumbData.mimeType,
-                            'thumbnails'
-                        );
-                    }
-                } catch (thumbErr) {
-                    console.warn(`⚠️ No se pudo persistir miniatura para ${file.name}:`, thumbErr.message);
-                }
-
-                if (!persistentThumbnailUrl) {
-                    console.log(`✨ Sin miniatura para: ${file.name} (se usará diseño por defecto UI)`);
-                }
-
-                try {
-                    const result = await adminService.syncResource(
-                        driveUrl,
-                        cleanTitle,
-                        editorial.resource_type,
-                        persistentThumbnailUrl,
-                        author,
-                        editorial.publish_in_bulletin,
-                        isPremium,
-                        isVisible,
-                        openDirectly,
-                        parsedTopicIds
-                    );
-                    if (result.action === 'updated') updatedCount++;
-                    else insertedCount++;
-                } catch (syncErr) {
-                    console.error(`❌ Error sincronizando recurso para la URL ${driveUrl}:`, syncErr);
-                    failedCount++;
-                    syncErrors.push({
-                        file: file.name,
-                        url: driveUrl,
-                        error: syncErr.message
-                    });
-                }
-            }
-
-            res.json({
-                success: true,
-                message: `Sincronización completada. ${insertedCount} nuevos recursos añadidos, ${updatedCount} actualizados.${failedCount > 0 ? ` ${failedCount} fallaron.` : ''}`,
-                inserted: insertedCount,
-                updated: updatedCount,
-                failed: failedCount,
-                errors: syncErrors.length > 0 ? syncErrors : undefined
-            });
-
+            const { type } = req.query || {};
+            const items = await adminService.getAll('bulletin', { type, includeHidden: true });
+            res.set('Cache-Control', 'private, no-cache, no-store, must-revalidate');
+            return res.json(items);
         } catch (error) {
-            console.error('❌ Error en sincronización de Drive:', error);
-            res.status(500).json({ error: 'Error del servidor al sincronizar carpeta de Drive.' });
+            console.error('Error fetching admin bulletin items:', error);
+            return res.status(500).json({ error: 'Error al obtener las publicaciones del Boletín IA.' });
         }
     }
 
-    /**
-     * ✅ NUEVO: Maneja la subida de imágenes desde el editor TinyMCE.
-     * Sube a GCS y devuelve la URL para ser insertada en el HTML.
-     */
+    async getBulletinItemById(req, res) {
+        try {
+            const id = parsePositiveIntId(req.params.id);
+            if (!id) return res.status(400).json({ error: 'ID de publicación inválido.' });
+
+            const item = await adminService.getById('bulletin', id);
+            if (!item) return res.status(404).json({ error: 'Publicación no encontrada.' });
+            res.set('Cache-Control', 'private, no-cache, no-store, must-revalidate');
+            return res.json(item);
+        } catch (error) {
+            console.error('Error fetching bulletin item by ID:', error);
+            return res.status(500).json({ error: 'Error al obtener la publicación.' });
+        }
+    }
+
+    async createBulletinItem(req, res) {
+        try {
+            const body = { ...(req.body || {}) };
+            if (req.file) {
+                body.image_url = await mediaController.uploadFile(req.file, 'recursos');
+            }
+            if (body.visible !== undefined && typeof body.visible !== 'boolean') {
+                body.visible = body.visible === 'true' || body.visible === '1' || body.visible === 1;
+            }
+            if (body.content_html) {
+                body.content_html = await this._sanitizeHtmlImages(body.content_html, 'recursos');
+            }
+
+            const created = await adminService.create('bulletin', body);
+            return res.status(201).json(created);
+        } catch (error) {
+            return res.status(error.statusCode || 400).json({ error: error.message });
+        }
+    }
+
+    async updateBulletinItem(req, res) {
+        try {
+            const id = parsePositiveIntId(req.params.id);
+            if (!id) return res.status(400).json({ error: 'ID de publicación inválido.' });
+
+            const body = { ...(req.body || {}) };
+            const shouldDeleteImage = body.deleteImage === 'true' || body.image_url === '';
+            if (req.file) {
+                body.image_url = await mediaController.uploadFile(req.file, 'recursos');
+            } else if (shouldDeleteImage) {
+                body.image_url = null;
+            }
+            if (body.visible !== undefined && typeof body.visible !== 'boolean') {
+                body.visible = body.visible === 'true' || body.visible === '1' || body.visible === 1;
+            }
+            if (body.content_html) {
+                body.content_html = await this._sanitizeHtmlImages(body.content_html, 'recursos');
+            }
+
+            const updated = await adminService.update('bulletin', id, body);
+            return res.json(updated);
+        } catch (error) {
+            return res.status(error.statusCode || 400).json({ error: error.message });
+        }
+    }
+
+    async deleteBulletinItem(req, res) {
+        try {
+            const id = parsePositiveIntId(req.params.id);
+            if (!id) return res.status(400).json({ error: 'ID de publicación inválido.' });
+
+            const oldItem = await adminService.getById('bulletin', id);
+            await this._cleanupEntityMedia(oldItem);
+            await adminService.delete('bulletin', id);
+            return res.status(204).send();
+        } catch (error) {
+            return res.status(error.statusCode || 400).json({ error: error.message });
+        }
+    }
+
+    // ==========================================
+    // 👥 USUARIOS Y PLANES (ADMIN CRUD)
+    // ==========================================
+
+    async getUsers(req, res, role = 'student') {
+        try {
+            const users = await adminService.getAll(role);
+            res.set('Cache-Control', 'private, no-cache, no-store, must-revalidate');
+            return res.json(users);
+        } catch (error) {
+            console.error(`Error fetching ${role}s:`, error);
+            return res.status(500).json({ error: 'Error al obtener los usuarios.' });
+        }
+    }
+
+    async createUser(req, res, role = 'student') {
+        try {
+            const newUser = await adminService.create(role, req.body || {});
+            return res.status(201).json(newUser);
+        } catch (error) {
+            return res.status(400).json({ error: error.message });
+        }
+    }
+
+    async updateUser(req, res, role = 'student') {
+        try {
+            const userId = String(req.params.id || '').trim();
+            if (!userId) return res.status(400).json({ error: 'ID de usuario inválido.' });
+
+            const updatedUser = await adminService.update(role, userId, req.body || {});
+            return res.json(updatedUser);
+        } catch (error) {
+            return res.status(400).json({ error: error.message });
+        }
+    }
+
+    async deleteUser(req, res, role = 'student') {
+        try {
+            const userId = String(req.params.id || '').trim();
+            if (!userId) return res.status(400).json({ error: 'ID de usuario inválido.' });
+
+            await adminService.delete(role, userId);
+            return res.status(204).send();
+        } catch (error) {
+            return res.status(400).json({ error: error.message });
+        }
+    }
+
+    // ==========================================
+    // 🖼️ EDITOR TINYMCE Y SANITIZACIÓN DE IMÁGENES
+    // ==========================================
+
     async uploadEditorImage(req, res) {
         try {
             if (!req.file) {
                 return res.status(400).json({ error: 'No se recibió ninguna imagen.' });
             }
 
-            // Subir a GCS en una carpeta dedicada para contenido del editor
             const gcsPath = await mediaController.uploadFile(req.file, 'editor-content');
-
-            // Construir la URL pública hacia el mismo dominio unificado en Vercel Serverless
             const backendDomain = resolvePublicBaseUrl();
             const location = `${backendDomain}/api/media/gcs?file=${encodeURIComponent(gcsPath)}`;
 
-            console.log(`🖼️ Imagen de editor subida con éxito (Absoluta): ${location}`);
-
-            // TinyMCE espera un JSON con la propiedad 'location'
-            res.json({ location });
+            return res.json({ location });
         } catch (error) {
             console.error('❌ Error en uploadEditorImage:', error);
-            res.status(500).json({ error: 'Error al procesar la imagen del editor.' });
+            return res.status(500).json({ error: 'Error al procesar la imagen del editor.' });
         }
     }
 
-    /**
-     * ✅ Sanitiza HTML extrayendo cualquier Base64 incrustado y subiéndolo automáticamente a GCS
-     */
     async _sanitizeHtmlImages(html, folder = 'editor-content') {
         if (!html || typeof html !== 'string' || !html.includes('data:image/')) {
             return html;
@@ -651,7 +528,6 @@ class AdminController {
         const backendDomain = resolvePublicBaseUrl();
         let sanitized = html;
 
-        // Limpiar etiquetas MSO/VML de Word
         sanitized = sanitized.replace(/<!--\s*\[if\s+gte\s+vml\s+1\][\s\S]*?<!\[endif\]-->/gi, '');
         sanitized = sanitized.replace(/<!--\s*\[if\s+!vml\]\s*-->/gi, '');
         sanitized = sanitized.replace(/<!--\s*\[endif\]\s*-->/gi, '');
@@ -681,7 +557,6 @@ class AdminController {
                 const location = `${backendDomain}/api/media/gcs?file=${encodeURIComponent(gcsPath)}`;
 
                 sanitized = sanitized.split(item.dataUri).join(location);
-                console.log(`🖼️ [Sanitizador Backend] Imagen Base64 convertida automáticamente a URL: ${location}`);
             } catch (err) {
                 console.error('[EDITOR_IMAGE_UPLOAD_FAILED]', { code: err.code || 'UNKNOWN' });
                 throw new Error('No se pudo guardar la imagen en Google Cloud. La pregunta no se guardó; vuelve a intentarlo.');
@@ -704,15 +579,17 @@ class AdminController {
 
     async bulkDelete(req, res) {
         try {
-            const { type, ids } = req.body;
+            const { type, ids } = req.body || {};
             if (!type || !Array.isArray(ids) || ids.length === 0) {
                 return res.status(400).json({ error: 'Faltan parámetros: type e ids (Array) son requeridos.' });
             }
 
-            console.log(`🗑️ [Admin] Eliminación masiva iniciada para ${ids.length} elementos de tipo: ${type}`);
+            if (!ALLOWED_BULK_DELETE_TYPES.has(type)) {
+                return res.status(400).json({ error: `Tipo de entidad no soportado para borrado masivo: ${type}` });
+            }
 
             let successCount = 0;
-            let errors = [];
+            const errors = [];
 
             for (const id of ids) {
                 try {
@@ -726,10 +603,15 @@ class AdminController {
                         await this._cleanupCaseMedia(oldCase);
                         const isDeleted = await adminService.deleteCase(id);
                         if (isDeleted) successCount++;
-                    } else {
-                        const entityId = (['student', 'admin'].includes(type)) ? String(id) : parseInt(id, 10);
-                        const oldItem = await adminService.getById(type, entityId);
+                    } else if (type === 'bulletin') {
+                        const entityId = parsePositiveIntId(id);
+                        if (!entityId) throw new Error('ID de publicación inválido');
+                        const oldItem = await adminService.getById('bulletin', entityId);
                         await this._cleanupEntityMedia(oldItem);
+                        await adminService.delete('bulletin', entityId);
+                        successCount++;
+                    } else {
+                        const entityId = String(id).trim();
                         await adminService.delete(type, entityId);
                         successCount++;
                     }
@@ -739,16 +621,16 @@ class AdminController {
                 }
             }
 
-            res.json({
+            return res.json({
                 success: true,
                 message: `Se eliminaron ${successCount} de ${ids.length} elementos de tipo ${type}.`,
                 deleted: successCount,
                 failed: errors.length,
-                errors: errors
+                errors
             });
         } catch (error) {
             console.error('❌ Error en borrado masivo:', error);
-            res.status(500).json({ error: 'Error del servidor al realizar el borrado masivo.' });
+            return res.status(500).json({ error: 'Error del servidor al realizar el borrado masivo.' });
         }
     }
 }
@@ -756,14 +638,11 @@ class AdminController {
 const controller = new AdminController();
 
 module.exports = {
-    getDashboardStats: controller.getDashboardStats.bind(controller),
-    runAiAnalysis: controller.runAiAnalysis.bind(controller),
     bulkInjectQuestions: controller.bulkInjectQuestions.bind(controller),
     getAllQuestions: controller.getAllQuestions.bind(controller),
     addSingleQuestion: controller.addSingleQuestion.bind(controller),
     updateSingleQuestion: controller.updateSingleQuestion.bind(controller),
     deleteSingleQuestion: controller.deleteSingleQuestion.bind(controller),
-    syncDriveFolder: controller.syncDriveFolder.bind(controller),
     uploadEditorImage: controller.uploadEditorImage.bind(controller),
     bulkDelete: controller.bulkDelete.bind(controller),
     getAllCases: controller.getAllCases.bind(controller),
@@ -772,7 +651,14 @@ module.exports = {
     bulkInjectCases: controller.bulkInjectCases.bind(controller),
     updateCase: controller.updateCase.bind(controller),
     deleteCase: controller.deleteCase.bind(controller),
-    linkQuestionsToCase: controller.linkQuestionsToCase.bind(controller),
-    unlinkQuestionFromCase: controller.unlinkQuestionFromCase.bind(controller),
+    getBulletinItems: controller.getBulletinItems.bind(controller),
+    getBulletinItemById: controller.getBulletinItemById.bind(controller),
+    createBulletinItem: controller.createBulletinItem.bind(controller),
+    updateBulletinItem: controller.updateBulletinItem.bind(controller),
+    deleteBulletinItem: controller.deleteBulletinItem.bind(controller),
+    getUsers: controller.getUsers.bind(controller),
+    createUser: controller.createUser.bind(controller),
+    updateUser: controller.updateUser.bind(controller),
+    deleteUser: controller.deleteUser.bind(controller),
     _sanitizeHtmlImages: controller._sanitizeHtmlImages.bind(controller)
 };

@@ -1,5 +1,6 @@
 const axios = require('axios');
 const { GoogleAuth } = require('google-auth-library');
+const { GoogleGenAI } = require('@google/genai');
 const { resolveGoogleAuthOptions } = require('../../infrastructure/config/googleCredentials');
 const {
     getVertexCandidateModels,
@@ -14,27 +15,45 @@ const MAX_SEARCH_CACHE_SIZE = 100;
 const SEARCH_CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutos
 
 /**
- * 🚀 RAG SERVICE V6.2: Motor Vectorial Puro (Pinecone + Vertex AI)
- * - Eliminado FTS local y dependencias huérfanas de PostgreSQL.
+ * 🚀 RAG SERVICE V7.0: Motor Vectorial Puro (Pinecone + @google/genai Vertex AI)
+ * - Inicialización perezosa de GoogleAuth y GoogleGenAI (cero warnings de arranque).
  * - Agentic Rewriter Multi-Dominio (Medicina / Educación).
  * - Sincronizado con text-multilingual-embedding-002 (768 dim).
- * - Resiliencia ante variables de entorno dinámicas y credenciales cloud/locales.
  */
 class RagService {
     constructor() {
-        this._rewriterModel = null;
+        this._genAi = null;
+        this._auth = null;
         this._embeddingCache = new Map();
         this._searchCache = new Map();
-        const authOptions = resolveGoogleAuthOptions('RagService');
-        this._auth = new GoogleAuth({
-            scopes: 'https://www.googleapis.com/auth/cloud-platform',
-            ...authOptions
-        });
-
         this._pineconeHost = process.env.PINECONE_HOST;
         this._pineconeKey = process.env.PINECONE_API_KEY;
+    }
 
-        console.log("✅ RagService V6.2: Motor Híbrido (Pinecone) inicializado.");
+    _getAuth() {
+        if (!this._auth) {
+            const authOptions = resolveGoogleAuthOptions('RagService');
+            this._auth = new GoogleAuth({
+                scopes: 'https://www.googleapis.com/auth/cloud-platform',
+                ...authOptions
+            });
+        }
+        return this._auth;
+    }
+
+    _getGenAi() {
+        if (!this._genAi) {
+            const googleAuthOptions = resolveGoogleAuthOptions('RagService');
+            const project = process.env.GOOGLE_CLOUD_PROJECT || 'mock-gcp-project';
+            const { location } = getVertexGenerativeEndpoint();
+            this._genAi = new GoogleGenAI({
+                vertexai: true,
+                project,
+                location,
+                ...(Object.keys(googleAuthOptions).length > 0 ? { googleAuthOptions } : {})
+            });
+        }
+        return this._genAi;
     }
 
     clearCache() {
@@ -52,20 +71,12 @@ class RagService {
 
     /**
      * 🧠 AGENTIC REWRITER MULTI-DOMINIO: Optimiza la búsqueda según la especialidad.
-     * Ahora público para ser usado por TutorAiService.
      */
     async extractSmartTerms(message, specialization, target = '') {
         try {
-            const { VertexAI } = require('@google-cloud/vertexai');
-            const googleAuthOptions = resolveGoogleAuthOptions('RagService');
-            const vertexAI = new VertexAI({
-                project: process.env.GOOGLE_CLOUD_PROJECT,
-                ...getVertexGenerativeEndpoint(),
-                ...(Object.keys(googleAuthOptions).length > 0 ? { googleAuthOptions } : {})
-            });
-
+            const client = this._getGenAi();
             const candidateModels = getVertexCandidateModels();
-            const generationConfig = buildVertexGenerationConfig({
+            const config = buildVertexGenerationConfig({
                 maxOutputTokens: 512,
                 responseMimeType: 'application/json',
                 thinkingLevel: 'minimal'
@@ -83,14 +94,12 @@ class RagService {
             let extractedPayload = null;
             for (const modelName of candidateModels) {
                 try {
-                    const model = vertexAI.getGenerativeModel({
+                    const result = await client.models.generateContent({
                         model: modelName,
-                        generationConfig
+                        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+                        config
                     });
-                    const result = await model.generateContent({
-                        contents: [{ role: 'user', parts: [{ text: prompt }] }]
-                    });
-                    const payload = extractModelResponsePayload(result);
+                    const payload = extractModelResponsePayload(result?.response ? result : { response: result });
                     if (payload && payload.text) {
                         extractedPayload = payload;
                         break;
@@ -104,19 +113,15 @@ class RagService {
                 throw new Error('Ningún modelo de la cascada respondió en RagService');
             }
 
-            const rawText = extractedPayload.text;
-            // Limpieza robusta de JSON
-            const cleanJson = rawText.replace(/```json\s*/gi, '').replace(/```\s*/gi, '').trim();
+            const cleanJson = extractedPayload.text.replace(/```json\s*/gi, '').replace(/```\s*/gi, '').trim();
             const parsed = JSON.parse(cleanJson);
-
             return parsed.terms || [];
         } catch (error) {
-            console.warn("⚠️ Rewriter IA falló (RagService). Usando fallback heurístico.");
-            // Fallback: extraer palabras clave significativas sin stop words ni caracteres de formato
+            console.warn('⚠️ Rewriter IA falló (RagService). Usando fallback heurístico.');
             const cleaned = String(message || '').replace(/[^\w\sáéíóúÁÉÍÓÚñÑ]/g, ' ');
             const stopWords = new Set([
-                'modo', 'tutor', 'simulador', 'examen', 'para', 'como', 'sobre', 'este', 
-                'esta', 'estos', 'estas', 'cual', 'quien', 'donde', 'cuando', 'porque', 
+                'modo', 'tutor', 'simulador', 'examen', 'para', 'como', 'sobre', 'este',
+                'esta', 'estos', 'estas', 'cual', 'quien', 'donde', 'cuando', 'porque',
                 'pregunta', 'respuesta', 'estudiante', 'opcion', 'clave', 'eres'
             ]);
             return cleaned.split(/\s+/)
@@ -128,7 +133,6 @@ class RagService {
 
     /**
      * Normaliza los namespaces hacia los identificadores canónicos de Pinecone.
-     * Soporta nombres en español e inglés sin fallos silenciosos.
      */
     normalizeNamespace(rawNamespace) {
         if (!rawNamespace) return 'general';
@@ -142,9 +146,6 @@ class RagService {
         return ns || 'general';
     }
 
-    /**
-     * Limpia nombres de archivo para generar títulos legibles de recursos.
-     */
     _cleanResourceTitle(rawTitle, rawSource, defaultLabel = 'Biblioteca Especializada') {
         const candidate = rawTitle || rawSource || defaultLabel;
         return candidate
@@ -156,7 +157,6 @@ class RagService {
 
     /**
      * Genera un embedding para la búsqueda semántica con caché LRU/TTL en memoria.
-     * Sincronizado con: text-multilingual-embedding-002
      */
     async _getEmbedding(text) {
         try {
@@ -169,16 +169,15 @@ class RagService {
                 return cached.vector;
             }
 
-            resolveGoogleAuthOptions('RagService');
-            const client = await this._auth.getClient();
+            const client = await this._getAuth().getClient();
             const tokenRes = await client.getAccessToken();
             const location = process.env.GOOGLE_CLOUD_LOCATION || 'us-central1';
             const url = `https://${location}-aiplatform.googleapis.com/v1/projects/${process.env.GOOGLE_CLOUD_PROJECT}/locations/${location}/publishers/google/models/text-multilingual-embedding-002:predict`;
 
             const response = await axios.post(url, {
-                instances: [{ content: cleanText, task_type: "RETRIEVAL_QUERY" }]
+                instances: [{ content: cleanText, task_type: 'RETRIEVAL_QUERY' }]
             }, {
-                headers: { 'Authorization': `Bearer ${tokenRes.token}`, 'Content-Type': 'application/json' },
+                headers: { Authorization: `Bearer ${tokenRes.token}`, 'Content-Type': 'application/json' },
                 timeout: 8000
             });
 
@@ -192,39 +191,29 @@ class RagService {
             }
             return vector;
         } catch (error) {
-            console.error("❌ Error en Vectorización (Vertex AI):", error.message);
+            console.error('❌ Error en Vectorización (Vertex AI):', error.message);
             return null;
         }
     }
 
-    /**
-     * searchContextSmart: Ruta principal de búsqueda vectorial.
-     */
     async searchContextSmart(queryText, limit = 10, filters = {}) {
         const specialization = filters.specialization || 'general';
         const namespace = this.normalizeNamespace(filters.namespace || specialization);
-        const target = (filters.target || "").toUpperCase();
+        const target = (filters.target || '').toUpperCase();
 
-        console.log(`🔍 RAG V6.5 [SEMANTIC | NS: ${namespace}]: "${queryText.substring(0, 40)}..."`);
-
-        // 1. Optimizar términos de búsqueda (Usar predefinidos si existen para evitar doble llamada a IA)
         const smartTerms = filters.predefinedTerms || await this.extractSmartTerms(queryText, specialization, target);
         const enhancedQuery = (smartTerms && smartTerms.length > 0) ? smartTerms.join(' ') : queryText;
 
-        // 2. Ejecutar Búsqueda en Pinecone
         return this._executeSemanticSearch(enhancedQuery, limit, target, namespace);
     }
 
-    /**
-     * Ejecuta la consulta a Pinecone.
-     */
     async _executeSemanticSearch(query, limit, target, namespace) {
         const host = this.pineconeHost;
         const key = this.pineconeKey;
         const activeNamespace = this.normalizeNamespace(namespace);
 
         if (!host || !key) {
-            console.warn(`⚠️ [RagService] PINECONE_HOST o PINECONE_API_KEY no configurados. Omitiendo búsqueda vectorial.`);
+            console.warn('⚠️ [RagService] PINECONE_HOST o PINECONE_API_KEY no configurados. Omitiendo búsqueda vectorial.');
             return this._formatResults([], activeNamespace);
         }
 
@@ -239,7 +228,7 @@ class RagService {
             if (!vector) return this._formatResults([], activeNamespace);
 
             const response = await axios.post(`https://${host}/query`, {
-                vector: vector,
+                vector,
                 topK: limit,
                 includeMetadata: true,
                 namespace: activeNamespace
@@ -249,7 +238,6 @@ class RagService {
             });
 
             const matches = response.data.matches || [];
-            // Filtrar fragmentos con score irrelevante si el score existe
             const validMatches = matches.filter(m => (m.score === undefined || m.score === null || m.score >= 0.35));
 
             const results = validMatches.map(m => ({
@@ -258,7 +246,6 @@ class RagService {
                 score: m.score
             }));
 
-            console.log(`✨ Pinecone [${activeNamespace}]: ${results.length} fragmentos recuperados (filtrados de ${matches.length}).`);
             const formatted = this._formatResults(results, activeNamespace);
             if (this._searchCache.size >= MAX_SEARCH_CACHE_SIZE && !this._searchCache.has(searchCacheKey)) {
                 const oldestKey = this._searchCache.keys().next().value;
@@ -272,25 +259,21 @@ class RagService {
         }
     }
 
-    /**
-     * Formatea los resultados según el dominio extrayendo fuentes y páginas estructuradas.
-     */
     _formatResults(results, namespace) {
         const labels = {
-            'medicine': 'Fuente Médica Oficial (MINSA / GPC)',
-            'education': 'Biblioteca Magisterial Oficial (MINEDU / CNEB)'
+            medicine: 'Fuente Médica Oficial (MINSA / GPC)',
+            education: 'Biblioteca Magisterial Oficial (MINEDU / CNEB)'
         };
         const domainLabel = labels[namespace] || 'Biblioteca Especializada';
 
         if (!results || results.length === 0) {
-            const emptyResult = {
-                text: "",
-                contextText: "",
+            return {
+                text: '',
+                contextText: '',
                 sources: [],
                 matchesCount: 0,
-                toString() { return ""; }
+                toString() { return ''; }
             };
-            return emptyResult;
         }
 
         const seenSources = new Map();
@@ -301,7 +284,6 @@ class RagService {
             const rawContent = (res.content || '').trim();
             if (!rawContent) return;
 
-            // Deduplicar fragmentos con contenido sustancialmente idéntico
             const contentHash = rawContent.substring(0, 120);
             if (seenContents.has(contentHash)) return;
             seenContents.add(contentHash);
@@ -313,12 +295,11 @@ class RagService {
                 : null;
             const pageStr = pageNum ? ` (Pág. ${pageNum})` : '';
 
-            // Agrupar fuentes únicas estructuradas
             const sourceKey = `${title}|${pageNum || '0'}`;
             if (!seenSources.has(sourceKey)) {
                 seenSources.set(sourceKey, {
                     fuente: title,
-                    title: title,
+                    title,
                     pagina: pageNum || 'No especificada',
                     page: pageNum,
                     source: res.metadata?.source || null,
@@ -333,15 +314,13 @@ class RagService {
         const formattedText = formattedChunks.join('\n');
         const uniqueSources = Array.from(seenSources.values());
 
-        const resultObj = {
+        return {
             text: formattedText,
             contextText: formattedText,
             sources: uniqueSources,
             matchesCount: formattedChunks.length,
             toString() { return formattedText; }
         };
-
-        return resultObj;
     }
 }
 

@@ -11,7 +11,6 @@ class UserRepository {
         const user = new User(
             row.id,
             row.email,
-            row.password_hash,
             row.role,
             row.name,
             row.subscription_status,
@@ -22,7 +21,6 @@ class UserRepository {
             row.subscription_expires_at,
             row.daily_simulator_usage,
             row.daily_ai_usage,
-            0, // daily_arena_usage removed
             row.last_usage_reset,
             row.last_name_change_at,
             row.monthly_flashcards_usage,
@@ -313,14 +311,11 @@ class UserRepository {
 
     async create(userData) {
         const { email, name, role = 'student', id: externalId = null, avatar_url = null } = userData;
-
-        // Placeholder criptográfico ligero (sin bloqueo CPU de bcrypt, dado que el login es OAuth/Supabase)
-        const passwordHash = `oauth_sha256_${crypto.createHash('sha256').update(crypto.randomBytes(32)).digest('hex')}`;
         const id = externalId || crypto.randomUUID();
 
         try {
-            const queryText = 'SELECT * FROM sp_register_user($1, $2, $3, $4, $5, $6)';
-            const values = [id, name, email.toLowerCase(), passwordHash, role, avatar_url];
+            const queryText = 'SELECT * FROM sp_register_user($1, $2, $3, $4, $5)';
+            const values = [id, name, email.toLowerCase(), role, avatar_url];
             const res = await db.query(queryText, values);
 
             if (res.rows.length > 0) return this._mapRowToUser(res.rows[0]);
@@ -329,8 +324,8 @@ class UserRepository {
                 console.warn('⚠️ sp_register_user no encontrada. Usando SQL manual con resolución de conflictos...');
 
                 const manualQuery = `
-                    INSERT INTO public.users (id, name, email, password_hash, role, avatar_url, subscription_status, subscription_tier, usage_count, max_free_limit, last_usage_reset, last_free_renewal, updated_at)
-                    VALUES ($1, $2, $3, $4, $5, $6, 'pending', 'free', 0, 10, CURRENT_DATE, NOW(), NOW())
+                    INSERT INTO public.users (id, name, email, role, avatar_url, subscription_status, subscription_tier, usage_count, max_free_limit, last_usage_reset, last_free_renewal, updated_at)
+                    VALUES ($1, $2, $3, $4, $5, 'pending', 'free', 0, 10, CURRENT_DATE, NOW(), NOW())
                     ON CONFLICT (email) 
                     DO UPDATE SET 
                         id = EXCLUDED.id,
@@ -343,7 +338,7 @@ class UserRepository {
                         updated_at = NOW()
                     RETURNING *;
                 `;
-                const manualRes = await db.query(manualQuery, [id, name, email.toLowerCase(), passwordHash, role, avatar_url]);
+                const manualRes = await db.query(manualQuery, [id, name, email.toLowerCase(), role, avatar_url]);
                 return this._mapRowToUser(manualRes.rows[0]);
             }
 
@@ -451,20 +446,11 @@ class UserRepository {
                     await client.query('DELETE FROM user_question_history WHERE user_id = $1', [id]);
                     await client.query('DELETE FROM user_simulator_preferences WHERE user_id = $1', [id]);
 
-                    // 3. Eliminar bibliotecas guardadas y notas del usuario
-                    await client.query('DELETE FROM user_book_library WHERE user_id = $1', [id]);
-                    await client.query('DELETE FROM user_course_library WHERE user_id = $1', [id]);
+                    // 3. Eliminar notas y eventos de pago del usuario
                     await client.query('DELETE FROM user_notes WHERE user_id = $1', [id]);
-
-                    // 4. Eliminar historial de búsqueda y eventos de pago (tabla feedback obsoleta removida para no abortar la transacción 25P02)
-                    await client.query('DELETE FROM search_history WHERE user_id = $1', [id]);
                     await client.query('DELETE FROM payment_events WHERE user_id = $1', [id]);
 
-                    // 5. Anonimizar analíticas históricas
-                    await client.query('UPDATE page_views SET user_id = NULL WHERE user_id = $1', [id]);
-                    await client.query('UPDATE web_traffic SET user_id = NULL WHERE user_id = $1', [id]);
-
-                    // 6. Eliminar el registro maestro del usuario
+                    // 4. Eliminar el registro maestro del usuario
                     const { rowCount } = await client.query('DELETE FROM users WHERE id = $1', [id]);
 
                     await client.query('COMMIT');
@@ -490,13 +476,8 @@ class UserRepository {
         await db.query('DELETE FROM quiz_history WHERE user_id = $1', [id]).catch(() => {});
         await db.query('DELETE FROM user_question_history WHERE user_id = $1', [id]).catch(() => {});
         await db.query('DELETE FROM user_simulator_preferences WHERE user_id = $1', [id]).catch(() => {});
-        await db.query('DELETE FROM user_book_library WHERE user_id = $1', [id]).catch(() => {});
-        await db.query('DELETE FROM user_course_library WHERE user_id = $1', [id]).catch(() => {});
         await db.query('DELETE FROM user_notes WHERE user_id = $1', [id]).catch(() => {});
-        await db.query('DELETE FROM search_history WHERE user_id = $1', [id]).catch(() => {});
         await db.query('DELETE FROM payment_events WHERE user_id = $1', [id]).catch(() => {});
-        await db.query('UPDATE page_views SET user_id = NULL WHERE user_id = $1', [id]).catch(() => {});
-        await db.query('UPDATE web_traffic SET user_id = NULL WHERE user_id = $1', [id]).catch(() => {});
         const { rowCount } = await db.query('DELETE FROM users WHERE id = $1', [id]);
         if (rowCount === 0) throw new Error(`Usuario no encontrado.`);
         return { success: true };

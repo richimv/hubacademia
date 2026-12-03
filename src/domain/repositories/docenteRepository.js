@@ -398,28 +398,6 @@ class DocenteRepository {
         );
         return rows[0];
     }
-
-    async getLeaderboard() {
-        const query = `
-            WITH RankedScores AS (
-                SELECT 
-                    u.name,
-                    qs.score,
-                    qs.topic,
-                    qs.difficulty,
-                    qs.created_at,
-                    ROW_NUMBER() OVER(PARTITION BY qs.user_id ORDER BY qs.score DESC) as rn
-                FROM quiz_history qs
-                JOIN users u ON qs.user_id = u.id
-                WHERE qs.target IN ('NOMBRAMIENTO', 'ASCENSO', 'ACCESO_CARGOS')
-            )
-            SELECT * FROM RankedScores WHERE rn = 1
-            ORDER BY score DESC
-            LIMIT 10;
-        `;
-        const result = await db.query(query);
-        return result.rows;
-    }
 }
 
 module.exports = new DocenteRepository();

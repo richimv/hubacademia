@@ -6,7 +6,7 @@ const db = require('../../src/infrastructure/database/db');
 jest.mock('../../src/domain/repositories/flashcardRepository');
 jest.mock('../../src/infrastructure/database/db');
 
-describe('Deck Idiomas Category, Security & IDOR Protection', () => {
+describe('Deck Categories, Security & IDOR Protection', () => {
     let mockReq;
     let mockRes;
 
@@ -24,26 +24,25 @@ describe('Deck Idiomas Category, Security & IDOR Protection', () => {
         };
     });
 
-    describe('Idiomas Category Normalization & Community Filtering', () => {
-        it('should recognize and preserve "Idiomas" category in deckController', () => {
-            const normalized = deckController._normalizeCategory('Idiomas');
-            expect(normalized).toBe('Idiomas');
+    describe('Category Normalization & Community Filtering (No Idiomas)', () => {
+        it('should preserve active categories (General, Medicina, Educación) and fallback retired Idiomas/unknown to General', () => {
+            expect(deckController._normalizeCategory('General')).toBe('General');
+            expect(deckController._normalizeCategory('Medicina')).toBe('Medicina');
+            expect(deckController._normalizeCategory('Educación')).toBe('Educación');
+            expect(deckController._normalizeCategory('Idiomas')).toBe('General');
+            expect(deckController._normalizeCategory('InvalidCategory<script>')).toBe('General');
         });
 
-        it('should fallback to "General" for unknown or malicious categories', () => {
-            const normalized = deckController._normalizeCategory('InvalidCategory<script>');
-            expect(normalized).toBe('General');
-        });
-
-        it('should allow fetching public decks filtered specifically by "Idiomas"', async () => {
-            mockReq.query = { page: '1', limit: '20', category: 'Idiomas' };
+        it('should allow fetching public decks filtered by an active category', async () => {
+            mockReq.query = { page: '1', limit: '20', category: 'Medicina' };
             const mockDecks = [
-                { id: 'deck-lang-1', name: 'Inglés Médico B2', category: 'Idiomas', is_public: true }
+                { id: 'deck-med-1', name: 'Cardiología SERUMS', category: 'Medicina', is_public: true }
             ];
             trainingRepository.getPublicDecks.mockResolvedValue(mockDecks);
 
             await deckController.getPublicDecks(mockReq, mockRes);
 
+            expect(trainingRepository.getPublicDecks).toHaveBeenCalledWith(1, 20, 'Medicina', 'user-alice');
             expect(mockRes.json).toHaveBeenCalledWith({ success: true, decks: mockDecks });
         });
     });
@@ -119,8 +118,8 @@ describe('Deck Idiomas Category, Security & IDOR Protection', () => {
         });
     });
 
-    describe('Clone Deck Category Preservation', () => {
-        it('DeckService.cloneDeck should preserve the original deck category using flashcardRepository without copying legacy guide descriptions', async () => {
+    describe('Clone Deck Category Preservation & Media Cleanup', () => {
+        it('DeckService.cloneDeck should preserve the original deck category using flashcardRepository', async () => {
             trainingRepository.runInTransaction.mockImplementation(async (work) => work(null));
             trainingRepository.lockUserForClone.mockResolvedValue({
                 id: 'user-alice',
@@ -138,16 +137,16 @@ describe('Deck Idiomas Category, Security & IDOR Protection', () => {
             });
             trainingRepository.getPublicDeckForClone.mockResolvedValue({
                 id: 'public-deck-1',
-                name: 'Vocabulario Italiano',
-                icon: 'fas fa-language',
-                color: '#a78bfa',
-                category: 'Idiomas'
+                name: 'Cardiología Esencial',
+                icon: 'fas fa-heartbeat',
+                color: '#0d9488',
+                category: 'Medicina'
             });
             trainingRepository.hasUserClonedDeck.mockResolvedValue(false);
             trainingRepository.createDeck.mockResolvedValue({
                 id: 'cloned-deck-id',
-                name: 'Vocabulario Italiano (Clon)',
-                category: 'Idiomas',
+                name: 'Cardiología Esencial (Clon)',
+                category: 'Medicina',
                 is_public: false,
                 cloned_from_id: 'public-deck-1'
             });
@@ -159,16 +158,16 @@ describe('Deck Idiomas Category, Security & IDOR Protection', () => {
             expect(db.query).not.toHaveBeenCalled();
             expect(trainingRepository.createDeck).toHaveBeenCalledWith(
                 'user-alice',
-                'Vocabulario Italiano (Clon)',
+                'Cardiología Esencial (Clon)',
                 'USER',
                 'MANUAL',
-                'fas fa-language',
+                'fas fa-heartbeat',
                 null,
-                '#a78bfa',
-                'Idiomas',
+                '#0d9488',
+                'Medicina',
                 { isPublic: false, clonedFromId: 'public-deck-1', client: null }
             );
-            expect(result.deck.category).toBe('Idiomas');
+            expect(result.deck.category).toBe('Medicina');
             expect(result.dailyClonesUsed).toBe(3);
             expect(result.dailyCloneLimit).toBe(5);
         });
@@ -182,64 +181,24 @@ describe('Deck Idiomas Category, Security & IDOR Protection', () => {
             expect(trainingRepository.isMediaInUse).toHaveBeenCalledWith('flashcards/sample.webp');
             expect(db.query).not.toHaveBeenCalled();
         });
-    });
 
-    describe('Audio Voices & Media Cleanup', () => {
-        it('ttsService.js should configure studio-grade human voices for Spanish and support Italian', async () => {
-            const ttsService = require('../../src/domain/services/ttsService');
-            const voiceES = await ttsService.resolveVoiceName('es-ES');
-            const voiceUS = await ttsService.resolveVoiceName('es-US');
-            const voiceIT = await ttsService.resolveVoiceName('it-IT');
-            expect(voiceES).toBe('es-ES-Studio-C');
-            expect(voiceUS).toBe('es-US-Studio-B');
-            expect(voiceIT).toBe('it-IT-Neural2-A');
-        });
-
-        it('deckController.js should clean orphan media (images and audios) safely via _cleanOrphanMedia', async () => {
-            const DeckController = require('../../src/application/controllers/deckController');
-            const DeckService = require('../../src/domain/services/deckService');
+        it('deckController.js should clean orphan media images safely via _cleanOrphanMedia', async () => {
             const mediaController = require('../../src/application/controllers/mediaController');
 
             const isMediaInUseSpy = jest.spyOn(DeckService, 'isMediaInUse').mockImplementation(async (url) => {
-                return url === 'shared.webp'; // 'shared.webp' is in use, 'orphan.mp3' is not
+                return url === 'flashcards/shared.webp';
             });
             const deleteFileSpy = jest.spyOn(mediaController, 'deleteFile').mockResolvedValue(true);
 
-            await DeckController._cleanOrphanMedia(['shared.webp', 'orphan.mp3', 'orphan.mp3', null, '']);
+            await deckController._cleanOrphanMedia(['flashcards/shared.webp', 'flashcards/orphan.webp', 'flashcards/orphan.webp', null, '']);
 
-            expect(isMediaInUseSpy).toHaveBeenCalledWith('shared.webp');
-            expect(isMediaInUseSpy).toHaveBeenCalledWith('orphan.mp3');
+            expect(isMediaInUseSpy).toHaveBeenCalledWith('flashcards/shared.webp');
+            expect(isMediaInUseSpy).toHaveBeenCalledWith('flashcards/orphan.webp');
             expect(deleteFileSpy).toHaveBeenCalledTimes(1);
-            expect(deleteFileSpy).toHaveBeenCalledWith('orphan.mp3');
+            expect(deleteFileSpy).toHaveBeenCalledWith('flashcards/orphan.webp');
 
             isMediaInUseSpy.mockRestore();
             deleteFileSpy.mockRestore();
-        });
-
-        it('ttsService.synthesize should respect { cache: false } and not save to tts_cache in GCS', async () => {
-            const ttsService = require('../../src/domain/services/ttsService');
-            const saveSpy = jest.fn().mockResolvedValue(true);
-            const fileMock = {
-                exists: jest.fn().mockResolvedValue([false]),
-                save: saveSpy
-            };
-            const bucketMock = {
-                file: jest.fn().mockReturnValue(fileMock)
-            };
-            const originalBucket = ttsService.storage.bucket;
-            ttsService.storage.bucket = jest.fn().mockReturnValue(bucketMock);
-
-            const synthesizeSpeechSpy = jest.spyOn(ttsService.client, 'synthesizeSpeech').mockResolvedValue([{
-                audioContent: Buffer.from('fake-mp3-data')
-            }]);
-
-            const buffer = await ttsService.synthesize('Test without cache', 'es-ES', { cache: false });
-
-            expect(buffer).toEqual(Buffer.from('fake-mp3-data'));
-            expect(saveSpy).not.toHaveBeenCalled();
-
-            ttsService.storage.bucket = originalBucket;
-            synthesizeSpeechSpy.mockRestore();
         });
     });
 });

@@ -6,30 +6,20 @@ const { buildQuizTutorPrompt } = require('../../domain/prompts/chatPrompts');
 const { isValidUsageColumn } = require('../../domain/utils/securityUtils');
 
 class ChatController {
-    constructor(chatService, analyticsService, usageService = null, platformSupportService = null) {
-        console.log('🔄 Inicializando ChatController...');
-        this.analyticsService = analyticsService;
+    constructor(usageService = null, platformSupportService = null) {
         this.usageService = usageService || new UsageService();
-        this.chatService = chatService;
         this.platformSupportService = platformSupportService;
-        console.log('✅ ChatController inicializado correctamente');
-
-        // Bindeo explícito para mantener el contexto
         this.processMessage = this.processMessage.bind(this);
-        this.trainModel = this.trainModel.bind(this);
     }
 
     /**
-     * Procesa un mensaje del usuario, lo clasifica, obtiene una respuesta de la IA
-     * o devuelve respuestas estáticas de alta velocidad para preguntas frecuentes.
+     * Procesa un mensaje del usuario para el soporte de plataforma, tutor de simulador o tutor de flashcards.
      */
     async processMessage(req, res) {
         try {
-            console.log('💬 ChatController.processMessage iniciado');
-
             const { message, context, resourceContext = null } = req.body;
             let { conversationId } = req.body;
-            const userId = req.user ? req.user.id : null; // Soporte para visitantes no autenticados
+            const userId = req.user ? req.user.id : null;
 
             if (typeof message !== 'string' || message.trim() === '') {
                 return res.status(400).json({ error: 'El mensaje no puede estar vacío' });
@@ -37,8 +27,6 @@ class ChatController {
 
             const isQuizTutor = context && context.type === 'quiz_tutor';
             const isFlashcardTutor = context && context.type === 'flashcard_tutor';
-
-            // Public company support has its own provider; academic tutors retain Vertex AI.
             const isGeneralChat = !isQuizTutor && !isFlashcardTutor;
 
             if (isGeneralChat) {
@@ -57,11 +45,9 @@ class ChatController {
                 });
             }
 
-            console.log('⚡ MODO EFÍMERO: Procesando mensaje en memoria de sesión.');
             conversationId = conversationId || 'ephemeral';
             const conversationHistory = req.body.history || [];
 
-            // Determinar especialización final y examen objetivo
             let finalSpecialization;
             if (isFlashcardTutor) {
                 finalSpecialization = 'flashcard_tutor';
@@ -74,17 +60,14 @@ class ChatController {
             // RAG solo se activa si req.useRag fue evaluado como true en checkLimitsMiddleware (exclusivo para Quiz Tutor)
             const hasRAGAccess = isQuizTutor ? (req.useRag === true) : false;
 
-            // ✅ INYECCIÓN DE CONTEXTO PARA TUTOR DE FLASHCARDS (Multidisciplinario y Especializado)
             let processedMessage = message;
-            if (context && context.type === 'flashcard_tutor') {
+            if (isFlashcardTutor) {
                 const deckCategory = context.deckCategory || 'General';
                 const deckName = context.deckName || 'Mazo de Estudio';
                 const topic = context.topic || 'General';
                 const front = context.front || 'Sin texto';
                 const back = context.back || 'Sin texto';
                 const hasImages = (context.imageUrl || context.explanationImageUrl) ? 'Sí (imágenes disponibles en la tarjeta)' : 'No';
-                const hasAudio = (context.audioUrlFront || context.audioUrlBack) ? 'Sí (audio disponible en la tarjeta)' : 'No';
-                const isListeningMode = (context.hideTextFront || context.hideTextBack) ? 'Sí (modo de ocultación de texto activo)' : 'No';
 
                 let visualSection = '';
                 if (context.imageUrl) {
@@ -94,7 +77,7 @@ class ChatController {
                     visualSection += `\n- IMAGEN DEL REVERSO / EXPLICACIÓN: ${context.explanationImageUrl}`;
                 }
 
-                const tutorInstruction = `[MODO: TUTOR ACADÉMICO MULTIDISCIPLINARIO DE FLASHCARDS]
+                processedMessage = `[MODO: TUTOR ACADÉMICO MULTIDISCIPLINARIO DE FLASHCARDS]
 Eres un tutor y mentor senior en Hub Academia, experto en la disciplina de **${deckCategory}**.
 El estudiante está repasando sus tarjetas mnemotécnicas y tiene una duda específica.
 
@@ -107,8 +90,6 @@ ${front}
 - REVERSO DE LA TARJETA (Respuesta / Fundamento Doctrinal / Explicación):
 ${back}
 - RECURSOS VISUALES: ${hasImages}${visualSection}
-- RECURSOS DE AUDIO: ${hasAudio}
-- MODO ESCUCHA/OCULTACIÓN: ${isListeningMode}
 
 DIRECTRICES DE RESPUESTA:
 1. Adopta de inmediato la mentalidad, terminología y rigor técnico de la disciplina correspondiente (${deckCategory}). Por ejemplo:
@@ -118,17 +99,13 @@ DIRECTRICES DE RESPUESTA:
    - Si es **Tecnología / Programación**: Explica con rigor técnico de computación, algoritmos, arquitectura de software, redes, bases de datos, ciberseguridad o conceptos de IA, con ejemplos de código limpio cuando aplique.
    - Si es otra materia (**Matemáticas, Historia, Ciencias**): Utiliza el marco teórico y analítico exacto de la materia.
 2. Explica con claridad pedagógica y expande el concepto para consolidar el aprendizaje significativo.
-3. 🚨 PROHIBICIÓN ESTRICTA: NO hagas referencias a "consultas médicas", "normas de salud", "cursos de la plataforma" o temas no relacionados a menos que la tarjeta sea explícitamente de esa materia.
+3. 🚨 PROHIBICIÓN ESTRICTA: NO hagas referencias a "consultas médicas", "normas de salud" o temas no relacionados a menos que la tarjeta sea explícitamente de esa materia.
 
 PREGUNTA DEL ESTUDIANTE:
 ${message}`;
-
-                processedMessage = tutorInstruction;
-                console.log(`🧠 [FlashcardTutor] Contexto inyectado para área: ${deckCategory} | Mazo: ${deckName}`);
             }
 
-            // ✅ INYECCIÓN DE CONTEXTO PARA TUTOR DE SIMULADOR DE EXAMEN (Quiz Tutor)
-            if (context && context.type === 'quiz_tutor') {
+            if (isQuizTutor) {
                 const built = buildQuizTutorPrompt({
                     context,
                     message,
@@ -136,15 +113,10 @@ ${message}`;
                     targetExam
                 });
                 processedMessage = built.tutorInstruction;
-                console.log(`🧠 Quiz Tutor Context Injected | Exam: ${built.target} (${built.career}) | Domain: ${built.examDomain} | Options: ${built.optionsCount}`);
             }
 
-            // --- ✅ FASE III: PROCESAMIENTO IA (V6 - TutorAiService) ---
             let aiResult;
             try {
-                console.log(`🤖 Generando respuesta V6. RAG: ${hasRAGAccess}. Tier: ${req.userTier}. Spec: ${finalSpecialization}. Target: ${targetExam}`);
-
-                // Llamada al servicio especializado con el mensaje procesado
                 aiResult = await TutorAiService.handleChat(processedMessage, conversationHistory, {
                     rawUserMessage: message,
                     target: targetExam,
@@ -152,13 +124,10 @@ ${message}`;
                     category: (context && context.deckCategory) || null,
                     userTier: req.userTier,
                     namespace: (finalSpecialization === 'medicine' || finalSpecialization === 'education') ? finalSpecialization : 'general',
-                    resourceContext: resourceContext, // ✅ Pasar el contexto del recurso cargado al servicio IA
-                    context: context, // ✅ Pasar el contexto estructurado de reactivo o flashcard para resolución multimodal
+                    resourceContext,
+                    context,
                     useRag: hasRAGAccess
                 });
-
-                // TutorAiService ya devuelve { intencion, respuesta, sugerencias } parseados
-
             } catch (aiError) {
                 console.error('❌ ERROR CRÍTICO llamando a TutorAiService:', aiError);
                 return res.status(500).json({ error: 'El servicio de IA no está disponible' });
@@ -166,50 +135,32 @@ ${message}`;
 
             const response = await this.enrichResponse(message, aiResult);
 
-            // 4. Modo Efímero: Los mensajes nunca se persisten en base de datos.
-            const botMessage = { id: 'temp' };
-
-            // 5. PRIVACIDAD TOTAL: Las consultas de los usuarios en los chats (Quiz Tutor, Flashcards y General)
-            // son estrictamente confidenciales y NUNCA se registran en search_history ni analíticas de búsqueda.
-            // Únicamente se registran las búsquedas explícitas realizadas en la barra de Mi Biblioteca (searchService).
-
-            // 6. ACTUALIZAR LÍMITES DE USO IA (Solo si aplica cobro y hay usuario autenticado)
             if (userId && req.usageType) {
                 try {
                     if (req.usageType === 'usage_count') {
                         const cost = req.cost || 1;
                         await this.usageService.checkAndIncrementUsage(userId, cost);
-                        console.log(`📉 Límite de usage_count incrementado (+${cost}) para usuario ${userId}.`);
                     } else if (isValidUsageColumn(req.usageType)) {
                         const updates = [this.usageService.incrementUsageColumn(userId, req.usageType, 1)];
                         if (req.incrementRag) {
                             updates.push(this.usageService.incrementUsageColumn(userId, 'daily_rag_usage', 1));
                         }
                         await Promise.all(updates);
-                        if (req.incrementRag) {
-                            console.log(`📉 Límite de ${req.usageType} (+1) y daily_rag_usage (+1) incrementado para usuario ${userId}.`);
-                        } else {
-                            console.log(`📉 Límite de ${req.usageType} (+1) incrementado para usuario ${userId}.`);
-                        }
                     }
                 } catch (limitErr) {
-                    console.error("⚠️ No se pudo actualizar el límite del usuario:", limitErr.message);
+                    console.error('⚠️ No se pudo actualizar el límite del usuario:', limitErr.message);
                 }
             }
 
-            console.log('✅ Respuesta generada exitosamente');
-
-            res.json({
+            return res.json({
                 ...response,
-                // Devolver siempre el ID de la conversación efímera
-                conversationId: conversationId,
-                messageId: botMessage.id,
+                conversationId,
+                messageId: 'temp',
                 timestamp: new Date().toISOString()
             });
-
         } catch (error) {
             console.error('❌ Error en ChatController.processMessage:', error);
-            res.status(500).json({
+            return res.status(500).json({
                 error: 'Error al procesar el mensaje',
                 respuesta: 'Lo siento, hubo un error al procesar tu mensaje. Por favor, intenta nuevamente.'
             });
@@ -217,18 +168,12 @@ ${message}`;
     }
 
     async enrichResponse(userMessage, llmResult) {
-        // La respuesta principal ya viene del LLM.
-        // Esta función ahora propaga metadatos RAG (citas con página), fuentes, sugerencias y thoughtSignature.
         const { intencion, confianza, respuesta, idioma_detectado, citas, sources, ragSources, contextUsed, thoughtSignature } = llmResult;
-        console.log('🎯 Generando respuesta contextual para:', intencion);
-
-        let enrichedResponse = respuesta;
-
         const isRagActive = Boolean(contextUsed && Array.isArray(citas) && citas.length > 0);
         return {
             intencion,
             confianza: confianza || 0.85,
-            respuesta: enrichedResponse,
+            respuesta,
             citas: isRagActive ? citas : [],
             sources: isRagActive ? (sources || null) : null,
             ragSources: isRagActive ? (Array.isArray(ragSources) ? ragSources : []) : [],
@@ -245,45 +190,21 @@ ${message}`;
         }
 
         const predefinedSuggestions = {
-            'solicitar_material': [
-                "Ver libros del curso",
-                "Buscar papers clave"
+            duda_teorica: [
+                'Dame un ejemplo práctico',
+                '¿Por qué las otras opciones se descartan?'
             ],
-            'duda_teorica': [
-                "Dame ejemplos",
-                "¿Qué libros hablan de esto?"
-            ],
-            'consulta_evaluacion': [
-                "¿Qué temas entran?",
-                "Ver fechas importantes"
-            ],
-            'consulta_administrativa': [
-                "Ver fechas de matrícula",
-                "Contactar soporte"
+            consulta_evaluacion: [
+                '¿Cuál es la clave normativa?',
+                'Resúmeme el criterio principal'
             ]
         };
-        // Fallback general más útil y seguro
         return predefinedSuggestions[intencion] || [
-            "Quiero saber más",
-            "Dame un ejemplo",
-            "¿Cómo puedo aplicar esto?"
+            'Quiero saber más',
+            'Dame un ejemplo',
+            '¿Cómo puedo aplicar esto?'
         ];
-    }
-
-    async trainModel(req, res) {
-        try {
-            console.log('🎯 Solicitado re-entrenamiento del modelo...');
-            const MLService = require('../../domain/services/mlService');
-            const result = await MLService.trainModel();
-            res.json(result);
-        } catch (error) {
-            console.error('❌ Error entrenando modelo:', error);
-            res.status(500).json({
-                error: 'Error entrenando el modelo',
-                detalles: error.message
-            });
-        }
     }
 }
 
-module.exports = ChatController; // ✅ CORRECCIÓN: Exportar la clase, no la instancia.
+module.exports = ChatController;

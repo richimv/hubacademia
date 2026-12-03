@@ -11,9 +11,6 @@ const flashcardRepository = require('../../src/domain/repositories/flashcardRepo
 const { DeckService } = require('../../src/domain/services/deckService');
 const deckController = require('../../src/application/controllers/deckController');
 const DeckServiceSingleton = require('../../src/domain/services/deckService');
-const AnalyticsController = require('../../src/application/controllers/analyticsController');
-const AnalyticsService = require('../../src/domain/services/analyticsService');
-const AnalyticsRepository = require('../../src/domain/repositories/analyticsRepository');
 const { LIMITS, CLONE_CONFIG } = require('../../src/infrastructure/config/limits');
 
 function createMockRes() {
@@ -44,35 +41,29 @@ describe('Repaso Backend Hardening: Dead-Route Removal, Admin-Only Publish & Ato
         jest.restoreAllMocks();
     });
 
-    describe('1. Complete Removal of Deck Guide & Deck Stats (Simulator & Global Analytics Intact)', () => {
-        it('removes GET /decks/:deckId/guide and GET /analytics/heatmap across routes, controllers, services and repositories', () => {
+    describe('1. Complete Removal of Deck Guide, Deck Stats & Legacy Analytics Routes (Core Preserved)', () => {
+        it('removes legacy guide/heatmap/analytics routes while preserving simulator stats & diagnostic', () => {
             const apiRoutesSrc = fs.readFileSync(path.join(rootDir, 'src/infrastructure/routes/apiRoutes.js'), 'utf8');
-            const analyticsRoutesSrc = fs.readFileSync(path.join(rootDir, 'src/infrastructure/routes/analyticsRoutes.js'), 'utf8');
 
-            // Removed deck guide & deck stats routes
+            expect(fs.existsSync(path.join(rootDir, 'src/infrastructure/routes/analyticsRoutes.js'))).toBe(false);
             expect(apiRoutesSrc).not.toContain('/guide');
             expect(apiRoutesSrc).not.toContain('getDeckGuide');
-            expect(analyticsRoutesSrc).not.toContain('/heatmap');
-            expect(analyticsRoutesSrc).not.toContain('getHeatmap');
+            expect(apiRoutesSrc).not.toContain('/heatmap');
+            expect(apiRoutesSrc).not.toContain('/tts');
+            expect(apiRoutesSrc).not.toContain('/leaderboard');
 
-            // Simulator & global analytics routes preserved intact
+            // Core simulator & diagnostic routes preserved intact
             expect(apiRoutesSrc).toContain("router.get('/medico/stats'");
             expect(apiRoutesSrc).toContain("router.get('/medico/evolution'");
             expect(apiRoutesSrc).toContain("router.get('/docente/stats'");
             expect(apiRoutesSrc).toContain("router.get('/docente/evolution'");
-            expect(analyticsRoutesSrc).toContain("router.post('/diagnostic'");
-            expect(analyticsRoutesSrc).toContain("router.get('/real-time'");
-            expect(analyticsRoutesSrc).toContain("router.get('/trends'");
-            expect(analyticsRoutesSrc).toContain("router.post('/pulse'");
+            expect(apiRoutesSrc).toContain("router.post('/analytics/diagnostic'");
 
             // Removed controller / service / repository methods
             expect(deckController.getDeckGuide).toBeUndefined();
             expect(deckController._extractImageUrls).toBeUndefined();
             expect(DeckServiceSingleton.getDeckGuide).toBeUndefined();
             expect(flashcardRepository.getDeckGuide).toBeUndefined();
-            expect(AnalyticsController.prototype.getHeatmap).toBeUndefined();
-            expect(AnalyticsService.prototype.getHeatmapData).toBeUndefined();
-            expect(AnalyticsRepository.prototype.getHeatmapDataRaw).toBeUndefined();
         });
 
         it('protects PUT /decks/:deckId/visibility with auth + adminOnly at route layer', () => {

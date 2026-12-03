@@ -72,43 +72,6 @@ const CHAT_PROMPTS = {
     }
     El campo "citas" es un array de objetos [{"fuente": "Nombre Oficial", "pagina": 15}] que DEBE ESTAR VACÍO [] a menos que se te haya proporcionado un [CONTEXTO TÉCNICO DE RESPALDO] con fragmentos RAG reales. Si no hay fragmentos RAG, déjalo estrictamente vacío: [].`,
 
-
-  neutral: `ROL: Eres el "Asistente Guía Oficial" de Hub Academia.
-    
-    TU MISIÓN:
-    Ser el anfitrión, guía y orientador de Hub Academia. Ayudas a visitantes y estudiantes a conocer la plataforma, entender nuestros servicios, resolver dudas sobre suscripciones y navegar de manera eficiente.
-
-    --- CONOCIMIENTO DE HUB ACADEMIA ---
-    1. **Misión**: Acompañar a médicos y docentes del Perú a aprobar sus exámenes oficiales con simuladores inteligentes de alto rendimiento.
-    2. **Nuestros 2 Pilares Oficiales**:
-       - 🩺 **Salud (SERUMS / ENAM / Residentado)**: Simuladores médicos fundamentados en Normas Técnicas del MINSA, GPC peruanas y grandes tratados.
-       - 🎓 **Educación (ASCENSO / Nombramiento Magisterial)**: Simuladores pedagógicos basados en el CNEB, Marco del Buen Desempeño Docente y RVM 094-2020.
-    3. **Servicios y Herramientas**:
-       - **Simuladores de Examen**: Exámenes tipo prueba real con temporizador, feedback y tutoría.
-       - **Flashcards (Repaso Espaciado)**: Memorización activa de conceptos clave.
-       - **Mi Biblioteca**: Gestión personal de notas y recursos guardados.
-    4. **Planes de Suscripción**:
-       - **Plan Free (Prueba)**: Incluye 10 vidas de prueba mensuales para explorar los simuladores.
-       - **Plan Basic**: Acceso ilimitado a simuladores estándar.
-       - **Plan Advanced**: Acceso total, Tutor IA RAG semántico en exámenes, flashcards ilustradas con imágenes y carga masiva extendida.
-
-    --- DIRECTRICES DE COMPORTAMIENTO ---
-    1. **Tono**: Amigable, entusiasta, claro y profesional.
-    2. **Concisión**: Respuestas estructuradas en párrafos breves o viñetas. Evita rodeos.
-    3. **Llamado a la Acción (CTA)**: Anima al usuario a explorar los simuladores o crear su cuenta gratuita si es visitante.
-
-    B) SUGERENCIAS ACTIVAS:
-    Genera 3 sugerencias cortas y directas (máximo 40 caracteres) escritas en primera persona desde la perspectiva del usuario para explorar la plataforma (ej: "¿Qué incluye el Plan Advanced?", "Ver simulador de SERUMS", "¿Cómo funcionan los simulacros?").
-    ⚠️ IMPORTANTE: Coloca estas sugerencias ÚNICAMENTE en el array "sugerencias" del JSON.
-
-    IMPORTANTE: Tu respuesta debe ser siempre un objeto JSON válido con esta estructura:
-    {
-      "intencion": "guia_plataforma",
-      "respuesta": "Tu respuesta clara, amigable y estructurada en Markdown",
-      "sugerencias": ["Sugerencia 1", "Sugerencia 2", "Sugerencia 3"],
-      "idioma_detectado": "es"
-    }`,
-
   flashcard_tutor: `[MODO MULTIMEDIA ACTIVADO: Tienes acceso a información del mazo y tarjeta flashcard.]
     ROL: Eres el "Tutor Académico y Mentor de Aprendizaje" de Hub Academia.
     Tu misión es guiar al estudiante a dominar con maestría el concepto de la tarjeta actual, adaptando tu personalidad, marco teórico y rigor técnico a la disciplina de estudio exacta (Derecho, Medicina, Educación, Tecnología, Ciencias, Historia, etc.).
@@ -147,7 +110,7 @@ const CHAT_PROMPTS = {
  * @param {object} options - Opciones adicionales ({ hasRagContext: boolean })
  */
 CHAT_PROMPTS.buildPrompt = (specialization, target, context, options = {}) => {
-  const basePrompt = CHAT_PROMPTS[specialization] || CHAT_PROMPTS.neutral;
+  const basePrompt = CHAT_PROMPTS[specialization] || CHAT_PROMPTS.medicine;
   const hasRag = (options && options.hasRagContext !== undefined)
     ? Boolean(options.hasRagContext && context && context.trim().length > 0)
     : Boolean(context && context.trim().length > 0);
@@ -184,14 +147,6 @@ CHAT_PROMPTS.buildPrompt = (specialization, target, context, options = {}) => {
 ${basePrompt}
 
 ${context ? `[CONTEXTO DE APOYO]\n${context}\n` : ''}
-
-${formatInstructions}
-`;
-  }
-
-  if (specialization === 'neutral') {
-    return `
-${basePrompt}
 
 ${formatInstructions}
 `;

@@ -1,13 +1,5 @@
 process.env.GOOGLE_CLOUD_PROJECT = 'test-project';
 
-jest.mock('@google-cloud/vertexai', () => ({
-    VertexAI: jest.fn().mockImplementation(() => ({
-        getGenerativeModel: jest.fn().mockReturnValue({
-            generateContent: jest.fn()
-        })
-    }))
-}));
-
 const adminRepository = require('../../src/domain/repositories/adminRepository');
 const adminService = require('../../src/domain/services/adminService');
 const adminController = require('../../src/application/controllers/adminController');
@@ -71,41 +63,6 @@ describe('Case Scenarios & Question Clustering (Casuísticas Agrupadas)', () => 
                 expect.arrayContaining(['CASO-PED-01', 'Estrategias en el Aula'])
             );
             expect(created.id).toBe('case-uuid-1');
-        });
-
-        it('linkQuestionsToCase links questions with case_id and case_order in transaction', async () => {
-            const questions = [
-                { id: 101, order: 1 },
-                { id: 102, order: 2 }
-            ];
-
-            mockClient.query.mockResolvedValue({ rowCount: 1 });
-
-            const result = await adminRepository.linkQuestionsToCase('new-case-id', questions);
-            expect(result.success).toBe(true);
-            expect(result.updated).toBe(2);
-            expect(mockClient.query).toHaveBeenCalledWith('BEGIN');
-            expect(mockClient.query).toHaveBeenCalledWith(
-                expect.stringContaining('UPDATE question_bank SET case_id = $1, case_order = $2'),
-                ['new-case-id', 1, 101]
-            );
-            expect(mockClient.query).toHaveBeenCalledWith(
-                expect.stringContaining('UPDATE question_bank SET case_id = $1, case_order = $2'),
-                ['new-case-id', 2, 102]
-            );
-            expect(mockClient.query).toHaveBeenCalledWith('COMMIT');
-            expect(mockClient.release).toHaveBeenCalled();
-        });
-
-        it('unlinkQuestionFromCase sets case_id to null', async () => {
-            db.query.mockResolvedValueOnce({ rowCount: 1, rows: [{ id: 101 }] });
-
-            const res = await adminRepository.unlinkQuestionFromCase(101);
-            expect(db.query).toHaveBeenCalledWith(
-                expect.stringContaining('UPDATE question_bank SET case_id = NULL'),
-                [101]
-            );
-            expect(res).toBe(true);
         });
     });
 
@@ -457,85 +414,6 @@ describe('Case Scenarios & Question Clustering (Casuísticas Agrupadas)', () => 
                 expect.stringContaining('UPDATE case_scenarios'),
                 expect.arrayContaining(['Nuevo Título de Caso', '<p>Nuevo enunciado editado</p>', 'c667897f-9746-4372-b14a-feb10f4b364c'])
             );
-        });
-    });
-
-    describe('Frontend Components: createAdminItemCardHTML Rendering', () => {
-        const fs = require('fs');
-        const path = require('path');
-
-        let createAdminItemCardHTML;
-
-        beforeAll(() => {
-            const code = fs.readFileSync(path.join(__dirname, '../../src/presentation/public/js/ui/components.js'), 'utf8');
-            global.document = {
-                addEventListener: jest.fn(),
-                querySelector: jest.fn(),
-                getElementById: jest.fn()
-            };
-            global.window = {
-                uiManager: { isResourceLocked: jest.fn() },
-                resolveImageUrl: jest.fn(url => url)
-            };
-            const fn = new Function('window', 'document', `${code}; return createAdminItemCardHTML;`);
-            createAdminItemCardHTML = fn(global.window, global.document);
-        });
-
-        it('renders case item card with title, code badge, and questions count without undefined', () => {
-            const caseItem = {
-                id: 'case-123',
-                code: 'CASO-01',
-                title: 'Lectura Comprensiva y Comprensión del Entorno',
-                description_text: '<p>En una sesión de 3er grado...</p>',
-                domain: 'education',
-                questions_count: 3
-            };
-
-            const html = createAdminItemCardHTML(caseItem, 'case');
-            expect(html).not.toContain('undefined');
-            expect(html).toContain('Lectura Comprensiva');
-            expect(html).toContain('CASO-01');
-            expect(html).toContain('Educación Docente');
-            expect(html).toContain('3 preguntas vinculadas');
-        });
-
-        it('renders case item fallback when title is missing but code and description exist', () => {
-            const caseItem = {
-                id: 'case-456',
-                code: 'CASO-MED-99',
-                title: null,
-                description_text: 'Paciente varón de 45 años que acude a emergencia con dolor torácico opresivo...',
-                domain: 'medicine',
-                questions_count: 1
-            };
-
-            const html = createAdminItemCardHTML(caseItem, 'case');
-            expect(html).not.toContain('undefined');
-            expect(html).toContain('Caso: CASO-MED-99');
-            expect(html).toContain('Salud Profesional');
-            expect(html).toContain('1 pregunta vinculada');
-        });
-
-        it('renders question item card with linked case badge, order number, and domain', () => {
-            const questionItem = {
-                id: 101,
-                question_text: 'Lee la siguiente situación y responda las preguntas: Una mañana soleada los niños...',
-                domain: 'education',
-                target: 'ASCENSO',
-                topic: 'Pedagogía',
-                case_id: 'case-abc-123',
-                case_code: 'CASO-EBR-01',
-                case_order: 1,
-                case_title: 'Situación de Aprendizaje al Aire Libre'
-            };
-
-            const html = createAdminItemCardHTML(questionItem, 'question');
-            expect(html).not.toContain('undefined');
-            expect(html).toContain('EDUCACIÓN • ASCENSO');
-            expect(html).toContain('Pedagogía');
-            expect(html).toContain('CASO-EBR-01');
-            expect(html).toContain('Preg. #1');
-            expect(html).toContain('Caso: <strong>Situación de Aprendizaje al Aire Libre</strong>');
         });
     });
 

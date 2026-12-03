@@ -316,10 +316,6 @@ class MedicoService {
     packExamQuestions(rawBankQuestions, limit, activeAreas = [], _isDefault = true) {
         return packExamQuestions(rawBankQuestions, limit, activeAreas);
     }
-
-    async getLeaderboard() {
-        return await medicoRepository.getLeaderboard();
-    }
 }
 
 module.exports = new MedicoService();
