@@ -1,44 +1,298 @@
-const ADMIN_RESOURCE_TYPES = Object.freeze([{id:'book',name:'Libro'},{id:'paper',name:'Paper / investigación'},{id:'noticia',name:'Noticia'},{id:'norma',name:'Norma'},{id:'guia',name:'Guía'},{id:'video',name:'Video'},{id:'other',name:'Imagen u otro recurso'}]);
+/**
+ * admin.js
+ * Capa de Presentación - Panel de Gestión Minimalista de Hub Academia.
+ *
+ * Dominios operativos activos:
+ *  1. Preguntas y Casuísticas (CRUD, importación JSON/Excel, imágenes TinyMCE)
+ *  2. Boletín IA (CRUD exclusivo para 'noticia' y 'paper' con publish_in_bulletin = true)
+ *  3. Usuarios y Planes (CRUD de alumnos y administradores, gestión de suscripciones)
+ */
+
+const ADMIN_BULLETIN_TYPES = Object.freeze([
+    { id: 'noticia', name: 'Noticia' },
+    { id: 'paper', name: 'Paper / Investigación' }
+]);
+
+/**
+ * Escapa texto plano para interpolación segura en plantillas HTML.
+ * @param {*} value
+ * @returns {string}
+ */
+function safeAdminHtml(value) {
+    if (typeof window !== 'undefined' && typeof window.escapeHtml === 'function') {
+        return window.escapeHtml(value ?? '');
+    }
+    return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+/**
+ * Renderiza una tarjeta administrativa autocontenida para los dominios activos
+ * ('question', 'case', 'bulletin', 'student', 'admin').
+ * @param {object} item
+ * @param {string} type
+ * @param {string} [subtitle='']
+ * @param {boolean} [showResetPassword=false]
+ * @returns {string}
+ */
+function createAdminItemCardHTML(item, type, subtitle = '', showResetPassword = false) {
+    const safeId = safeAdminHtml(item.id);
+    let rawDisplayName = item.name || '';
+
+    if (type === 'bulletin') {
+        rawDisplayName = item.title || item.name || 'Publicación sin título';
+    } else if (type === 'case') {
+        const cleanCaseText = item.description_text ? String(item.description_text).replace(/<[^>]*>/g, '').trim() : '';
+        rawDisplayName = item.title
+            || (item.code ? `Caso: ${item.code}` : '')
+            || (cleanCaseText ? (cleanCaseText.length > 80 ? `${cleanCaseText.substring(0, 80)}...` : cleanCaseText) : 'Casuística sin título');
+    } else if (type === 'question') {
+        const cleanText = item.question_text ? String(item.question_text).replace(/<[^>]*>/g, '') : '';
+        rawDisplayName = cleanText
+            ? (cleanText.length > 110 ? `${cleanText.substring(0, 107)}...` : cleanText)
+            : 'Pregunta sin texto';
+    } else if (type === 'student' || type === 'admin') {
+        rawDisplayName = item.name || item.email || 'Usuario sin nombre';
+    }
+
+    const displayName = safeAdminHtml(rawDisplayName);
+    const resetPasswordButton = showResetPassword
+        ? `<button type="button" class="reset-pass-btn-small" data-id="${safeId}" title="Restablecer Contraseña"><i class="fas fa-key"></i></button>`
+        : '';
+
+    let areaBadge = '';
+    let extraSubtitle = subtitle;
+    let roleAttr = '';
+    let tierAttr = '';
+    let statusAttr = '';
+
+    if (type === 'bulletin') {
+        const rType = item.resource_type === 'paper' ? 'paper' : 'noticia';
+        const typeLabel = rType === 'paper' ? 'Paper' : 'Noticia';
+        areaBadge = `
+            <div class="admin-card-badges">
+                <span class="admin-badge admin-badge-indigo">Boletín IA</span>
+                <span class="admin-badge admin-badge-muted">${typeLabel}</span>
+            </div>
+        `;
+    } else if (type === 'question') {
+        const isMedicine = item.domain === 'medicine';
+        const isEducation = item.domain === 'education';
+        const domainClass = isMedicine ? 'admin-badge-green' : 'admin-badge-blue';
+        const domainLabel = isMedicine ? 'SALUD' : isEducation ? 'EDUCACIÓN' : safeAdminHtml(item.domain?.toUpperCase() || 'GENERAL');
+
+        const baseBadge = `<span class="admin-badge ${domainClass}">${domainLabel} • ${safeAdminHtml(item.target || 'General')}</span>`;
+        const topicBadge = item.topic ? `<span class="admin-badge admin-badge-muted">${safeAdminHtml(item.topic)}</span>` : '';
+
+        let caseBadge = '';
+        if (item.case_id) {
+            const caseCode = safeAdminHtml(item.case_code || 'CASO');
+            const caseOrder = item.case_order ? `Preg. #${safeAdminHtml(item.case_order)}` : '';
+            const caseTitle = item.case_title ? ` - ${safeAdminHtml(item.case_title)}` : '';
+            caseBadge = `<span class="admin-badge admin-badge-indigo case-linked-badge" title="Vinculada al Caso: ${caseCode}${caseTitle}">${caseCode}${caseOrder ? ` • ${caseOrder}` : ''}</span>`;
+        }
+
+        areaBadge = `
+            <div class="admin-card-badges">
+                ${baseBadge}
+                ${topicBadge}
+                ${caseBadge}
+            </div>
+        `;
+
+        if (!extraSubtitle && item.case_title) {
+            extraSubtitle = `<span><i class="fas fa-layer-group" aria-hidden="true"></i> Caso: <strong>${safeAdminHtml(item.case_title)}</strong></span>`;
+        }
+    } else if (type === 'case') {
+        const codeBadge = item.code ? `<span class="admin-badge admin-badge-indigo">${safeAdminHtml(item.code)}</span>` : '';
+        const domainText = item.domain === 'medicine'
+            ? 'Salud Profesional'
+            : item.domain === 'education'
+                ? 'Educación Docente'
+                : safeAdminHtml(item.domain ? item.domain.toUpperCase() : 'General');
+        const domainBadge = `<span class="admin-badge admin-badge-blue">${domainText}</span>`;
+        const qCount = parseInt(item.questions_count, 10) || 0;
+        const questionsBadge = `<span class="admin-badge admin-badge-green">${qCount} ${qCount === 1 ? 'pregunta vinculada' : 'preguntas vinculadas'}</span>`;
+
+        areaBadge = `
+            <div class="admin-card-badges">
+                ${codeBadge}
+                ${domainBadge}
+                ${questionsBadge}
+            </div>
+        `;
+
+        if (!extraSubtitle && item.description_text) {
+            const cleanDesc = String(item.description_text).replace(/<[^>]*>/g, '').trim();
+            if (cleanDesc && cleanDesc !== rawDisplayName) {
+                extraSubtitle = safeAdminHtml(cleanDesc.length > 120 ? `${cleanDesc.substring(0, 120)}...` : cleanDesc);
+            }
+        }
+    } else if (type === 'student') {
+        const tier = (item.subscriptionTier || item.subscription_tier || 'free').toUpperCase();
+        const status = (item.subscriptionStatus || item.subscription_status || 'pending').toUpperCase();
+        const expiresAt = item.subscriptionExpiresAt || item.subscription_expires_at;
+
+        const tierClass = tier === 'BASIC'
+            ? 'admin-badge-blue'
+            : tier === 'ADVANCED'
+                ? 'admin-badge-purple'
+                : 'admin-badge-muted';
+        const statusClass = status === 'ACTIVE'
+            ? 'admin-badge-green'
+            : status === 'EXPIRED'
+                ? 'admin-badge-danger'
+                : 'admin-badge-muted';
+
+        let dateStr = '';
+        if (expiresAt) {
+            const parsedDate = new Date(expiresAt);
+            if (!Number.isNaN(parsedDate.getTime())) {
+                const formattedDate = parsedDate.toLocaleDateString('es-ES', {
+                    day: '2-digit',
+                    month: '2-digit',
+                    year: 'numeric'
+                });
+                dateStr = `📅 Expira: ${formattedDate}`;
+            }
+        }
+
+        roleAttr = 'student';
+        tierAttr = tier.toLowerCase();
+        statusAttr = status.toLowerCase();
+
+        areaBadge = `
+            <div class="admin-card-badges">
+                <span class="admin-badge ${tierClass}">${safeAdminHtml(tier)}</span>
+                <span class="admin-badge ${statusClass}">${safeAdminHtml(status)}</span>
+                ${dateStr ? `<span class="admin-badge admin-badge-muted">${safeAdminHtml(dateStr)}</span>` : ''}
+            </div>
+        `;
+    } else if (type === 'admin') {
+        roleAttr = 'admin';
+        tierAttr = 'admin';
+        statusAttr = 'active';
+        areaBadge = `
+            <div class="admin-card-badges">
+                <span class="admin-badge admin-badge-purple">ADMIN</span>
+            </div>
+        `;
+    }
+
+    const subtitleHTML = extraSubtitle ? `<div class="item-subtitle">${extraSubtitle}</div>` : '';
+
+    if (type === 'bulletin') {
+        const rType = item.resource_type === 'paper' ? 'paper' : 'noticia';
+        const isVisible = item.visible === true || String(item.visible).toLowerCase() === 'true' || item.visible === 1 || item.visible === undefined;
+
+        let thumbnailHTML = '';
+        if (item.image_url && String(item.image_url).trim() !== '') {
+            const resolvedThumb = (typeof window !== 'undefined' && typeof window.resolveImageUrl === 'function')
+                ? window.resolveImageUrl(item.image_url, rType)
+                : item.image_url;
+            thumbnailHTML = `
+                <div class="admin-item-thumbnail" title="Portada asignada">
+                    <img src="${safeAdminHtml(resolvedThumb)}" alt="Preview" loading="lazy" decoding="async">
+                </div>
+            `;
+        } else {
+            const fallbackIcon = rType === 'paper' ? 'fa-microscope' : 'fa-newspaper';
+            thumbnailHTML = `
+                <div class="admin-item-thumbnail empty-thumbnail" title="Sin portada personalizada">
+                    <i class="fas ${fallbackIcon}" aria-hidden="true"></i>
+                </div>
+            `;
+        }
+
+        return `
+            <div class="admin-item-card item-card resource-item-card" data-resource-type="${rType}" data-name="${safeAdminHtml(item.title || item.name || rawDisplayName)}" data-publication="bulletin" data-visible="${isVisible ? 'true' : 'false'}">
+                <div class="admin-item-checkbox-wrapper">
+                    <input type="checkbox" class="admin-item-checkbox" data-type="bulletin" data-id="${safeId}" title="Seleccionar para acción masiva">
+                </div>
+                ${thumbnailHTML}
+                <div class="item-card-content">
+                    <h3>${displayName}</h3>
+                    ${areaBadge}
+                    ${subtitleHTML}
+                </div>
+                <div class="admin-item-indicators">
+                    <span class="indicator-badge visible-badge ${isVisible ? 'active' : 'inactive'}" title="${isVisible ? 'Visible en Boletín IA' : 'Oculto al Público'}">
+                        <i class="fas ${isVisible ? 'fa-eye' : 'fa-eye-slash'}" aria-hidden="true"></i>
+                    </span>
+                </div>
+                <div class="item-actions">
+                    <button type="button" class="edit-btn-small" data-type="bulletin" data-id="${safeId}" title="Editar">
+                        <i class="fas fa-edit" aria-hidden="true"></i>
+                    </button>
+                    <button type="button" class="delete-btn-small" data-type="bulletin" data-id="${safeId}" title="Eliminar">
+                        <i class="fas fa-trash-alt" aria-hidden="true"></i>
+                    </button>
+                </div>
+            </div>
+        `;
+    }
+
+    return `
+        <div class="admin-item-card item-card" data-resource-type="${safeAdminHtml(type)}" data-role="${safeAdminHtml(roleAttr)}" data-tier="${safeAdminHtml(tierAttr)}" data-status="${safeAdminHtml(statusAttr)}" data-email="${safeAdminHtml(item.email || '')}" data-name="${safeAdminHtml(item.name || rawDisplayName)}" data-domain="${safeAdminHtml(item.domain || '')}" data-target="${safeAdminHtml(item.target || '')}" data-case-id="${safeAdminHtml(item.case_id || '')}">
+            <div class="admin-item-checkbox-wrapper">
+                <input type="checkbox" class="admin-item-checkbox" data-type="${safeAdminHtml(type)}" data-id="${safeId}" title="Seleccionar para acción masiva">
+            </div>
+            <div class="item-card-content">
+                <h3>${displayName}</h3>
+                ${areaBadge}
+                ${subtitleHTML}
+            </div>
+            <div class="item-actions">
+                ${resetPasswordButton}
+                <button type="button" class="edit-btn-small" data-type="${safeAdminHtml(type)}" data-id="${safeId}" title="Editar">
+                    <i class="fas fa-edit" aria-hidden="true"></i>
+                </button>
+                <button type="button" class="delete-btn-small" data-type="${safeAdminHtml(type)}" data-id="${safeId}" title="Eliminar">
+                    <i class="fas fa-trash-alt" aria-hidden="true"></i>
+                </button>
+            </div>
+        </div>
+    `;
+}
 
 class AdminManager {
     constructor() {
-        // Almacenes de datos
-        this.allCareers = [];
-        this.allCourses = []; // Cursos base (de courses.json)
-        this.allStudents = []; // Almacén para alumnos
-        this.allTopics = []; // Almacén para temas
-        this.allBooks = []; // Almacén para libros
-        this.allQuestions = []; // Almacén para preguntas
-        this.allCases = []; // Almacén para casuísticas
+        // Almacenes de datos de los 3 dominios operativos
+        this.allQuestions = [];
+        this.allCases = [];
+        this.allBulletinItems = [];
+        this.allStudents = [];
+        this.allAdmins = [];
 
         // Estado de ordenamiento por pestaña
         this.tabSortState = {
-            'tab-careers': 'date-desc',
-            'tab-courses': 'date-desc',
-            'tab-students': 'date-desc',
-            'tab-topics': 'date-desc',
-            'tab-books': 'date-desc',
             'tab-questions': 'date-desc',
-            'tab-cases': 'date-desc'
+            'tab-cases': 'date-desc',
+            'tab-bulletin': 'date-desc',
+            'tab-students': 'date-desc'
         };
-        this.previewTimer = null; // Debounce para previsualización
+        this.previewTimer = null;
 
         // Estado de búsqueda y filtros persistentes
         this.searchState = {
-            'tab-careers': { search: '', filter: 'all' },
-            'tab-courses': { search: '', filter: 'all' },
-            'tab-students': { search: '', filter: 'all' },
-            'tab-topics': { search: '', filter: 'all' },
-            'tab-books': { search: '', filter: 'all' },
             'tab-questions': { search: '', filter: 'all' },
-            'tab-cases': { search: '', filter: 'all' }
+            'tab-cases': { search: '', filter: 'all' },
+            'tab-bulletin': { search: '', filter: 'all' },
+            'tab-students': { search: '', filter: 'all', role: 'all', tier: 'all' }
         };
+
+        // Selección masiva
         this.selectedIds = [];
         this.selectedType = '';
         this.lastCheckedCheckbox = null;
 
-        // Estado de Preguntas y Casuísticas
+        // Estado de Preguntas y Casuísticas (filtrado en servidor)
         this.currentQuestionDomain = 'all';
+        this.currentQuestionCaseFilter = 'all';
         this.currentQuestionSearch = '';
         this.searchTimeout = null;
 
@@ -51,209 +305,66 @@ class AdminManager {
         this.genericForm = document.getElementById('generic-form');
         this.sectionsContainer = document.getElementById('admin-main-container');
 
-
-        // SOLUCIÓN: Bindeo explícito para el nuevo manejador de eventos.
         this.handleResetPassword = this.handleResetPassword.bind(this);
 
         this.init();
     }
 
     init() {
-        // Listener global para cerrar los dropdowns si se hace clic afuera
-        document.addEventListener('click', (e) => {
-            const openDropdown = document.querySelector('.searchable-dropdown-container.open');
-            if (openDropdown) {
-                const toggle = openDropdown.querySelector('.searchable-dropdown-toggle');
-                const list = openDropdown.querySelector('.collapsible-list');
-
-                // SOLUCIÓN: Cerrar si el clic NO está en la barra de búsqueda NI en la lista.
-                if (!toggle.contains(e.target) && !list.contains(e.target)) {
-                    openDropdown.classList.remove('open');
-                    this._updateDropdownState(openDropdown); // SOLUCIÓN: Actualizar estado en lugar de limpiar.
-                    const searchInput = openDropdown.querySelector('.live-search-input');
-                    if (searchInput) {
-                        searchInput.blur();
-                    }
-                }
-            }
-        });
-
         this.setupEventListeners();
         this.loadAllData();
     }
 
     setupEventListeners() {
-        // Listener para las pestañas de navegación
-        document.querySelector('.admin-tabs').addEventListener('click', (e) => {
-            if (e.target.classList.contains('tab-link')) {
-                this.switchTab(e.target.dataset.tab);
-            }
-        });
+        const tabsEl = document.querySelector('.admin-tabs');
+        if (tabsEl) {
+            tabsEl.addEventListener('click', (e) => {
+                const tabBtn = e.target.closest ? e.target.closest('.tab-link') : (e.target.classList?.contains('tab-link') ? e.target : null);
+                if (tabBtn && tabBtn.dataset?.tab) {
+                    this.switchTab(tabBtn.dataset.tab);
+                }
+            });
+        }
 
-        // Delegación de eventos para todo el contenedor principal (editar, eliminar)
         this.setupMainContainerDelegation();
 
-        this.genericForm.addEventListener('submit', (e) => { e.preventDefault(); this.saveGenericForm(); });
+        if (this.genericForm) {
+            this.genericForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                this.saveGenericForm();
+            });
+        }
 
-        // SOLUCIÓN DEFINITIVA: Devolver el control del modal a admin.js.
-        // Este listener se encarga de cerrar el modal genérico desde el panel de admin,
-        // evitando conflictos con la lógica global de app.js.
-        // SOLUCIÓN UX: Prevenir cierres accidentales al seleccionar texto y soltar fuera.
-        // Solo cerramos si el click EMPEZÓ y TERMINÓ en el fondo.
+        // Cerrar modal solo si el clic empieza y termina en el backdrop, o en botón cerrar
         let isMouseDownOnBackdrop = false;
+        if (this.genericModal) {
+            this.genericModal.addEventListener('mousedown', (e) => {
+                isMouseDownOnBackdrop = (e.target === this.genericModal);
+            });
 
-        this.genericModal.addEventListener('mousedown', (e) => {
-            if (e.target === this.genericModal) {
-                isMouseDownOnBackdrop = true;
-            } else {
+            this.genericModal.addEventListener('click', (e) => {
+                if (e.target.closest && e.target.closest('.modal-close')) {
+                    e.stopPropagation();
+                    this.closeGenericModal();
+                    return;
+                }
+                if (e.target === this.genericModal && isMouseDownOnBackdrop) {
+                    e.stopPropagation();
+                    this.closeGenericModal();
+                }
                 isMouseDownOnBackdrop = false;
-            }
-        });
-
-        this.genericModal.addEventListener('click', (e) => {
-            // Cerrar si se da al botón X
-            if (e.target.closest('.modal-close')) {
-                e.stopPropagation();
-                this.closeGenericModal();
-                return;
-            }
-
-            // Cerrar si se hace clic en el fondo (overlay), PERO solo si el mousedown también fue ahí.
-            if (e.target === this.genericModal && isMouseDownOnBackdrop) {
-                e.stopPropagation();
-                this.closeGenericModal();
-            }
-
-            // Resetear por seguridad
-            isMouseDownOnBackdrop = false;
-        });
-
-        // SOLUCIÓN: Listener centralizado para todos los componentes interactivos dentro del modal genérico.
-        // Esto reemplaza los listeners que se añadían repetidamente en openGenericModal.
-        this.genericModal.addEventListener('click', (e) => {
-            // --- Lógica para abrir/cerrar dropdowns ---
-            const dropdownToggle = e.target.closest('.searchable-dropdown-toggle');
-            if (dropdownToggle) {
-                e.stopPropagation(); // Evitar que el listener de cierre del modal interfiera.
-                const currentContainer = dropdownToggle.closest('.searchable-dropdown-container');
-
-                // Cerrar todos los demás dropdowns abiertos en el modal.
-                this.genericModal.querySelectorAll('.searchable-dropdown-container.open').forEach(openContainer => {
-                    if (openContainer !== currentContainer) {
-                        openContainer.classList.remove('open');
-                        this.updateSelectedChips(openContainer);
-                        this.clearSearchInput(openContainer);
-                    }
-                });
-
-                // Abrir o cerrar el dropdown actual.
-                currentContainer.classList.toggle('open');
-
-                if (!currentContainer.classList.contains('open')) {
-                    // Si se acaba de cerrar, limpiar y desenfocar el input de búsqueda.
-                    this._updateDropdownState(currentContainer); // SOLUCIÓN: Actualizar estado en lugar de limpiar.
-                    const searchInput = currentContainer.querySelector('.live-search-input');
-                    if (searchInput) searchInput.blur();
-                }
-                return; // Terminar la ejecución para no procesar otros clics.
-            }
-
-            // --- Lógica para otros botones dentro del modal ---
-            if (e.target.id === 'add-schedule-row') this.addScheduleRow();
-            if (e.target.classList.contains('remove-schedule-row')) e.target.closest('.schedule-row').remove();
-            if (e.target.type === 'checkbox') {
-                const container = e.target.closest('.searchable-dropdown-container');
-                if (container) this.updateSelectedChips(container);
-            }
-
-            // NUEVO: Listeners para el Gestor de Unidades
-            if (e.target.id === 'add-unit-btn') {
-                const container = document.getElementById('units-container');
-                container.insertAdjacentHTML('beforeend', this._createUnitHTML('Nueva Unidad', []));
-            }
-            if (e.target.closest('.remove-unit-btn')) {
-                e.target.closest('.unit-item').remove();
-            }
-            if (e.target.classList.contains('add-topic-btn')) {
-                const container = e.target.closest('.add-topic-container');
-                const template = document.getElementById('topic-selector-template').innerHTML;
-                container.innerHTML = template; // Reemplazar botón con selector
-
-                // Inicializar búsqueda en vivo para este nuevo selector
-                const searchInput = container.querySelector('.unit-topic-search');
-                const select = container.querySelector('.topic-select');
-                const dropdownContainer = container.querySelector('.searchable-dropdown-container');
-
-                // NOTA: No necesitamos listeners para abrir/cerrar aquí, 
-                // la delegación global en genericModal lo maneja.
-
-                // Filtrar opciones
-                searchInput.addEventListener('input', () => {
-                    const filter = searchInput.value.toLowerCase();
-                    const options = select.options;
-                    for (let i = 0; i < options.length; i++) {
-                        const txtValue = options[i].text.toLowerCase();
-                        options[i].style.display = txtValue.includes(filter) ? "" : "none";
-                    }
-                    if (!dropdownContainer.classList.contains('open')) {
-                        dropdownContainer.classList.add('open');
-                    }
-                });
-
-                // Seleccionar opción
-                select.addEventListener('change', () => {
-                    searchInput.value = select.options[select.selectedIndex].text;
-                    dropdownContainer.classList.remove('open');
-                });
-
-                // Seleccionar opción al hacer clic (para UX de lista)
-                select.addEventListener('click', (ev) => {
-                    if (ev.target.tagName === 'OPTION') {
-                        select.value = ev.target.value;
-                        searchInput.value = ev.target.text;
-                        dropdownContainer.classList.remove('open');
-                    }
-                });
-            }
-            if (e.target.classList.contains('cancel-add-topic')) {
-                const container = e.target.closest('.add-topic-container');
-                container.innerHTML = '<button type="button" class="btn-secondary btn-small add-topic-btn">+ Añadir Tema</button>';
-            }
-            if (e.target.classList.contains('confirm-add-topic')) {
-                const selectorWrapper = e.target.closest('.topic-selector-wrapper'); // Usar el nuevo wrapper
-                const select = selectorWrapper.querySelector('select');
-                const topicId = select.value;
-
-                if (!topicId) return; // No hacer nada si no hay selección
-
-                const topicName = select.options[select.selectedIndex].text;
-
-                const unitItem = e.target.closest('.unit-item');
-                const list = unitItem.querySelector('.unit-topics-list');
-
-                // Evitar duplicados en la misma unidad
-                if (!list.querySelector(`[data-id="${topicId}"]`)) {
-                    list.insertAdjacentHTML('beforeend', `
-                        <div class="unit-topic-item" data-id="${topicId}">
-                            <span class="topic-name">${topicName}</span>
-                            <button type="button" class="remove-topic-btn">×</button>
-                            <input type="hidden" name="unit-topic-id" value="${topicId}">
-                        </div>
-                    `);
-                }
-
-                // Restaurar botón
-                const container = e.target.closest('.add-topic-container');
-                container.innerHTML = '<button type="button" class="btn-secondary btn-small add-topic-btn">+ Añadir Tema</button>';
-            }
-            if (e.target.classList.contains('remove-topic-btn')) {
-                e.target.closest('.unit-topic-item').remove();
-            }
-        });
+            });
+        }
 
         const handleSearchFilter = (e) => {
-            if (e.target.classList.contains('admin-search-input') || e.target.classList.contains('admin-type-filter') || e.target.classList.contains('admin-domain-filter') || e.target.classList.contains('admin-editorial-filter')) {
-                // 🛡️ Al filtrar o buscar, limpiar inmediatamente cualquier selección previa para evitar borrar elementos ocultos
+            const cls = e.target?.classList;
+            if (!cls) return;
+            if (
+                cls.contains('admin-search-input') ||
+                cls.contains('admin-type-filter') ||
+                cls.contains('admin-role-filter') ||
+                cls.contains('admin-tier-filter')
+            ) {
                 this.clearBulkSelection();
 
                 clearTimeout(this.searchTimeout);
@@ -264,17 +375,18 @@ class AdminManager {
                     if (!tabId) return;
 
                     const tabContent = document.getElementById(tabId);
+                    if (!tabContent) return;
+
                     const searchInput = tabContent.querySelector('.admin-search-input');
                     const typeSelect = tabContent.querySelector('.admin-type-filter');
-                    const domainSelect = tabContent.querySelector('.admin-domain-filter');
-                    const editorialSelect = tabContent.querySelector('.admin-editorial-filter');
+                    const roleSelect = tabContent.querySelector('.admin-role-filter');
+                    const tierSelect = tabContent.querySelector('.admin-tier-filter');
 
-                    // Guardar estado
                     this.searchState[tabId] = {
                         search: searchInput ? searchInput.value.trim() : '',
                         filter: typeSelect ? typeSelect.value : 'all',
-                        domain: domainSelect ? domainSelect.value : 'all',
-                        publication: editorialSelect ? editorialSelect.value : 'all'
+                        role: roleSelect ? roleSelect.value : 'all',
+                        tier: tierSelect ? tierSelect.value : 'all'
                     };
 
                     this.applySearchFilterForTab(tabId);
@@ -282,297 +394,114 @@ class AdminManager {
             }
         };
 
-        document.getElementById('admin-main-container').addEventListener('input', handleSearchFilter);
-        document.getElementById('admin-main-container').addEventListener('change', handleSearchFilter);
+        const mainContainer = document.getElementById('admin-main-container');
+        if (mainContainer) {
+            mainContainer.addEventListener('input', handleSearchFilter);
+            mainContainer.addEventListener('change', handleSearchFilter);
 
-        // ✅ NUEVO: Listener delegado para los controles de ordenamiento en cada pestaña
-        document.getElementById('admin-main-container').addEventListener('change', (e) => {
-            if (e.target.classList.contains('tab-sort-select')) {
-                this.clearBulkSelection();
-                const tabId = e.target.dataset.tab;
-                this.tabSortState[tabId] = e.target.value;
-                // Re-renderizar la pestaña actual
-                this.switchTab(tabId);
-            }
-        });
+            mainContainer.addEventListener('change', (e) => {
+                if (e.target?.classList?.contains('tab-sort-select')) {
+                    this.clearBulkSelection();
+                    const tabId = e.target.dataset.tab;
+                    this.tabSortState[tabId] = e.target.value;
+                    this.renderCurrentTab();
+                }
+            });
 
-        // ✅ BLINDADO: Listener delegado para los checkboxes de selección masiva (ESTRICTAMENTE ELEMENTOS VISIBLES)
-        document.getElementById('admin-main-container').addEventListener('click', (e) => {
-            if (e.target.classList.contains('admin-item-checkbox')) {
-                const currentCheckbox = e.target;
-                const id = currentCheckbox.dataset.id;
-                const type = currentCheckbox.dataset.type;
-                this.selectedType = type;
+            // Selección masiva blindada (estrictamente elementos visibles + Shift+Clic)
+            mainContainer.addEventListener('click', (e) => {
+                if (e.target?.classList?.contains('admin-item-checkbox')) {
+                    const currentCheckbox = e.target;
+                    const id = currentCheckbox.dataset.id;
+                    const type = currentCheckbox.dataset.type;
 
-                // Encontrar el contenedor de la pestaña activa
-                const activeTab = document.querySelector('.tab-content.active');
-                if (!activeTab) return;
+                    const activeTab = document.querySelector('.tab-content.active');
+                    if (!activeTab) return;
 
-                // Helper de visibilidad estricta para el contenedor de la tarjeta
-                const isCardVisible = (cb) => {
-                    const card = cb.closest('.admin-item-card, .item-card');
-                    return card && card.style.display !== 'none';
-                };
+                    const isCardVisible = (cb) => {
+                        const card = cb.closest('.admin-item-card, .item-card');
+                        return Boolean(card && card.style.display !== 'none');
+                    };
 
-                // Obtener SOLO los checkboxes de tarjetas actualmente VISIBLES en la pestaña activa
-                const visibleCheckboxes = Array.from(activeTab.querySelectorAll('.admin-item-checkbox')).filter(isCardVisible);
+                    if (!isCardVisible(currentCheckbox)) return;
 
-                // Si el checkbox clickeado no está visible por alguna razón, ignorar
-                if (!isCardVisible(currentCheckbox)) return;
+                    // Evitar mezcla de tipos distintos en la misma selección (ej. alumnos + admins)
+                    if (this.selectedType && type && this.selectedType !== type && this.selectedIds.length > 0) {
+                        const wasChecked = currentCheckbox.checked;
+                        this.clearBulkSelection();
+                        currentCheckbox.checked = wasChecked;
+                    }
+                    this.selectedType = type;
 
-                if (e.shiftKey && this.lastCheckedCheckbox && activeTab.contains(this.lastCheckedCheckbox) && isCardVisible(this.lastCheckedCheckbox)) {
-                    const start = visibleCheckboxes.indexOf(currentCheckbox);
-                    const end = visibleCheckboxes.indexOf(this.lastCheckedCheckbox);
+                    const visibleCheckboxes = Array.from(activeTab.querySelectorAll('.admin-item-checkbox'))
+                        .filter(cb => isCardVisible(cb) && (!type || cb.dataset.type === type));
 
-                    if (start !== -1 && end !== -1) {
-                        const rangeStart = Math.min(start, end);
-                        const rangeEnd = Math.max(start, end);
-                        const isChecked = currentCheckbox.checked;
+                    if (
+                        e.shiftKey &&
+                        this.lastCheckedCheckbox &&
+                        activeTab.contains(this.lastCheckedCheckbox) &&
+                        isCardVisible(this.lastCheckedCheckbox) &&
+                        this.lastCheckedCheckbox.dataset.type === type
+                    ) {
+                        const start = visibleCheckboxes.indexOf(currentCheckbox);
+                        const end = visibleCheckboxes.indexOf(this.lastCheckedCheckbox);
 
-                        for (let i = rangeStart; i <= rangeEnd; i++) {
-                            const cb = visibleCheckboxes[i];
-                            cb.checked = isChecked;
+                        if (start !== -1 && end !== -1) {
+                            const rangeStart = Math.min(start, end);
+                            const rangeEnd = Math.max(start, end);
+                            const isChecked = currentCheckbox.checked;
 
-                            const itemVal = cb.dataset.id;
-                            if (isChecked) {
-                                if (!this.selectedIds.includes(itemVal)) {
-                                    this.selectedIds.push(itemVal);
+                            for (let i = rangeStart; i <= rangeEnd; i++) {
+                                const cb = visibleCheckboxes[i];
+                                cb.checked = isChecked;
+                                const itemVal = cb.dataset.id;
+                                if (isChecked) {
+                                    if (!this.selectedIds.includes(itemVal)) {
+                                        this.selectedIds.push(itemVal);
+                                    }
+                                } else {
+                                    this.selectedIds = this.selectedIds.filter(itemId => itemId !== itemVal);
                                 }
-                            } else {
-                                this.selectedIds = this.selectedIds.filter(itemId => itemId !== itemVal);
                             }
                         }
-                    }
-                } else {
-                    // Clic individual
-                    if (currentCheckbox.checked) {
+                    } else if (currentCheckbox.checked) {
                         if (!this.selectedIds.includes(id)) {
                             this.selectedIds.push(id);
                         }
                     } else {
                         this.selectedIds = this.selectedIds.filter(itemId => itemId !== id);
                     }
+
+                    this.lastCheckedCheckbox = currentCheckbox;
+                    this.updateBulkActionsBar();
                 }
+            });
+        }
 
-                this.lastCheckedCheckbox = currentCheckbox;
-                this.updateBulkActionsBar();
-            }
-        });
-
-        // Botones de la barra de acciones masivas
         const selectVisibleBtn = document.getElementById('bulk-select-visible-btn');
         if (selectVisibleBtn) {
-            selectVisibleBtn.addEventListener('click', () => {
-                this.selectVisibleItems();
-            });
+            selectVisibleBtn.addEventListener('click', () => this.selectVisibleItems());
         }
 
         const cancelBtn = document.getElementById('bulk-cancel-selection-btn');
         if (cancelBtn) {
-            cancelBtn.addEventListener('click', () => {
-                this.clearBulkSelection();
-            });
+            cancelBtn.addEventListener('click', () => this.clearBulkSelection());
         }
 
         const bulkDeleteBtn = document.getElementById('bulk-delete-btn');
         if (bulkDeleteBtn) {
-            bulkDeleteBtn.addEventListener('click', () => {
-                this.handleBulkDelete();
-            });
-        }
-
-    }
-
-    switchTab(tabId) {
-        this.clearBulkSelection();
-        this.currentTab = tabId;
-        // 1. Gestionar clases de botones
-        document.querySelectorAll('.tab-link').forEach(l => l.classList.remove('active'));
-        const activeBtn = document.querySelector(`[data-tab="${tabId}"]`);
-        if (activeBtn) activeBtn.classList.add('active');
-
-        // 2. Gestionar visibilidad de contenedores usando clases CSS
-        document.querySelectorAll('.tab-content').forEach(c => {
-            c.classList.remove('active');
-            c.style.display = ''; // Limpiar inline styles
-        });
-
-        const activeContainer = document.getElementById(tabId);
-        if (activeContainer) {
-            activeContainer.classList.add('active');
-            activeContainer.style.display = ''; // Dejar que CSS .tab-content.active maneje display: flex
-        }
-
-        // 3. Renderizar bajo demanda la pestaña activa
-        this.renderCurrentTab();
-    }
-
-    renderCurrentTab() {
-        const activeTab = this.currentTab || document.querySelector('.admin-tabs .tab-link.active')?.dataset.tab || 'tab-careers';
-        this.currentTab = activeTab;
-
-        if (activeTab === 'tab-courses') this.displayBaseCourses();
-        else if (activeTab === 'tab-topics') this.displayTopics();
-        else if (activeTab === 'tab-students') this.displayStudents();
-        else if (activeTab === 'tab-books') this.displayBooks();
-        else if (activeTab === 'tab-careers') this.displayCareers();
-        else if (activeTab === 'tab-questions') this.displayQuestions();
-        else if (activeTab === 'tab-cases') this.displayCases();
-    }
-
-    // ELIMINADO: _getAuthHeaders ahora es manejado automáticamente por NetworkService
-
-
-    // NUEVO: Método para obtener IDs seleccionados de un checkbox list
-    getSelectedIds(name) {
-        const container = document.querySelector(`.searchable-dropdown-container[data-name="${name}"]`);
-        if (!container) return [];
-        // Filtrar valores no numéricos para evitar NaN
-        return Array.from(container.querySelectorAll('input[type="checkbox"]:checked'))
-            .map(cb => parseInt(cb.value, 10))
-            .filter(id => !isNaN(id));
-    }
-
-    // NUEVO: Método de ordenamiento genérico
-    sortData(data, type = 'default', tabId) {
-        if (!data || !Array.isArray(data)) return [];
-
-        const sortOrder = this.tabSortState[tabId] || 'date-desc';
-
-        return [...data].sort((a, b) => {
-            switch (sortOrder) {
-                case 'alpha-asc':
-                    const nameA = (type === 'book' ? a.title : a.name) || '';
-                    const nameB = (type === 'book' ? b.title : b.name) || '';
-                    return nameA.localeCompare(nameB);
-                case 'alpha-desc':
-                    const nameADesc = (type === 'book' ? a.title : a.name) || '';
-                    const nameBDesc = (type === 'book' ? b.title : b.name) || '';
-                    return nameBDesc.localeCompare(nameADesc);
-                case 'date-asc':
-                    // SOLUCIÓN: Usar created_at si existe, sino usar ID como proxy (asumiendo serial/autoincrement)
-                    // Para usuarios (instructors/students) siempre hay created_at. Para otros, usamos ID.
-                    const dateA = a.created_at ? new Date(a.created_at).getTime() : (parseInt(a.id, 10) || 0);
-                    const dateB = b.created_at ? new Date(b.created_at).getTime() : (parseInt(b.id, 10) || 0);
-                    return dateA - dateB;
-                case 'date-desc':
-                default:
-                    const dateADesc = a.created_at ? new Date(a.created_at).getTime() : (parseInt(a.id, 10) || 0);
-                    const dateBDesc = b.created_at ? new Date(b.created_at).getTime() : (parseInt(b.id, 10) || 0);
-                    return dateBDesc - dateADesc;
-            }
-        });
-    }
-
-    async loadAllData() {
-        try {
-            const questionsUrl = new URL(`${window.AppConfig.API_URL}/api/admin/questions`);
-            questionsUrl.searchParams.append('domain', this.currentQuestionDomain || 'all');
-            if (this.currentQuestionSearch) {
-                questionsUrl.searchParams.append('search', this.currentQuestionSearch);
-            }
-
-            const casesUrl = new URL(`${window.AppConfig.API_URL}/api/admin/cases`);
-            casesUrl.searchParams.append('domain', this.currentCaseDomain || 'all');
-            if (this.currentCaseSearch) {
-                casesUrl.searchParams.append('search', this.currentCaseSearch);
-            }
-
-            const [careersRes, coursesRes, studentsRes, topicsRes, booksRes, questionsRes, casesRes] = await Promise.all([
-                window.NetworkService.fetch(`${window.AppConfig.API_URL}/api/careers`),
-                window.NetworkService.fetch(`${window.AppConfig.API_URL}/api/courses`),
-                window.NetworkService.fetch(`${window.AppConfig.API_URL}/api/students`),
-                window.NetworkService.fetch(`${window.AppConfig.API_URL}/api/topics`),
-                window.NetworkService.fetch(`${window.AppConfig.API_URL}/api/books?includeHidden=true`),
-                window.NetworkService.fetch(questionsUrl.toString()),
-                window.NetworkService.fetch(casesUrl.toString())
-            ]);
-
-            for (const res of [careersRes, coursesRes, studentsRes, topicsRes, booksRes, questionsRes, casesRes]) {
-                if (!res.ok) throw new Error(`Failed to fetch ${res.url}: ${res.statusText}`);
-            }
-
-            this.allCareers = await careersRes.json();
-            this.allCourses = await coursesRes.json();
-            this.allStudents = await studentsRes.json();
-            this.allTopics = await topicsRes.json();
-            this.allBooks = await booksRes.json();
-            this.allQuestions = await questionsRes.json();
-            this.allCases = await casesRes.json();
-
-            // ✅ OPTIMIZACIÓN: Renderizar de forma reactiva y limpia solo la pestaña activa
-            this.renderCurrentTab();
-
-        } catch (error) {
-            console.error('❌ Error cargando datos iniciales:', error);
-            if (error.message && (error.message.includes('401') || error.message.includes('403') || error.message === 'Unauthorized')) {
-                document.body.innerHTML = '';
-                window.location.replace('/');
-                return;
-            }
-            if (this.sectionsContainer) {
-                this.sectionsContainer.innerHTML = `<p class="error-state">Error al cargar los datos del panel. Asegúrate de que el servidor esté funcionando y las rutas API estén correctas.</p>`;
-            }
+            bulkDeleteBtn.addEventListener('click', () => this.handleBulkDelete());
         }
     }
-
-    /**
-     * Refresca únicamente la entidad afectada tras operaciones CRUD o sincronización,
-     * evitando re-descargar todo el banco de preguntas y casuísticas innecesariamente.
-     */
-    async refreshEntityByType(type) {
-        try {
-            if (type === 'question' || type === 'bulk-question') {
-                await this.refreshQuestions();
-                return;
-            }
-            if (type === 'case' || type === 'bulk-case') {
-                await this.refreshCases();
-                return;
-            }
-            if (type === 'student') {
-                const res = await window.NetworkService.fetch(`${window.AppConfig.API_URL}/api/students`);
-                if (res.ok) this.allStudents = await res.json();
-                this.renderCurrentTab();
-                return;
-            }
-            if (type === 'career') {
-                const res = await window.NetworkService.fetch(`${window.AppConfig.API_URL}/api/careers`);
-                if (res.ok) this.allCareers = await res.json();
-                this.renderCurrentTab();
-                return;
-            }
-            if (type === 'course') {
-                const res = await window.NetworkService.fetch(`${window.AppConfig.API_URL}/api/courses`);
-                if (res.ok) this.allCourses = await res.json();
-                this.renderCurrentTab();
-                return;
-            }
-            if (type === 'topic' || type === 'book' || type === 'drive-sync') {
-                const [topicsRes, booksRes] = await Promise.all([
-                    window.NetworkService.fetch(`${window.AppConfig.API_URL}/api/topics`),
-                    window.NetworkService.fetch(`${window.AppConfig.API_URL}/api/books?includeHidden=true`)
-                ]);
-                if (topicsRes.ok) this.allTopics = await topicsRes.json();
-                if (booksRes.ok) this.allBooks = await booksRes.json();
-                this.renderCurrentTab();
-                return;
-            }
-            await this.loadAllData();
-        } catch (error) {
-            console.error(`❌ Error refrescando entidad (${type}):`, error);
-            await this.loadAllData();
-        }
-    }
-
-
 
     setupMainContainerDelegation() {
         const mainContainer = document.getElementById('admin-main-container');
+        if (!mainContainer) return;
+
         mainContainer.addEventListener('click', (e) => {
-            const editBtn = e.target.closest('.edit-btn-small');
-            const deleteBtn = e.target.closest('.delete-btn-small');
-            const resetPassBtn = e.target.closest('.reset-pass-btn-small');
+            const editBtn = e.target.closest?.('.edit-btn-small');
+            const deleteBtn = e.target.closest?.('.delete-btn-small');
+            const resetPassBtn = e.target.closest?.('.reset-pass-btn-small');
 
             if (editBtn) {
                 e.preventDefault();
@@ -591,95 +520,162 @@ class AdminManager {
         });
     }
 
-    displayCareers() {
-        const container = document.getElementById('tab-careers');
-        const sortedCareers = this.sortData(this.allCareers, 'career', 'tab-careers');
-        const itemsHTML = sortedCareers.map(career => createAdminItemCardHTML(career, 'career')).join('');
-        const content = this._createTabHeaderHTML('career', 'Añadir Carrera', 'tab-careers') +
-            `<div class="items-list-container">${itemsHTML || '<p class="empty-state">No hay carreras.</p>'}</div>`;
-        container.innerHTML = content;
-        this.applySearchFilterForTab('tab-careers');
+    switchTab(tabId) {
+        this.clearBulkSelection();
+        this.currentTab = tabId;
+
+        document.querySelectorAll('.tab-link').forEach((btn) => {
+            btn.classList.remove('active');
+            btn.setAttribute('aria-selected', 'false');
+        });
+        const activeBtn = document.querySelector(`[data-tab="${tabId}"]`);
+        if (activeBtn) {
+            activeBtn.classList.add('active');
+            activeBtn.setAttribute('aria-selected', 'true');
+        }
+
+        document.querySelectorAll('.tab-content').forEach((c) => {
+            c.classList.remove('active');
+            c.style.display = '';
+        });
+
+        const activeContainer = document.getElementById(tabId);
+        if (activeContainer) {
+            activeContainer.classList.add('active');
+            activeContainer.style.display = '';
+        }
+
+        this.renderCurrentTab();
     }
 
-    displayBaseCourses() {
-        const container = document.getElementById('tab-courses');
-        const sortedCourses = this.sortData(this.allCourses, 'course', 'tab-courses');
-        const itemsHTML = sortedCourses.map(course => createAdminItemCardHTML(course, 'course', course.code ? `(${course.code})` : '')).join('');
-        const content = this._createTabHeaderHTML('course', 'Añadir Curso', 'tab-courses') +
-            `<div class="items-list-container">${itemsHTML || '<p class="empty-state">No hay cursos base.</p>'}</div>`;
-        container.innerHTML = content;
-        this.applySearchFilterForTab('tab-courses');
+    renderCurrentTab() {
+        const activeTab = this.currentTab || document.querySelector('.admin-tabs .tab-link.active')?.dataset.tab || 'tab-questions';
+        this.currentTab = activeTab;
+
+        if (activeTab === 'tab-questions') this.displayQuestions();
+        else if (activeTab === 'tab-cases') this.displayCases();
+        else if (activeTab === 'tab-bulletin') this.displayBulletin();
+        else if (activeTab === 'tab-students') this.displayStudents();
     }
 
-    displayStudents() {
-        const container = document.getElementById('tab-students');
-        const sortedStudents = this.sortData(this.allStudents, 'student', 'tab-students');
-        const itemsHTML = sortedStudents.map(student => createAdminItemCardHTML(student, 'student', `(${student.email})`)).join('');
-        const content = this._createTabHeaderHTML('student', 'Añadir Alumno', 'tab-students') +
-            `<div class="items-list-container">${itemsHTML || '<p class="empty-state">No hay alumnos.</p>'}</div>`;
-        container.innerHTML = content;
-        this.applySearchFilterForTab('tab-students');
+    sortData(data, type = 'default', tabId) {
+        if (!data || !Array.isArray(data)) return [];
+        const sortOrder = (this.tabSortState && this.tabSortState[tabId]) || 'date-desc';
+
+        const getLabel = (item) => {
+            if (type === 'bulletin' || type === 'case') return item.title || item.name || item.code || '';
+            if (type === 'question') return item.question_text || '';
+            return item.name || item.email || '';
+        };
+
+        const getTimestamp = (item) => (
+            item.created_at ? new Date(item.created_at).getTime() : (parseInt(item.id, 10) || 0)
+        );
+
+        return [...data].sort((a, b) => {
+            switch (sortOrder) {
+                case 'alpha-asc':
+                    return getLabel(a).localeCompare(getLabel(b));
+                case 'alpha-desc':
+                    return getLabel(b).localeCompare(getLabel(a));
+                case 'date-asc':
+                    return getTimestamp(a) - getTimestamp(b);
+                case 'date-desc':
+                default:
+                    return getTimestamp(b) - getTimestamp(a);
+            }
+        });
     }
 
-    displayTopics() {
-        const container = document.getElementById('tab-topics');
-        const sortedTopics = this.sortData(this.allTopics, 'topic', 'tab-topics');
-        const itemsHTML = sortedTopics.map(topic => createAdminItemCardHTML(topic, 'topic')).join('');
-        const content = this._createTabHeaderHTML('topic', 'Añadir Tema', 'tab-topics') +
-            `<div class="items-list-container">${itemsHTML || '<p class="empty-state">No hay temas.</p>'}</div>`;
-        container.innerHTML = content;
-        this.applySearchFilterForTab('tab-topics');
+    async loadAllData() {
+        try {
+            const questionsUrl = new URL(`${window.AppConfig.API_URL}/api/admin/questions`);
+            questionsUrl.searchParams.append('domain', this.currentQuestionDomain || 'all');
+            if (this.currentQuestionSearch) {
+                questionsUrl.searchParams.append('search', this.currentQuestionSearch);
+            }
+
+            const casesUrl = new URL(`${window.AppConfig.API_URL}/api/admin/cases`);
+            casesUrl.searchParams.append('domain', this.currentCaseDomain || 'all');
+            if (this.currentCaseSearch) {
+                casesUrl.searchParams.append('search', this.currentCaseSearch);
+            }
+
+            const [questionsRes, casesRes, bulletinRes, studentsRes, adminsRes] = await Promise.all([
+                window.NetworkService.fetch(questionsUrl.toString()),
+                window.NetworkService.fetch(casesUrl.toString()),
+                window.NetworkService.fetch(`${window.AppConfig.API_URL}/api/admin/bulletin`),
+                window.NetworkService.fetch(`${window.AppConfig.API_URL}/api/students`),
+                window.NetworkService.fetch(`${window.AppConfig.API_URL}/api/admins`)
+            ]);
+
+            for (const res of [questionsRes, casesRes, bulletinRes, studentsRes, adminsRes]) {
+                if (!res.ok) throw new Error(`Failed to fetch ${res.url}: ${res.status} ${res.statusText}`);
+            }
+
+            this.allQuestions = await questionsRes.json();
+            this.allCases = await casesRes.json();
+            this.allBulletinItems = await bulletinRes.json();
+            this.allStudents = await studentsRes.json();
+            this.allAdmins = await adminsRes.json();
+
+            this.renderCurrentTab();
+        } catch (error) {
+            console.error('❌ Error cargando datos iniciales:', error);
+            if (error.message && (error.message.includes('401') || error.message.includes('403') || error.message === 'Unauthorized')) {
+                document.body.innerHTML = '';
+                window.location.replace('/');
+                return;
+            }
+            if (this.sectionsContainer) {
+                this.sectionsContainer.innerHTML = '<p class="error-state">Error al cargar los datos del panel. Asegúrate de que el servidor esté funcionando y las rutas API estén correctas.</p>';
+            }
+        }
     }
 
-    displayBooks() {
-        const container = document.getElementById('tab-books');
-        const sortedBooks = this.sortData(this.allBooks, 'book', 'tab-books');
-        const itemsHTML = sortedBooks.map(book => createAdminItemCardHTML(book, 'book', `by ${book.author}`)).join('');
-
-        const headerHTML = `
-            <div class="tab-header-controls">
-                <div class="tab-top-row">
-                    <div class="admin-filters-group">
-                        <select class="admin-editorial-filter" data-target-tab="tab-books"><option value="all">Todos los destinos</option><option value="bulletin">Boletín IA</option><option value="materials">Materiales para cursos</option></select>
-                        <select class="admin-type-filter" data-target-tab="tab-books">
-                            <option value="all">Todos los Tipos</option>
-                            <option value="book">Libro/Manual</option>
-                            <option value="paper">Paper Científico</option>
-                            <option value="norma">Norma/Directiva</option>
-                            <option value="guia">Guía Clínica</option>
-                            <option value="noticia">Noticia Oficial</option>
-                            <option value="video">Video</option>
-                            <option value="other">Imagen/Otro</option>
-                        </select>
-                        <select class="tab-sort-select" data-tab="tab-books">
-                            <option value="date-desc">📅 Más Recientes</option>
-                            <option value="alpha-asc">🔤 A-Z</option>
-                        </select>
-                    </div>
-                    <div class="action-buttons">
-                        <button class="btn-secondary" onclick="window.adminManager.openGenericModal('drive-sync')">
-                            <i class="fab fa-google-drive"></i> <span class="hide-mobile">Sincronizar Drive</span>
-                        </button>
-                        <button class="btn-primary" onclick="window.adminManager.openGenericModal('book')">
-                            <i class="fas fa-plus"></i> <span class="hide-mobile">Añadir Recurso</span>
-                        </button>
-                    </div>
-                </div>
-                <div class="tab-search-row">
-                    <div class="search-bar-container">
-                        <i class="fas fa-search"></i>
-                        <input type="text" class="admin-search-input" data-target-tab="tab-books" placeholder="Buscar recursos por título o autor...">
-                    </div>
-                </div>
-            </div>
-        `;
-
-        container.innerHTML = headerHTML + `<div class="items-list-container">${itemsHTML || '<p class="empty-state">No hay recursos.</p>'}</div>`;
-        this.applySearchFilterForTab('tab-books');
+    async refreshEntityByType(type) {
+        try {
+            if (type === 'question' || type === 'bulk-question') {
+                await this.refreshQuestions();
+                return;
+            }
+            if (type === 'case' || type === 'bulk-case') {
+                await this.refreshCases();
+                return;
+            }
+            if (type === 'bulletin') {
+                const res = await window.NetworkService.fetch(`${window.AppConfig.API_URL}/api/admin/bulletin`);
+                if (res.ok) this.allBulletinItems = await res.json();
+                this.renderCurrentTab();
+                return;
+            }
+            if (type === 'student') {
+                const res = await window.NetworkService.fetch(`${window.AppConfig.API_URL}/api/students`);
+                if (res.ok) this.allStudents = await res.json();
+                this.renderCurrentTab();
+                return;
+            }
+            if (type === 'admin') {
+                const res = await window.NetworkService.fetch(`${window.AppConfig.API_URL}/api/admins`);
+                if (res.ok) this.allAdmins = await res.json();
+                this.renderCurrentTab();
+                return;
+            }
+            await this.loadAllData();
+        } catch (error) {
+            console.error(`❌ Error refrescando entidad (${type}):`, error);
+            await this.loadAllData();
+        }
     }
+
+    // =========================================================================
+    // 1. PREGUNTAS (TAB-QUESTIONS)
+    // =========================================================================
 
     displayQuestions() {
         const container = document.getElementById('tab-questions');
+        if (!container) return;
+
         const sortedQuestions = this.sortData(this.allQuestions, 'question', 'tab-questions');
         const itemsHTML = sortedQuestions.map(q => createAdminItemCardHTML(q, 'question')).join('');
 
@@ -689,17 +685,17 @@ class AdminManager {
             { id: 'education', name: 'Educación Docente' }
         ];
 
-        const content = `
+        container.innerHTML = `
             <div class="tab-header-controls">
                 <div class="tab-top-row">
                     <div class="admin-filters-group">
-                        <select class="admin-type-filter admin-domain-filter" 
+                        <select class="admin-type-filter admin-domain-filter"
                             title="Filtrar por dominio de preguntas"
                             onchange="window.adminManager.handleDomainChange(this.value)">
                             ${domains.map(d => `<option value="${d.id}" ${this.currentQuestionDomain === d.id ? 'selected' : ''}>${d.name}</option>`).join('')}
                         </select>
 
-                        <select class="admin-type-filter" 
+                        <select class="admin-type-filter"
                             title="Filtrar por asociación a casos"
                             onchange="window.adminManager.handleQuestionCaseFilterChange(this.value)">
                             <option value="all" ${(!this.currentQuestionCaseFilter || this.currentQuestionCaseFilter === 'all') ? 'selected' : ''}>Todos los Casos / Indep.</option>
@@ -709,20 +705,20 @@ class AdminManager {
                     </div>
 
                     <div class="action-buttons">
-                        <button class="btn-secondary" onclick="window.adminManager.openGenericModal('bulk-question')">
-                            <i class="fas fa-file-import"></i> <span class="hide-mobile">Importar</span>
+                        <button type="button" class="btn-secondary" onclick="window.adminManager.openGenericModal('bulk-question')">
+                            <i class="fas fa-file-import" aria-hidden="true"></i> <span class="hide-mobile">Importar</span>
                         </button>
-                        <button class="btn-primary" onclick="window.adminManager.openGenericModal('question')">
-                            <i class="fas fa-plus"></i> <span class="hide-mobile">Nueva Pregunta</span>
+                        <button type="button" class="btn-primary" onclick="window.adminManager.openGenericModal('question')">
+                            <i class="fas fa-plus" aria-hidden="true"></i> <span class="hide-mobile">Nueva Pregunta</span>
                         </button>
                     </div>
                 </div>
 
                 <div class="tab-search-row">
                     <div class="search-bar-container">
-                        <i class="fas fa-search"></i>
-                        <input type="text" class="admin-search-input-dynamic" 
-                            placeholder="Buscar preguntas (Servidor)..." 
+                        <i class="fas fa-search" aria-hidden="true"></i>
+                        <input type="text" class="admin-search-input-dynamic"
+                            placeholder="Buscar preguntas (Servidor)..."
                             value="${this.escapeHtml(this.currentQuestionSearch)}"
                             oninput="window.adminManager.handleDynamicSearch(this.value)">
                     </div>
@@ -735,7 +731,6 @@ class AdminManager {
                 ${itemsHTML || '<p class="empty-state">No hay preguntas que coincidan con los filtros.</p>'}
             </div>
         `;
-        container.innerHTML = content;
     }
 
     handleDomainChange(domain) {
@@ -763,7 +758,6 @@ class AdminManager {
         this.clearBulkSelection();
         const listContainer = document.getElementById('questions-list-container');
         const counter = document.getElementById('questions-counter');
-
         if (listContainer) listContainer.style.opacity = '0.5';
 
         try {
@@ -780,7 +774,6 @@ class AdminManager {
             if (!res.ok) throw new Error('Failed to fetch questions');
 
             this.allQuestions = await res.json();
-
             const sortedQuestions = this.sortData(this.allQuestions, 'question', 'tab-questions');
             const itemsHTML = sortedQuestions.map(q => createAdminItemCardHTML(q, 'question')).join('');
 
@@ -791,7 +784,6 @@ class AdminManager {
             if (counter) {
                 counter.innerText = `Mostrando ${this.allQuestions.length} resultados`;
             }
-
         } catch (error) {
             console.error('❌ Error refrescando preguntas:', error);
             if (listContainer) listContainer.style.opacity = '1';
@@ -799,8 +791,9 @@ class AdminManager {
     }
 
     // =========================================================================
-    // 🔗 CASUÍSTICAS / CASOS CLÍNICOS (TAB-CASES)
+    // 2. CASUÍSTICAS / CASOS CLÍNICOS (TAB-CASES)
     // =========================================================================
+
     displayCases() {
         const container = document.getElementById('tab-cases');
         if (!container) return;
@@ -814,31 +807,31 @@ class AdminManager {
             { id: 'education', name: 'Educación Docente' }
         ];
 
-        const content = `
+        container.innerHTML = `
             <div class="tab-header-controls">
                 <div class="tab-top-row">
                     <div class="admin-filters-group">
-                        <select class="admin-type-filter admin-domain-filter" 
+                        <select class="admin-type-filter admin-domain-filter"
                             onchange="window.adminManager.handleCaseDomainChange(this.value)">
                             ${domains.map(d => `<option value="${d.id}" ${this.currentCaseDomain === d.id ? 'selected' : ''}>${d.name}</option>`).join('')}
                         </select>
                     </div>
 
                     <div class="action-buttons">
-                        <button class="btn-secondary" onclick="window.adminManager.openGenericModal('bulk-case')">
-                            <i class="fas fa-file-excel"></i> <span class="hide-mobile">Subida Masiva</span>
+                        <button type="button" class="btn-secondary" onclick="window.adminManager.openGenericModal('bulk-case')">
+                            <i class="fas fa-file-excel" aria-hidden="true"></i> <span class="hide-mobile">Subida Masiva</span>
                         </button>
-                        <button class="btn-primary" onclick="window.adminManager.openGenericModal('case')">
-                            <i class="fas fa-plus"></i> <span class="hide-mobile">Nueva Casuística</span>
+                        <button type="button" class="btn-primary" onclick="window.adminManager.openGenericModal('case')">
+                            <i class="fas fa-plus" aria-hidden="true"></i> <span class="hide-mobile">Nueva Casuística</span>
                         </button>
                     </div>
                 </div>
 
                 <div class="tab-search-row">
                     <div class="search-bar-container">
-                        <i class="fas fa-search"></i>
-                        <input type="text" class="admin-search-input-dynamic" 
-                            placeholder="Buscar casuísticas por código, título o texto..." 
+                        <i class="fas fa-search" aria-hidden="true"></i>
+                        <input type="text" class="admin-search-input-dynamic"
+                            placeholder="Buscar casuísticas por código, título o texto..."
                             value="${this.escapeHtml(this.currentCaseSearch)}"
                             oninput="window.adminManager.handleDynamicCaseSearch(this.value)">
                     </div>
@@ -852,7 +845,6 @@ class AdminManager {
                 ${itemsHTML || '<p class="empty-state">No hay casuísticas registradas que coincidan con los filtros.</p>'}
             </div>
         `;
-        container.innerHTML = content;
     }
 
     handleCaseDomainChange(domain) {
@@ -874,7 +866,6 @@ class AdminManager {
         this.clearBulkSelection();
         const listContainer = document.getElementById('cases-list-container');
         const counter = document.getElementById('cases-counter');
-
         if (listContainer) listContainer.style.opacity = '0.5';
 
         try {
@@ -888,7 +879,6 @@ class AdminManager {
             if (!res.ok) throw new Error('Failed to fetch cases');
 
             this.allCases = await res.json();
-
             const sortedCases = this.sortData(this.allCases, 'case', 'tab-cases');
             const itemsHTML = sortedCases.map(c => createAdminItemCardHTML(c, 'case')).join('');
 
@@ -899,27 +889,159 @@ class AdminManager {
             if (counter) {
                 counter.innerText = `Mostrando ${this.allCases.length} casuísticas`;
             }
-
         } catch (error) {
             console.error('❌ Error refrescando casuísticas:', error);
             if (listContainer) listContainer.style.opacity = '1';
         }
     }
 
+    // =========================================================================
+    // 3. BOLETÍN IA (TAB-BULLETIN) — SOLO NOTICIA Y PAPER
+    // =========================================================================
 
+    displayBulletin() {
+        const container = document.getElementById('tab-bulletin');
+        if (!container) return;
+
+        const sortedItems = this.sortData(this.allBulletinItems || [], 'bulletin', 'tab-bulletin');
+        const itemsHTML = sortedItems
+            .map(item => createAdminItemCardHTML(item, 'bulletin', item.author ? `por ${this.escapeHtml(item.author)}` : ''))
+            .join('');
+
+        const currentSort = (this.tabSortState && this.tabSortState['tab-bulletin']) || 'date-desc';
+
+        const headerHTML = `
+            <div class="tab-header-controls">
+                <div class="tab-top-row">
+                    <div class="admin-filters-group">
+                        <select class="admin-type-filter" data-target-tab="tab-bulletin" aria-label="Filtrar por tipo de publicación">
+                            <option value="all">Todos los tipos</option>
+                            ${ADMIN_BULLETIN_TYPES.map(t => `<option value="${t.id}">${this.escapeHtml(t.name)}</option>`).join('')}
+                        </select>
+                        <select class="tab-sort-select" data-tab="tab-bulletin" aria-label="Ordenar publicaciones">
+                            <option value="date-desc" ${currentSort === 'date-desc' ? 'selected' : ''}>📅 Más Recientes</option>
+                            <option value="date-asc" ${currentSort === 'date-asc' ? 'selected' : ''}>📅 Más Antiguos</option>
+                            <option value="alpha-asc" ${currentSort === 'alpha-asc' ? 'selected' : ''}>🔤 A-Z</option>
+                            <option value="alpha-desc" ${currentSort === 'alpha-desc' ? 'selected' : ''}>🔤 Z-A</option>
+                        </select>
+                    </div>
+                    <div class="action-buttons">
+                        <button type="button" class="btn-primary" onclick="window.adminManager.openGenericModal('bulletin')">
+                            <i class="fas fa-plus" aria-hidden="true"></i> <span class="hide-mobile">Nueva Publicación</span>
+                        </button>
+                    </div>
+                </div>
+                <div class="tab-search-row">
+                    <div class="search-bar-container">
+                        <i class="fas fa-search" aria-hidden="true"></i>
+                        <input type="text" class="admin-search-input" data-target-tab="tab-bulletin" placeholder="Buscar en Boletín IA por título o fuente...">
+                    </div>
+                </div>
+            </div>
+        `;
+
+        container.innerHTML = headerHTML + `<div class="items-list-container">${itemsHTML || '<p class="empty-state">No hay publicaciones en el Boletín IA.</p>'}</div>`;
+        this.applySearchFilterForTab('tab-bulletin');
+    }
+
+    // =========================================================================
+    // 4. USUARIOS Y PLANES (TAB-STUDENTS) — ALUMNOS + ADMINISTRADORES
+    // =========================================================================
+
+    displayStudents() {
+        const container = document.getElementById('tab-students');
+        if (!container) return;
+
+        const sortedStudents = this.sortData(this.allStudents || [], 'student', 'tab-students');
+        const sortedAdmins = this.sortData(this.allAdmins || [], 'admin', 'tab-students');
+
+        const studentsHTML = sortedStudents
+            .map(student => createAdminItemCardHTML(student, 'student', `(${this.escapeHtml(student.email)})`))
+            .join('');
+        const adminsHTML = sortedAdmins
+            .map(admin => createAdminItemCardHTML(admin, 'admin', `(${this.escapeHtml(admin.email)})`))
+            .join('');
+
+        const itemsHTML = studentsHTML + adminsHTML;
+        container.innerHTML = this._createTabHeaderHTML('student', 'Añadir Alumno', 'tab-students')
+            + `<div class="items-list-container">${itemsHTML || '<p class="empty-state">No hay usuarios registrados.</p>'}</div>`;
+        this.applySearchFilterForTab('tab-students');
+    }
+
+    _createTabHeaderHTML(type, buttonLabel, tabId) {
+        const currentSort = (this.tabSortState && this.tabSortState[tabId]) || 'date-desc';
+        const isUsersTab = tabId === 'tab-students';
+        const searchPlaceholder = isUsersTab ? 'Buscar por nombre o correo...' : 'Buscar...';
+
+        const extraFiltersHTML = isUsersTab ? `
+            <select class="admin-role-filter" data-target-tab="tab-students" aria-label="Filtrar por rol">
+                <option value="all">Todos los roles</option>
+                <option value="student">Alumnos</option>
+                <option value="admin">Administradores</option>
+            </select>
+            <select class="admin-tier-filter" data-target-tab="tab-students" aria-label="Filtrar por plan">
+                <option value="all">Todos los planes</option>
+                <option value="free">Gratuito (Free)</option>
+                <option value="basic">Plan Básico</option>
+                <option value="advanced">Plan Avanzado</option>
+            </select>
+        ` : '';
+
+        const extraActionHTML = isUsersTab ? `
+            <button type="button" class="btn-secondary" onclick="window.adminManager.openGenericModal('admin')">
+                <i class="fas fa-user-shield" aria-hidden="true"></i> <span class="hide-mobile">Añadir Admin</span>
+            </button>
+        ` : '';
+
+        return `
+            <div class="tab-header-controls">
+                <div class="tab-top-row">
+                    <div class="admin-filters-group">
+                        ${extraFiltersHTML}
+                        <select class="tab-sort-select" data-tab="${tabId}" aria-label="Ordenar elementos">
+                            <option value="date-desc" ${currentSort === 'date-desc' ? 'selected' : ''}>📅 Más Recientes</option>
+                            <option value="date-asc" ${currentSort === 'date-asc' ? 'selected' : ''}>📅 Más Antiguos</option>
+                            <option value="alpha-asc" ${currentSort === 'alpha-asc' ? 'selected' : ''}>🔤 A-Z</option>
+                            <option value="alpha-desc" ${currentSort === 'alpha-desc' ? 'selected' : ''}>🔤 Z-A</option>
+                        </select>
+                    </div>
+                    <div class="action-buttons">
+                        ${extraActionHTML}
+                        <button type="button" class="btn-primary" onclick="window.adminManager.openGenericModal('${type}')">
+                            <i class="fas fa-plus" aria-hidden="true"></i> <span>${buttonLabel}</span>
+                        </button>
+                    </div>
+                </div>
+                <div class="tab-search-row">
+                    <div class="search-bar-container">
+                        <i class="fas fa-search" aria-hidden="true"></i>
+                        <input type="text"
+                            class="admin-search-input"
+                            placeholder="${searchPlaceholder}"
+                            data-target-tab="${tabId}">
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+
+    // =========================================================================
+    // MODALES CRUD (QUESTION, CASE, BULK-QUESTION, BULK-CASE, BULLETIN, STUDENT, ADMIN)
+    // =========================================================================
 
     async openGenericModal(type, id = null) {
         this.genericForm.reset();
         this.genericForm.dataset.type = type;
         this.genericForm.dataset.id = id || '';
+
         const modal = document.getElementById('generic-modal');
         const title = modal.querySelector('.modal-header h2');
         const fieldsContainer = document.getElementById('generic-form-fields');
         fieldsContainer.innerHTML = '';
-        let fieldsHTML = '';
-        this.currentItem = null; 
 
-        // Resetear botón de guardado a estado inicial para evitar fugas de estilo de otros modales (ej: de Drive Sync)
+        let fieldsHTML = '';
+        this.currentItem = null;
+
         const saveBtn = document.getElementById('generic-save-btn');
         if (saveBtn) {
             saveBtn.innerHTML = 'Guardar';
@@ -928,29 +1050,7 @@ class AdminManager {
             saveBtn.style.boxShadow = '';
         }
 
-        // Definimos los endpoints de la API para cada tipo
         switch (type) {
-            // ... (el resto del switch case permanece igual)
-            case 'career': {
-                title.textContent = id ? 'Editar Carrera' : 'Añadir Carrera';
-                if (id) this.currentItem = this.allCareers.find(c => c.id === parseInt(id, 10));
-
-                const domains = [
-                    { id: 'medicine', name: 'Salud Profesional' },
-                    { id: 'education', name: 'Educación Docente' }
-                ];
-
-                const areas = [
-                    { id: 'Ciencias de la Salud', name: 'Ciencias de la Salud' },
-                    { id: 'Educación', name: 'Educación' }
-                ];
-
-                fieldsHTML = this.createFormGroup('text', 'generic-name', 'Nombre de la Carrera (*)', this.currentItem?.name || '', true) +
-                    this.createSelect('generic-area', 'Área Académica (*)', areas, this.currentItem?.area || '', false) +
-                    this.createSelect('generic-domain', 'Sector / Dominio (*)', domains, this.currentItem?.domain || 'medicine', false) +
-                    this.createImageUploadGroup('generic-image', 'Portada (Imagen Horizontal 16:9)', this.currentItem?.image_url || '');
-                break;
-            }
             case 'question': {
                 title.textContent = id ? 'Editar Pregunta' : 'Añadir Pregunta';
                 if (id) {
@@ -965,12 +1065,12 @@ class AdminManager {
                     }
                 }
 
-                let optA = this.currentItem?.options?.[0] || '';
-                let optB = this.currentItem?.options?.[1] || '';
-                let optC = this.currentItem?.options?.[2] || '';
-                let optD = this.currentItem?.options?.[3] || '';
-                let optE = this.currentItem?.options?.[4] || ''; // Añadida 5ta opción
-                let correctAns = this.currentItem?.correct_answer ?? 0;
+                const optA = this.currentItem?.options?.[0] || '';
+                const optB = this.currentItem?.options?.[1] || '';
+                const optC = this.currentItem?.options?.[2] || '';
+                const optD = this.currentItem?.options?.[3] || '';
+                const optE = this.currentItem?.options?.[4] || '';
+                const correctAns = this.currentItem?.correct_answer ?? 0;
 
                 const domains = [
                     { id: 'medicine', name: 'Medicina' },
@@ -981,33 +1081,30 @@ class AdminManager {
                 const initialFilteredCases = (this.allCases || []).filter(c => c.domain === initialDomain);
 
                 fieldsHTML = `
-                    <!-- Casuística Agrupada / Caso Clínico (Opcional) -->
                     <fieldset>
-                        <legend>
-                            Casuística Agrupada / Caso Clínico (Opcional)
-                        </legend>
+                        <legend>Casuística Agrupada / Caso Clínico (Opcional)</legend>
                         <div class="admin-form-grid admin-form-grid-wide">
                             <div>
                                 <label class="form-label" for="generic-case-id">Vincular a Casuística Padre</label>
                                 <select id="generic-case-id" class="form-input">
                                     <option value="">-- Pregunta Independiente (Sin caso) --</option>
                                     ${initialFilteredCases.map(c => `
-                                        <option value="${c.id}" ${String(this.currentItem?.case_id) === String(c.id) ? 'selected' : ''}>
-                                            [${c.code}] ${this.escapeHtml(c.title || (c.description_text ? c.description_text.replace(/<[^>]*>/g, '').substring(0, 45) + '...' : c.code))}
+                                        <option value="${this.escapeHtml(c.id)}" ${String(this.currentItem?.case_id) === String(c.id) ? 'selected' : ''}>
+                                            [${this.escapeHtml(c.code)}] ${this.escapeHtml(c.title || (c.description_text ? c.description_text.replace(/<[^>]*>/g, '').substring(0, 45) + '...' : c.code))}
                                         </option>
                                     `).join('')}
                                 </select>
                             </div>
                             <div>
                                 <label class="form-label" for="generic-case-order">Orden en el Caso</label>
-                                <input type="number" id="generic-case-order" class="form-input" min="1" max="50" value="${this.currentItem?.case_order || 1}">
+                                <input type="number" id="generic-case-order" class="form-input" min="1" max="50" value="${this.escapeHtml(this.currentItem?.case_order || 1)}">
                             </div>
                         </div>
                     </fieldset>
 
                     ${this.createFormGroup('textarea', 'generic-question-text', 'Pregunta (*)', this.formatPlainTextToHtml(this.currentItem?.question_text || ''), true)}
                     <div class="admin-form-grid">
-                        ${this.createSelect('generic-domain', 'Dominio (*)', domains, this.currentItem?.domain || 'medicine', false)}
+                        ${this.createSelect('generic-domain', 'Dominio (*)', domains, initialDomain, false)}
                         <div id="generic-target-container" style="display: block;">
                             <label class="form-label" for="generic-target">Examen Objetivo (*)</label>
                             <select id="generic-target" class="form-input" onchange="
@@ -1028,7 +1125,7 @@ class AdminManager {
                                     }
                                 }
                             ">
-                                ${this.currentItem?.domain === 'education' ? `
+                                ${initialDomain === 'education' ? `
                                 <option value="NOMBRAMIENTO" ${this.currentItem?.target === 'NOMBRAMIENTO' ? 'selected' : ''}>NOMBRAMIENTO</option>
                                 <option value="ASCENSO" ${this.currentItem?.target === 'ASCENSO' ? 'selected' : ''}>ASCENSO</option>
                                 <option value="ACCESO_CARGOS" ${this.currentItem?.target === 'ACCESO_CARGOS' ? 'selected' : ''}>ACCESO A CARGOS</option>
@@ -1040,11 +1137,11 @@ class AdminManager {
                             </select>
                         </div>
                     </div>
-                    
+
                     <div id="generic-career-wrapper" style="display: block; margin-top: 15px;">
                         <label class="form-label" for="generic-career">Carrera / Modalidad (*)</label>
                         <select id="generic-career" class="form-input">
-                            ${this.currentItem?.domain === 'education' ? `
+                            ${initialDomain === 'education' ? `
                             <option value="EBR - Inicial" ${this.currentItem?.career === 'EBR - Inicial' ? 'selected' : ''}>EBR - Nivel Inicial</option>
                             <optgroup label="EBR - Nivel Primaria">
                                 <option value="EBR - Primaria" ${this.currentItem?.career === 'EBR - Primaria' ? 'selected' : ''}>EBR - Primaria (Regular)</option>
@@ -1080,7 +1177,7 @@ class AdminManager {
                             ${this.createFormGroup('text', 'generic-opt0', 'Opción A (*)', optA, true)}
                             ${this.createFormGroup('text', 'generic-opt1', 'Opción B (*)', optB, true)}
                             ${this.createFormGroup('text', 'generic-opt2', 'Opción C (*)', optC, true)}
-                            <div id="opt3-container" style="display: ${(['ASCENSO', 'NOMBRAMIENTO'].includes(this.currentItem?.target)) ? 'none' : 'block'};">
+                            <div id="opt3-container" style="display: ${(['ASCENSO', 'NOMBRAMIENTO', 'ACCESO_CARGOS'].includes(this.currentItem?.target)) ? 'none' : 'block'};">
                                 ${this.createFormGroup('text', 'generic-opt3', 'Opción D (*)', optD, true)}
                             </div>
                             <div id="generic-opt4-wrapper" style="display: ${this.currentItem?.target?.toUpperCase() === 'RESIDENTADO' ? 'block' : 'none'};">
@@ -1089,8 +1186,12 @@ class AdminManager {
                         </div>
                         <div class="admin-form-section">
                             ${this.createSelect('generic-correct-ans', 'Definir Respuesta Correcta (*)', [
-                    { id: 0, name: 'Opción A' }, { id: 1, name: 'Opción B' }, { id: 2, name: 'Opción C' }, { id: 3, name: 'Opción D' }, ...(this.currentItem?.target?.toUpperCase() === 'RESIDENTADO' ? [{ id: 4, name: 'Opción E' }] : [])
-                ], correctAns, false)}
+                                { id: 0, name: 'Opción A' },
+                                { id: 1, name: 'Opción B' },
+                                { id: 2, name: 'Opción C' },
+                                { id: 3, name: 'Opción D' },
+                                ...(this.currentItem?.target?.toUpperCase() === 'RESIDENTADO' ? [{ id: 4, name: 'Opción E' }] : [])
+                            ], correctAns, false)}
                         </div>
                     </fieldset>
                     ${this.createFormGroup('textarea', 'generic-explanation', 'Explicación (Opcional)', this.formatPlainTextToHtml(this.currentItem?.explanation || ''), false)}
@@ -1106,12 +1207,10 @@ class AdminManager {
                     if (domainSelect) {
                         domainSelect.onchange = (e) => this.handleDomainChangeInModal(e.target.value);
                     }
-                    // Trigger handleQuestionTargetChange to ensure correct initial state
                     const targetSelect = document.getElementById('generic-target');
                     if (targetSelect) {
                         this.handleQuestionTargetChange(targetSelect.value);
                     }
-
                     const txtQ = document.getElementById('generic-question-text');
                     const txtE = document.getElementById('generic-explanation');
                     if (txtQ) txtQ.rows = 3;
@@ -1159,37 +1258,32 @@ class AdminManager {
             }
 
             case 'bulk-question':
-                title.textContent = '📦 Importación Inteligente de Preguntas';
+                title.textContent = 'Importación Inteligente de Preguntas';
                 fieldsHTML = `
                     <div class="import-method-container">
-                        <!-- Card 1: JSON Editor -->
                         <div class="import-method-card">
                             <div class="import-method-header">
-                                <div class="import-icon-box json-icon"><i class="fas fa-code"></i></div>
+                                <div class="import-icon-box json-icon"><i class="fas fa-code" aria-hidden="true"></i></div>
                                 <span class="import-method-title">Editor JSON Directo</span>
                             </div>
-                            <p class="import-method-desc">Copia y pega el array JSON generado por la IA o herramientas externas. Ideal para inyecciones rápidas sin archivos.</p>
+                            <p class="import-method-desc">Pega el array JSON de preguntas curadas para inyección rápida sin archivos.</p>
                             <textarea id="generic-bulk-json" class="form-input admin-json-input" placeholder='[{"question_text": "...", "options": [...], ...}]'></textarea>
                         </div>
 
-                        <!-- Card 2: Excel Upload -->
                         <div class="import-method-card">
                             <div class="import-method-header">
-                                <div class="import-icon-box excel-icon"><i class="fas fa-file-excel"></i></div>
+                                <div class="import-icon-box excel-icon"><i class="fas fa-file-excel" aria-hidden="true"></i></div>
                                 <span class="import-method-title">Subida Masiva Excel / CSV</span>
                             </div>
-                            <p class="import-method-desc">Sube tu archivo oficial en formato Excel o CSV. Soporta preguntas individuales y preguntas vinculadas a Casuísticas con detección automática.</p>
-                            
-                            <div style="display: flex; gap: 10px; margin-top: 10px;">
-                                <button type="button" class="btn-secondary" style="flex:1; font-size: 0.85rem;" onclick="window.adminManager.downloadExcelTemplate()">
-                                    <i class="fas fa-download"></i> Plantilla
+                            <p class="import-method-desc">Sube tu archivo en formato Excel o CSV. Soporta preguntas individuales y vinculadas a casuísticas.</p>
+                            <div class="import-method-actions">
+                                <button type="button" class="btn-secondary" onclick="window.adminManager.downloadExcelTemplate()">
+                                    <i class="fas fa-download" aria-hidden="true"></i> Plantilla
                                 </button>
-                                <div style="flex: 2; position: relative;">
-                                    <input type="file" id="generic-bulk-file" accept=".xlsx, .xls, .csv" style="display:none;">
-                                    <button type="button" class="btn-primary" style="width:100%; font-size: 0.85rem; background: #22c55e; border:none;" onclick="document.getElementById('generic-bulk-file').click()">
-                                        <i class="fas fa-upload"></i> Seleccionar Archivo
-                                    </button>
-                                </div>
+                                <input type="file" id="generic-bulk-file" accept=".xlsx, .xls, .csv" style="display:none;">
+                                <button type="button" class="btn-primary" onclick="document.getElementById('generic-bulk-file').click()">
+                                    <i class="fas fa-upload" aria-hidden="true"></i> Seleccionar Archivo
+                                </button>
                             </div>
                             <small id="generic-bulk-file-info" class="admin-file-info"></small>
                         </div>
@@ -1197,41 +1291,37 @@ class AdminManager {
                 `;
                 setTimeout(() => {
                     const btn = document.getElementById('generic-save-btn');
-                    if (btn) btn.innerHTML = '<i class="fas fa-rocket"></i> Procesar Lote';
+                    if (btn) btn.innerHTML = '<i class="fas fa-rocket" aria-hidden="true"></i> Procesar Lote';
                 }, 0);
                 break;
+
             case 'bulk-case':
-                title.textContent = '📦 Importación Masiva de Casuísticas / Casos Clínicos';
+                title.textContent = 'Importación Masiva de Casuísticas / Casos Clínicos';
                 fieldsHTML = `
                     <div class="import-method-container">
-                        <!-- Card 1: JSON Editor -->
                         <div class="import-method-card">
                             <div class="import-method-header">
-                                <div class="import-icon-box json-icon"><i class="fas fa-code"></i></div>
+                                <div class="import-icon-box json-icon"><i class="fas fa-code" aria-hidden="true"></i></div>
                                 <span class="import-method-title">Editor JSON Directo</span>
                             </div>
-                            <p class="import-method-desc">Copia y pega un array JSON de casuísticas/casos clínicos para inyección directa.</p>
-                            <textarea id="generic-bulk-case-json" class="form-input admin-json-input" placeholder='[{"code": "CASO-01", "title": "CASO-01", "description_text": "...", "domain": "education", "target": "ASCENSO", "topic": "General"}]'></textarea>
+                            <p class="import-method-desc">Pega un array JSON de casuísticas o casos clínicos para inyección directa.</p>
+                            <textarea id="generic-bulk-case-json" class="form-input admin-json-input" placeholder='[{"code": "CASO-01", "title": "CASO-01", "description_text": "...", "domain": "education", "target": "ASCENSO"}]'></textarea>
                         </div>
 
-                        <!-- Card 2: Excel Upload -->
                         <div class="import-method-card">
                             <div class="import-method-header">
-                                <div class="import-icon-box excel-icon"><i class="fas fa-file-excel"></i></div>
+                                <div class="import-icon-box excel-icon"><i class="fas fa-file-excel" aria-hidden="true"></i></div>
                                 <span class="import-method-title">Subida Masiva Excel / CSV</span>
                             </div>
-                            <p class="import-method-desc">Sube tu archivo oficial con las situaciones/viñetas clínicas o pedagógicas.</p>
-                            
-                            <div style="display: flex; gap: 10px; margin-top: 10px;">
-                                <button type="button" class="btn-secondary" style="flex:1; font-size: 0.85rem;" onclick="window.adminManager.downloadCaseExcelTemplate()">
-                                    <i class="fas fa-download"></i> Plantilla
+                            <p class="import-method-desc">Sube tu archivo oficial con las situaciones o viñetas clínicas/pedagógicas.</p>
+                            <div class="import-method-actions">
+                                <button type="button" class="btn-secondary" onclick="window.adminManager.downloadCaseExcelTemplate()">
+                                    <i class="fas fa-download" aria-hidden="true"></i> Plantilla
                                 </button>
-                                <div style="flex: 2; position: relative;">
-                                    <input type="file" id="generic-bulk-case-file" accept=".xlsx, .xls, .csv" style="display:none;">
-                                    <button type="button" class="btn-primary" style="width:100%; font-size: 0.85rem; background: #22c55e; border:none;" onclick="document.getElementById('generic-bulk-case-file').click()">
-                                        <i class="fas fa-upload"></i> Seleccionar Archivo
-                                    </button>
-                                </div>
+                                <input type="file" id="generic-bulk-case-file" accept=".xlsx, .xls, .csv" style="display:none;">
+                                <button type="button" class="btn-primary" onclick="document.getElementById('generic-bulk-case-file').click()">
+                                    <i class="fas fa-upload" aria-hidden="true"></i> Seleccionar Archivo
+                                </button>
                             </div>
                             <small id="generic-bulk-case-file-info" class="admin-file-info"></small>
                         </div>
@@ -1239,64 +1329,83 @@ class AdminManager {
                 `;
                 setTimeout(() => {
                     const btn = document.getElementById('generic-save-btn');
-                    if (btn) btn.innerHTML = '<i class="fas fa-rocket"></i> Procesar Lote de Casos';
+                    if (btn) btn.innerHTML = '<i class="fas fa-rocket" aria-hidden="true"></i> Procesar Lote de Casos';
                     this.setupFileInputFeedback('generic-bulk-case-file', 'generic-bulk-case-file-info');
                 }, 0);
                 break;
 
-            case 'course': {
-                title.textContent = id ? 'Editar Curso' : 'Añadir Curso';
-
-                // SOLUCIÓN: Obtener detalles completos del curso (incluyendo unidades y temas) desde la API
+            case 'bulletin': {
+                title.textContent = id ? 'Editar Publicación del Boletín IA' : 'Nueva Publicación del Boletín IA';
                 if (id) {
-                    try {
-                        const res = await window.NetworkService.fetch(`${window.AppConfig.API_URL}/api/courses/${id}`);
-                        if (res.ok) {
-                            this.currentItem = await res.json();
-                        } else {
-                            console.error('Error fetching course details');
-                            this.currentItem = this.allCourses.find(c => c.id === parseInt(id, 10)); // Fallback
+                    this.currentItem = (this.allBulletinItems || []).find(b => String(b.id) === String(id));
+                    if (!this.currentItem) {
+                        try {
+                            const bRes = await window.NetworkService.fetch(`${window.AppConfig.API_URL}/api/admin/bulletin/${id}`);
+                            if (bRes.ok) this.currentItem = await bRes.json();
+                        } catch (err) {
+                            console.warn('⚠️ No se pudo cargar publicación individual:', err);
                         }
-                    } catch (e) {
-                        console.error('Error in fetch course:', e);
-                        this.currentItem = this.allCourses.find(c => c.id === parseInt(id, 10));
                     }
                 }
 
-                const domainsCourse = [
-                    { id: 'medicine', name: 'Salud Professional' },
-                    { id: 'education', name: 'Educación Docente' }
-                ];
+                const currentType = this.currentItem?.resource_type === 'paper' ? 'paper' : 'noticia';
+                const isVisible = this.currentItem === null || this.currentItem === undefined || this.currentItem.visible !== false;
 
-                fieldsHTML = this.createFormGroup('text', 'generic-name', 'Nombre del Curso (*)', this.currentItem?.name || '', true) +
-                    this.createSelect('generic-domain', 'Sector / Dominio (*)', domainsCourse, this.currentItem?.domain || 'medicine', false) +
-                    this.createCheckboxList('Carreras Asociadas', 'generic-careers', this.allCareers, this.currentItem?.careerIds || [], 'career') +
-                    this.createCheckboxList('Recursos de Referencia', 'generic-books', [...this.allBooks].sort((a, b) => b.id - a.id), this.currentItem?.materials?.map(m => m.id) || this.currentItem?.bookIds || [], 'book') +
-                    this.createImageUploadGroup('generic-image', 'Portada (Imagen Horizontal 16:9)', this.currentItem?.image_url || '');
+                fieldsHTML = `
+                    <div class="admin-form-grid admin-form-section">
+                        ${this.createSelect('generic-type', 'Tipo de Publicación (*)', ADMIN_BULLETIN_TYPES, currentType, false)}
+                        <div class="switch-container">
+                            <label for="generic-visible" class="switch-label">
+                                <i class="fas fa-eye" aria-hidden="true"></i>
+                                <span>
+                                    <strong>Visible en Boletín IA</strong>
+                                    <span class="switch-desc">Publicar de forma pública en /library</span>
+                                </span>
+                            </label>
+                            <label class="switch-control">
+                                <input type="checkbox" id="generic-visible" ${isVisible ? 'checked' : ''}>
+                                <span class="switch-slider"></span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="admin-form-grid">
+                        <div class="admin-form-full">
+                            ${this.createFormGroup('text', 'generic-title', 'Título (*)', this.currentItem?.title || '', true)}
+                        </div>
+                        <div class="admin-form-full">
+                            <div class="form-group">
+                                <label for="generic-author">Autor o fuente</label>
+                                <input type="text" id="generic-author" name="generic-author" value="${this.escapeHtml(this.currentItem?.author || '')}" placeholder="Autor, equipo investigador o medio de publicación">
+                            </div>
+                        </div>
+                        <div class="admin-form-full">
+                            ${this.createFormGroup('url', 'generic-url', 'Enlace externo a la publicación (*)', this.currentItem?.url || '', true)}
+                        </div>
+                        <div class="admin-form-full admin-form-section">
+                            <label class="form-label" for="generic-content-html">Resumen editorial (opcional)</label>
+                            <textarea id="generic-content-html" style="height: 320px;"></textarea>
+                            <input type="hidden" id="hidden-content-html" name="generic-content-html" value="">
+                        </div>
+                    </div>
+                    ${this.createImageUploadGroup('generic-image', 'Portada / Miniatura (Opcional)', this.currentItem?.image_url || '')}
+                `;
+
+                setTimeout(() => {
+                    const btn = document.getElementById('generic-save-btn');
+                    if (btn) {
+                        btn.innerHTML = id
+                            ? '<i class="fas fa-save" aria-hidden="true"></i> Guardar Cambios'
+                            : '<i class="fas fa-plus" aria-hidden="true"></i> Publicar en Boletín';
+                    }
+                }, 0);
                 break;
             }
-            case 'topic': {
-                title.textContent = id ? 'Editar Tema' : 'Añadir Tema';
-                if (id) this.currentItem = this.allTopics.find(t => t.id === parseInt(id, 10));
-                
-                // Ordenar recursos para que los subidos/modificados recientemente aparezcan primero
-                const sortedRecentBooks = [...this.allBooks].sort((a, b) => {
-                    const dateA = new Date(a.updated_at || a.created_at || 0).getTime();
-                    const dateB = new Date(b.updated_at || b.created_at || 0).getTime();
-                    return (dateB - dateA) || ((b.id || 0) - (a.id || 0));
-                });
-
-                fieldsHTML = this.createFormGroup('text', 'generic-name', 'Nombre del Tema (*)', this.currentItem?.name || '', true) +
-                    this.createCheckboxList('Recursos de Referencia', 'generic-books', sortedRecentBooks, this.currentItem?.bookIds || [], 'book') +
-                    '<div id="resources-container"></div>';
-                break;
-            }
-
 
             case 'student': {
                 title.textContent = id ? 'Editar Alumno' : 'Añadir Alumno';
-                if (id) this.currentItem = this.allStudents.find(i => i.id === id);
-                
+                if (id) this.currentItem = (this.allStudents || []).find(s => String(s.id) === String(id));
+
                 const tiers = [
                     { id: 'free', name: 'Gratuito (Free)' },
                     { id: 'basic', name: 'Plan Básico' },
@@ -1304,7 +1413,7 @@ class AdminManager {
                 ];
 
                 const statuses = [
-                    { id: 'inactive', name: 'Inactivo' },
+                    { id: 'pending', name: 'Pendiente / Sin plan' },
                     { id: 'active', name: 'Activo' },
                     { id: 'expired', name: 'Expirado' }
                 ];
@@ -1315,228 +1424,44 @@ class AdminManager {
                     try {
                         currentExpiresDate = new Date(rawDate).toISOString().substring(0, 10);
                     } catch (e) {
-                        console.error("Error parseando fecha de expiración:", e);
+                        console.error('Error parseando fecha de expiración:', e);
                     }
                 }
 
-                fieldsHTML = this.createFormGroup('text', 'generic-name', 'Nombre del Alumno (*)', this.currentItem?.name || '', true) +
-                    this.createFormGroup('email', 'generic-email', 'Email (*)', this.currentItem?.email || '', true) +
-                    `<div class="admin-form-grid admin-form-section">
+                const rawStatus = this.currentItem?.subscriptionStatus || this.currentItem?.subscription_status || 'pending';
+                const normalizedStatus = rawStatus === 'inactive' ? 'pending' : rawStatus;
+
+                fieldsHTML = this.createFormGroup('text', 'generic-name', 'Nombre del Alumno (*)', this.currentItem?.name || '', true)
+                    + this.createFormGroup('email', 'generic-email', 'Email (*)', this.currentItem?.email || '', true)
+                    + `<div class="admin-form-grid admin-form-section">
                         ${this.createSelect('generic-subscription-tier', 'Nivel de Membresía', tiers, this.currentItem?.subscriptionTier || this.currentItem?.subscription_tier || 'free', false)}
-                        ${this.createSelect('generic-subscription-status', 'Estado de Suscripción', statuses, this.currentItem?.subscriptionStatus || this.currentItem?.subscription_status || 'inactive', false)}
-                    </div>` +
-                    `<div class="admin-form-section">
+                        ${this.createSelect('generic-subscription-status', 'Estado de Suscripción', statuses, normalizedStatus, false)}
+                    </div>`
+                    + `<div class="admin-form-section">
                         ${this.createFormGroup('date', 'generic-subscription-expires-at', 'Fecha de Expiración', currentExpiresDate, false)}
                     </div>`;
                 break;
             }
-            case 'book': {
-                title.textContent = id ? 'Editar Recurso' : 'Añadir Recurso';
-                if (id) this.currentItem = this.allBooks.find(b => b.id === parseInt(id, 10));
 
-                // Removido de aquí para hacerlo global al final del método
+            case 'admin': {
+                title.textContent = id ? 'Editar Administrador' : 'Añadir Administrador';
+                if (id) this.currentItem = (this.allAdmins || []).find(a => String(a.id) === String(id));
 
-                // Definir tipos de recurso acordes al nuevo enfoque EdTech
-                const resourceTypes = ADMIN_RESOURCE_TYPES;
-
-
-                fieldsHTML = `
-                <div class="admin-form-grid admin-form-section">
-                    ${this.createSelect('generic-type', 'Tipo de Recurso (*)', resourceTypes, this.currentItem?.resource_type || 'book', false)}
-                    ${this.createEditorialControl(this.currentItem?.publish_in_bulletin)}
-                </div>
-
-                <!-- Switches de Control del Recurso (Premium / Visibilidad / Apertura Directa) -->
-                <div class="admin-form-grid admin-form-grid-auto admin-form-section">
-                    <div class="switch-container premium-switch" style="margin-bottom: 0;">
-                        <label for="generic-is-premium" class="switch-label">
-                            <i class="fas fa-crown"></i>
-                            <span>
-                                <strong>Acceso Premium</strong>
-                                <span class="switch-desc">Requiere suscripción o vidas</span>
-                            </span>
-                        </label>
-                        <label class="switch-control">
-                            <input type="checkbox" id="generic-is-premium" ${this.currentItem?.is_premium ? 'checked' : ''}>
-                            <span class="switch-slider premium-slider"></span>
-                        </label>
-                    </div>
-
-                    <div class="switch-container" style="margin-bottom: 0;">
-                        <label for="generic-visible" class="switch-label">
-                            <i class="fas fa-eye"></i>
-                            <span>
-                                <strong>Visible al Público</strong>
-                                <span class="switch-desc">Mostrar en buscador y catálogo</span>
-                            </span>
-                        </label>
-                        <label class="switch-control">
-                            <input type="checkbox" id="generic-visible" ${(this.currentItem === undefined || this.currentItem?.visible !== false) ? 'checked' : ''}>
-                            <span class="switch-slider"></span>
-                        </label>
-                    </div>
-
-                    <div class="switch-container" style="margin-bottom: 0;">
-                        <label for="generic-open-directly" class="switch-label">
-                            <i class="fas fa-bolt"></i>
-                            <span>
-                                <strong>Apertura Inmersiva</strong>
-                                <span class="switch-desc">Abrir directamente en visor modal</span>
-                            </span>
-                        </label>
-                        <label class="switch-control">
-                            <input type="checkbox" id="generic-open-directly" ${this.currentItem?.open_directly ? 'checked' : ''}>
-                            <span class="switch-slider"></span>
-                        </label>
-                    </div>
-                </div>
-
-                <!-- NUEVO: Asignación de Temas (Topics) al Recurso -->
-                <div class="admin-form-section">
-                    ${this.createCheckboxList('Temas / Categorías Asociadas', 'generic-topics', this.allTopics, this.currentItem?.topics?.map(t => t.id) || this.currentItem?.topicIds || [], 'topic')}
-                </div>
-
-                <!-- NUEVO: Asignación Directa de Curso(s) -->
-                <div style="margin-bottom: 15px; border-top: 1px dashed var(--border-color); padding-top: 15px;">
-                    ${this.createCheckboxList('Cursos Asociados', 'generic-courses', this.allCourses, this.currentItem?.courseIds || [], 'course')}
-                    <small style="color:var(--text-muted); display:block; margin-top:4px;">Asigna directamente a la biblioteca de los cursos este material sin tener que navegar a editarlos.</small>
-                </div>
-
-                <div class="admin-form-grid">
-                    <div class="admin-form-full">
-                        ${this.createFormGroup('text', 'generic-title', 'Título (*)', this.currentItem?.title || '', true)}
-                    </div>
-                    <div class="admin-form-full">
-                        <div class="form-group">
-                            <label for="generic-author">Autor o fuente</label>
-                            <input type="text" id="generic-author" name="generic-author" value="${this.escapeHtml(this.currentItem?.author || '')}" placeholder="Autor o medio de publicación">
-                                <small style="display: block; margin-top: 4px; color: var(--text-muted); font-size: 0.8em;">
-                                    Indica el autor, equipo investigador o medio que publica el contenido.
-                                </small>
-                        </div>
-                    </div>
-
-                    <div class="admin-form-full">
-                        ${this.createFormGroup('url', 'generic-url', 'Enlace externo al recurso (web o Drive)', this.currentItem?.url || '', true)}
-                        <small style="display:block; color:var(--text-muted); margin-top:2px;">
-                            En recursos de tipo «Imagen / Otro» puedes dejar el enlace vacío y utilizar la imagen cargada como recurso.
-                        </small>
-                    </div>
-
-                    <!-- NUEVO: Editor de Texto Enriquecido para el Resumen (TinyMCE - Mini Word) -->
-                    <div class="admin-form-full admin-form-section">
-                        <label class="form-label" style="font-weight: 600;">Resumen del recurso (opcional)</label>
-                        <textarea id="generic-content-html" style="height: 350px;"></textarea>
-                        <input type="hidden" id="hidden-content-html" name="generic-content-html" value="">
-                    </div>
-                </div>
-                `;
-                fieldsHTML += this.createImageUploadGroup('generic-image', 'Portada/Miniatura (Imagen)', this.currentItem?.image_url || '');
-                
-                setTimeout(() => {
-                    const btn = document.getElementById('generic-save-btn');
-                    if (btn) {
-                        btn.innerHTML = id ? '<i class="fas fa-save"></i> Guardar Cambios' : '<i class="fas fa-plus"></i> Añadir Recurso';
-                    }
-                }, 0);
+                fieldsHTML = this.createFormGroup('text', 'generic-name', 'Nombre del Administrador (*)', this.currentItem?.name || '', true)
+                    + this.createFormGroup('email', 'generic-email', 'Email de Google (*)', this.currentItem?.email || '', true)
+                    + '<p class="admin-file-info">El usuario iniciará sesión con Google OAuth usando este correo y obtendrá privilegios administrativos.</p>';
                 break;
             }
 
-            case 'drive-sync': {
-                title.textContent = 'Sincronizar Carpeta de Google Drive';
-
-                const resourceTypes = ADMIN_RESOURCE_TYPES;
-
-                fieldsHTML = `
-                    <div class="admin-item-card" style="padding: 15px; text-align: left; background: rgba(66, 133, 244, 0.1); border: 1px solid rgba(66, 133, 244, 0.2); margin-bottom: 20px; border-radius: 12px;">
-                        <p style="margin: 0; color: var(--text-main); font-size: 0.9rem;">
-                            <i class="fab fa-google-drive" style="color: #4285f4; font-size: 1.2rem; margin-right: 8px;"></i>
-                            <strong>Instrucciones:</strong> Ingresa el ID de la carpeta de Drive (el código al final de la URL). 
-                            Se guardarán enlaces a los archivos y sus miniaturas. Los documentos permanecen en Drive.
-                        </p>
-                    </div>
-
-                    ${this.createFormGroup('text', 'generic-folder-id', 'ID de la Carpeta de Google Drive (*)', '', true)}
-                    
-                    <div class="admin-form-grid admin-form-grid-three admin-form-section">
-                        ${this.createSelect('generic-resource-type', 'Tipo de Recurso (*)', resourceTypes, 'book', false)}
-                        ${this.createEditorialControl(false)}
-                        ${this.createFormGroup('text', 'generic-author', 'Autor o fuente (opcional)', '', false)}
-                    </div>
-
-                    <!-- Switches de Control del Recurso para Drive Sync (Premium / Visibilidad / Apertura Directa) -->
-                    <div class="admin-form-grid admin-form-grid-auto admin-form-section">
-                        <div class="switch-container premium-switch" style="margin-bottom: 0;">
-                            <label for="generic-is-premium" class="switch-label">
-                                <i class="fas fa-crown"></i>
-                                <span>
-                                    <strong>Acceso Premium</strong>
-                                    <span class="switch-desc">Cargar recursos como Premium</span>
-                                </span>
-                            </label>
-                            <label class="switch-control">
-                                <input type="checkbox" id="generic-is-premium">
-                                <span class="switch-slider premium-slider"></span>
-                            </label>
-                        </div>
-
-                        <div class="switch-container" style="margin-bottom: 0;">
-                            <label for="generic-visible" class="switch-label">
-                                <i class="fas fa-eye"></i>
-                                <span>
-                                    <strong>Visible al Público</strong>
-                                    <span class="switch-desc">Mostrar en buscador y catálogo</span>
-                                </span>
-                            </label>
-                            <label class="switch-control">
-                                <input type="checkbox" id="generic-visible" checked>
-                                <span class="switch-slider"></span>
-                            </label>
-                        </div>
-
-                        <div class="switch-container" style="margin-bottom: 0;">
-                            <label for="generic-open-directly" class="switch-label">
-                                <i class="fas fa-bolt"></i>
-                                <span>
-                                    <strong>Apertura Inmersiva</strong>
-                                    <span class="switch-desc">Abrir directamente en visor modal</span>
-                                </span>
-                            </label>
-                            <label class="switch-control">
-                                <input type="checkbox" id="generic-open-directly">
-                                <span class="switch-slider"></span>
-                            </label>
-                        </div>
-                    </div>
-
-                    <!-- Asignación de Temas / Categorías Asociadas -->
-                    <div class="admin-form-section">
-                        ${this.createCheckboxList('Temas / Categorías Asociadas', 'generic-topics', this.allTopics, [], 'topic')}
-                    </div>
-
-                    <div style="margin-top: 20px; padding: 12px; border-radius: 8px; background: var(--bg-secondary); border: 1px dashed var(--border-color); font-size: 0.85rem; color: var(--text-muted);">
-                        <i class="fas fa-info-circle"></i> <b>Nota:</b> Los archivos duplicados serán actualizados, no creados de nuevo. Asegúrate de que la Service Account tenga acceso a esta carpeta.
-                    </div>
-                `;
-
-                setTimeout(() => {
-                    const btn = document.getElementById('generic-save-btn');
-                    if (btn) {
-                        btn.innerHTML = '<i class="fab fa-google-drive"></i> Iniciar Sincronización';
-                        btn.style.background = 'linear-gradient(135deg, #4285f4, #34a853)';
-                        btn.style.borderColor = 'transparent';
-                    }
-                }, 0);
-                break;
-            }
+            default:
+                throw new Error(`Tipo de modal no soportado: ${type}`);
         }
 
         fieldsContainer.innerHTML = fieldsHTML;
         this.hydrateImagePreviews(fieldsContainer);
-
         this.genericModal.style.display = 'flex';
 
-        // LÓGICA DE SUSCRIPCIONES DINÁMICAS Y CONSISTENCIA PARA ESTUDIANTES
+        // Reactividad bidireccional entre tier, status y fecha de expiración para alumnos
         if (type === 'student') {
             const tierSelect = document.getElementById('generic-subscription-tier');
             const statusSelect = document.getElementById('generic-subscription-status');
@@ -1574,27 +1499,24 @@ class AdminManager {
                     if (status === 'pending' || status === 'expired') {
                         tierSelect.value = 'free';
                         expiresInput.value = '';
-                    } else if (status === 'active') {
-                        if (tier === 'free') {
-                            tierSelect.value = 'basic';
-                            expiresInput.value = getFutureDate(2);
-                        }
+                    } else if (status === 'active' && tier === 'free') {
+                        tierSelect.value = 'basic';
+                        expiresInput.value = getFutureDate(2);
                     }
                 });
             }
         }
 
-        // ✅ Inicializar TinyMCE 6 si es un recurso de tipo 'book'
-        if (type === 'book') {
+        // Inicializar TinyMCE para Boletín IA
+        if (type === 'bulletin') {
             setTimeout(() => {
-                if (window.tinymce && window.tinymce.get('generic-content-html')) {
+                if (window.tinymce?.get('generic-content-html')) {
                     window.tinymce.get('generic-content-html').remove();
                 }
-
                 if (window.tinymce) {
                     window.tinymce.init(this.getStandardTinyMCEConfig('#generic-content-html', {
-                        height: 400,
-                        placeholder: 'Escribe el resumen enriquecido aquí (puedes añadir imágenes, tablas de Excel, colores y más)...',
+                        height: 360,
+                        placeholder: 'Escribe el resumen editorial aquí (puedes añadir imágenes, tablas y enlaces)...',
                         setup: (editor) => {
                             editor.on('init', () => {
                                 if (this.currentItem?.content_html) {
@@ -1608,50 +1530,45 @@ class AdminManager {
                         }
                     }));
                 }
-
                 const hidden = document.getElementById('hidden-content-html');
                 if (hidden) hidden.value = this.currentItem?.content_html || '';
             }, 0);
         }
 
-        // ✅ Inicializar TinyMCE para Casuísticas
+        // Inicializar TinyMCE para Casuísticas
         if (type === 'case') {
             setTimeout(() => {
-                if (window.tinymce && window.tinymce.get('generic-description')) {
+                if (window.tinymce?.get('generic-description')) {
                     window.tinymce.get('generic-description').remove();
                 }
-
                 if (window.tinymce) {
                     window.tinymce.init(this.getStandardTinyMCEConfig('#generic-description', {
                         height: 320,
-                        placeholder: 'Escribe o pega el enunciado de la casuística (puedes pegar imágenes de Word/Portapapeles, tablas, etc.)...',
+                        placeholder: 'Escribe o pega el enunciado de la casuística (puedes pegar imágenes, tablas, etc.)...',
                         setup: (editor) => {
                             editor.on('init', () => {
                                 if (this.currentItem?.description_text) {
                                     editor.setContent(this.resolveHtmlImageUrls(this.currentItem.description_text));
                                 }
                             });
-                            editor.on('change KeyUp', () => {
-                                editor.save();
-                            });
+                            editor.on('change KeyUp', () => editor.save());
                         }
                     }));
                 }
             }, 0);
         }
 
-        // ✅ Inicializar TinyMCE para Preguntas y Explicaciones
+        // Inicializar TinyMCE para Preguntas y Explicaciones
         if (type === 'question') {
             setTimeout(() => {
                 const richFields = [
-                    { id: 'generic-question-text', placeholder: 'Enunciado de la pregunta (puedes pegar imágenes de Word/Portapapeles, tablas, etc.)...', val: this.currentItem?.question_text },
-                    { id: 'generic-explanation', placeholder: 'Explicación pedagógica / médica detallada (puedes añadir imágenes, tablas)...', val: this.currentItem?.explanation }
+                    { id: 'generic-question-text', placeholder: 'Enunciado de la pregunta (puedes pegar imágenes, tablas, etc.)...', val: this.currentItem?.question_text },
+                    { id: 'generic-explanation', placeholder: 'Explicación pedagógica / médica detallada...', val: this.currentItem?.explanation }
                 ];
-                richFields.forEach(field => {
-                    if (window.tinymce && window.tinymce.get(field.id)) {
+                richFields.forEach((field) => {
+                    if (window.tinymce?.get(field.id)) {
                         window.tinymce.get(field.id).remove();
                     }
-
                     if (window.tinymce) {
                         window.tinymce.init(this.getStandardTinyMCEConfig(`#${field.id}`, {
                             height: 250,
@@ -1662,9 +1579,7 @@ class AdminManager {
                                         editor.setContent(this.resolveHtmlImageUrls(field.val));
                                     }
                                 });
-                                editor.on('change KeyUp', () => {
-                                    editor.save();
-                                });
+                                editor.on('change KeyUp', () => editor.save());
                             }
                         }));
                     }
@@ -1672,154 +1587,50 @@ class AdminManager {
             }, 0);
         }
 
-        // SOLUCIÓN DEFINITIVA: Inicializar el estado visual de los componentes después de renderizar.
-        // Esto soluciona los dos problemas reportados.
-        
+        this.setupFileInputFeedback('generic-image-file', 'generic-image-file-info');
+        this.setupFileInputFeedback('generic-explanation-image-file', 'generic-explanation-image-file-info');
+        this.setupFileInputFeedback('generic-bulk-file', 'generic-bulk-file-info');
+    }
 
-        this.genericModal.querySelectorAll('.searchable-dropdown-container').forEach(container => {
-            if (container.dataset.multiselect === 'true') {
-                // 1. Para listas de checkboxes (multiselect), actualiza los "stickers azules".
-                this.updateSelectedChips(container);
-            } else {
-                // 2. Para selects de una sola opción, actualiza el campo de texto visible.
-                const select = container.querySelector('select');
-                const searchInput = container.querySelector('.live-search-input');
-                if (select && searchInput && select.value) {
-                    searchInput.value = select.options[select.selectedIndex].text;
-                }
-            }
-        });
+    setupFileInputFeedback(inputId, infoId) {
+        const input = document.getElementById(inputId);
+        const info = document.getElementById(infoId);
+        if (!input || !info) return;
 
-
-
-        if (type === 'book' || type === 'drive-sync') this.setupEditorialControl(type === 'book' ? 'generic-type' : 'generic-resource-type');
-        if (type === 'topic' && this.currentItem) this.renderTopicResources(this.currentItem.resources);
-
-        // Activar filtros de búsqueda en vivo y listeners de selección
-        this._setupSearchableSelect('search-section-course-select', '#section-course-select');
-        this._setupSearchableSelect('search-section-instructor-select', '#section-instructor-select');
-
-        // Inicializar los chips para las listas de checkboxes existentes
-        this.genericModal.querySelectorAll('.searchable-dropdown-container[data-multiselect="true"]').forEach(container => {
-            this.updateSelectedChips(container);
-        });
-
-        this._liveSearchFilter('search-generic-topics', 'fieldset[data-name="generic-topics"] .checkbox-list', '.checkbox-item', 'label');
-        this._liveSearchFilter('search-generic-books', 'fieldset[data-name="generic-books"] .checkbox-list', '.checkbox-item', 'label');
-        this._liveSearchFilter('search-generic-related-courses', 'fieldset[data-name="generic-related-courses"] .checkbox-list', '.checkbox-item', 'label');
-        this._liveSearchFilter('search-section-career-select', 'fieldset[data-name="section-career-select"] .checkbox-list', '.checkbox-item', 'label');
-        this._liveSearchFilter('search-generic-courses', 'div[data-name="generic-courses"] .checkbox-list', '.checkbox-item', 'label');
-
-        // FEEDBACK UNIVERSAL DE ARCHIVOS: Inicializar listeners para cualquier grupo de carga de imagen presente
-        const setupFileInputFeedback = (inputId, infoId) => {
-            const _input = document.getElementById(inputId);
-            const _info = document.getElementById(infoId);
-            if (_input && _info) {
-                // Eliminar listener previo si existe para evitar duplicados
-                _input.onchange = null;
-                _input.onchange = () => {
-                    if (_input.files.length > 0) {
-                        _info.replaceChildren();
-                        const icon = document.createElement('i');
-                        icon.className = 'fas fa-check-circle';
-                        icon.style.color = 'var(--success)';
-                        const label = document.createElement('span');
-                        label.textContent = ` Archivo listo: ${_input.files[0].name} (Se ignorará el texto)`;
-                        _info.append(icon, label);
-                        _info.style.color = 'var(--success)';
-                    }
-                };
+        input.onchange = () => {
+            if (input.files && input.files.length > 0) {
+                info.replaceChildren();
+                const icon = document.createElement('i');
+                icon.className = 'fas fa-check-circle';
+                icon.style.color = 'var(--success)';
+                const label = document.createElement('span');
+                label.textContent = ` Archivo listo: ${input.files[0].name} (Se ignorará el texto)`;
+                info.append(icon, label);
+                info.style.color = 'var(--success)';
             }
         };
-
-        // Escanear y activar para los IDs estándar usados en los modales
-        setupFileInputFeedback('generic-image-file', 'generic-image-file-info');
-        setupFileInputFeedback('generic-explanation-image-file', 'generic-explanation-image-file-info');
-        setupFileInputFeedback('generic-bulk-file', 'generic-bulk-file-info'); // Para importación masiva también
     }
 
-    _setupSearchableSelect(inputId, selectId) {
-        const select = this.genericModal.querySelector(selectId);
-        if (!select) return;
-
-        this._liveSearchFilter(inputId, selectId, 'option', 'textContent');
-
-        select.addEventListener('change', (e) => {
-            const container = e.target.closest('.searchable-dropdown-container');
-            const searchInput = container.querySelector('.live-search-input');
-            searchInput.value = e.target.options[e.target.selectedIndex].text;
-            container.classList.remove('open');
-        });
-    }
-
-    /**
-     * NUEVO: Actualiza el estado visual de un dropdown cuando se cierra.
-     * En lugar de borrar el input, lo sincroniza con el valor seleccionado.
-     * @param {HTMLElement} container El .searchable-dropdown-container
-     */
-    _updateDropdownState(container) {
-        if (!container) return;
-
-        this.clearSearchInput(container); // Limpia el filtro de búsqueda y resetea la lista.
-
-        if (container.dataset.multiselect === 'true') {
-            this.updateSelectedChips(container); // Para multiselect, solo actualiza los chips.
-        } else {
-            // Para single-select, re-establece el texto del input con la opción seleccionada.
-            const select = container.querySelector('select');
-            const searchInput = container.querySelector('.live-search-input');
-            if (select && searchInput && select.value) {
-                searchInput.value = select.options[select.selectedIndex].text;
-            }
-        }
-    }
-
-    clearSearchInput(container) {
-        if (!container) return;
-        const searchInput = container.querySelector('.live-search-input');
-        if (searchInput) {
-            searchInput.value = '';
-        }
-
-        // ✅ SOLUCIÓN: Resetear la visibilidad de todos los items en la lista.
-        const listContainer = container.querySelector('.collapsible-list');
-        if (listContainer) {
-            const items = listContainer.querySelectorAll('.checkbox-item, option'); // Aplica a ambos tipos de listas
-            items.forEach(item => {
-                item.style.display = ''; // Restaura el display por defecto
+    closeGenericModal() {
+        if (typeof window !== 'undefined' && window.tinymce) {
+            ['generic-question-text', 'generic-explanation', 'generic-description', 'generic-content-html'].forEach((editorId) => {
+                const editor = window.tinymce.get(editorId);
+                if (editor) editor.remove();
             });
         }
+        if (this.genericModal) {
+            this.genericModal.style.display = 'none';
+        }
+        const fieldsContainer = document.getElementById('generic-form-fields');
+        if (fieldsContainer) fieldsContainer.innerHTML = '';
     }
 
-    updateSelectedChips(container) {
-        if (!container || container.dataset.multiselect !== 'true') return;
-
-        const chipsContainer = container.querySelector('.selected-chips-container');
-        const checkboxes = container.querySelectorAll('input[type="checkbox"]:checked');
-
-        chipsContainer.innerHTML = ''; // Limpiar chips existentes
-
-        checkboxes.forEach(checkbox => {
-            const chip = document.createElement('div');
-            chip.className = 'selected-chip';
-            chip.textContent = checkbox.nextElementSibling.textContent; // El texto de la etiqueta
-
-            const removeBtn = document.createElement('button');
-            removeBtn.className = 'remove-chip-btn';
-            removeBtn.innerHTML = '&times;';
-            removeBtn.onclick = (e) => {
-                e.stopPropagation();
-                checkbox.checked = false;
-                this.updateSelectedChips(container); // Volver a renderizar los chips
-            };
-
-            chip.appendChild(removeBtn);
-            chipsContainer.appendChild(chip);
-        });
-    }
+    // =========================================================================
+    // HELPERS DE FORMULARIO, IMÁGENES Y TINYMCE
+    // =========================================================================
 
     resolveHtmlImageUrls(html) {
-        return window.resolveHtmlMediaUrls(html);
+        return typeof window.resolveHtmlMediaUrls === 'function' ? window.resolveHtmlMediaUrls(html) : (html || '');
     }
 
     formatPlainTextToHtml(text) {
@@ -1827,13 +1638,15 @@ class AdminManager {
         if (typeof text === 'string' && text.trimStart().startsWith('<')) {
             return text;
         }
-        const clean = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
-        const paragraphs = clean.split(/\n\n+/);
-        const html = paragraphs.map(p => {
-            const pClean = p.trim().replace(/\n/g, '<br>');
-            return pClean ? `<p>${pClean}</p>` : '';
-        }).filter(Boolean).join('');
-        return html;
+        const clean = String(text).replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+        return clean
+            .split(/\n\n+/)
+            .map(p => {
+                const pClean = p.trim().replace(/\n/g, '<br>');
+                return pClean ? `<p>${pClean}</p>` : '';
+            })
+            .filter(Boolean)
+            .join('');
     }
 
     createFormGroup(type, id, label, value = '', required = false) {
@@ -1845,23 +1658,21 @@ class AdminManager {
         return `<div class="form-group"><label for="${id}">${label}</label>${inputHTML}</div>`;
     }
 
-    escapeHtml(str) {
-        if (str === null || str === undefined) return '';
-        return String(str)
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;')
-            .replace(/'/g, '&#39;');
+    createSelect(id, label, options, selectedValue, optional = false) {
+        let optionsHTML = optional ? '<option value="">-- Ninguno --</option>' : '';
+        optionsHTML += options
+            .map(opt => `<option value="${this.escapeHtml(opt.id)}" ${opt.id === selectedValue ? 'selected' : ''}>${this.escapeHtml(opt.name)}</option>`)
+            .join('');
+        return `<div class="form-group"><label for="${id}">${label}</label><select id="${id}">${optionsHTML}</select></div>`;
     }
 
-    /**
-     * Configuración unificada de TinyMCE con renderizado local en memoria (0 peticiones a GCS en edición/borrador).
-     * La subida y persistencia a GCS se difiere exclusivamente al momento de enviar el formulario ("Guardar").
-     */
+    escapeHtml(str) {
+        return safeAdminHtml(str);
+    }
+
     getStandardTinyMCEConfig(selector, options = {}) {
         const height = options.height || 260;
-        const placeholder = options.placeholder || 'Escribe aquí (puedes pegar imágenes de Word o Portapapeles, tablas, etc.)...';
+        const placeholder = options.placeholder || 'Escribe aquí (puedes pegar imágenes, tablas, etc.)...';
         const isDark = document.documentElement.getAttribute('data-theme') !== 'light';
         const bodyTextColor = isDark ? '#f8fafc' : '#0f172a';
         const bodyBgColor = isDark ? '#121212' : '#ffffff';
@@ -1871,8 +1682,8 @@ class AdminManager {
 
         return {
             entity_encoding: 'raw',
-            selector: selector,
-            height: height,
+            selector,
+            height,
             menubar: options.menubar !== undefined ? options.menubar : 'edit insert view format table tools help',
             plugins: [
                 'advlist', 'autolink', 'lists', 'link', 'image', 'charmap', 'preview',
@@ -1884,14 +1695,7 @@ class AdminManager {
             content_css: isDark ? 'dark' : 'default',
             branding: false,
             promotion: false,
-
-            // ✅ ARQUITECTURA DIFERIDA (COMMIT ON SAVE):
-            // Durante la redacción o edición, las imágenes pegadas/insertadas se conservan localmente en memoria del navegador
-            // como datos Base64/Data URI. NO se realiza ninguna subida a la red ni a GCS mientras el usuario esté editando,
-            // cancelando o descartando cambios.
             automatic_uploads: false,
-            // Triggered explicitly on Save, one binary request per image.
-            // Keep Base64 payloads out of the question/case/resource request.
             images_upload_handler: async (blobInfo) => {
                 const blob = blobInfo.blob();
                 if (blob.size > 4 * 1024 * 1024) {
@@ -1900,7 +1704,8 @@ class AdminManager {
                 const form = new FormData();
                 form.append('file', blob, blobInfo.filename());
                 const response = await window.NetworkService.fetch(`${window.AppConfig.API_URL}/api/admin/upload-editor`, {
-                    method: 'POST', body: form
+                    method: 'POST',
+                    body: form
                 });
                 const result = await response.json().catch(() => ({}));
                 if (!response.ok || !result.location) {
@@ -1908,18 +1713,18 @@ class AdminManager {
                 }
                 return result.location;
             },
-            paste_data_images: true, // ✅ Permite pegar imágenes directamente (Ctrl+V) en el canvas local
+            paste_data_images: true,
             file_picker_types: 'image',
             file_picker_callback: (callback, value, meta) => {
                 if (meta.filetype === 'image') {
                     const input = document.createElement('input');
                     input.setAttribute('type', 'file');
                     input.setAttribute('accept', 'image/*');
-                    input.onchange = function() {
+                    input.onchange = function () {
                         const file = this.files[0];
                         if (file) {
                             const reader = new FileReader();
-                            reader.onload = function() {
+                            reader.onload = function () {
                                 callback(reader.result, { alt: file.name });
                             };
                             reader.readAsDataURL(file);
@@ -1928,50 +1733,18 @@ class AdminManager {
                     input.click();
                 }
             },
-            relative_urls: false,    // ✅ Mantiene la URL absoluta hacia el backend/GCS
+            relative_urls: false,
             remove_script_host: false,
-            convert_urls: false,     // Keep the stable media URL returned by the API.
-            placeholder: placeholder,
+            convert_urls: false,
+            placeholder,
             content_style: `body { font-family:Inter,Helvetica,Arial,sans-serif; font-size:14px; color: ${bodyTextColor}; background-color: ${bodyBgColor}; padding: 10px; } table { border-collapse: collapse; width: 100%; margin-bottom: 10px; } table th, table td { border: 1px solid ${tableBorderColor}; padding: 8px; } table th { background-color: ${tableHeaderBg}; color: ${tableHeaderColor}; }`,
             setup: (editor) => {
                 if (typeof options.setup === 'function') {
                     options.setup(editor);
                 }
-                editor.on('change KeyUp', () => {
-                    editor.save();
-                });
+                editor.on('change KeyUp', () => editor.save());
             }
         };
-    }
-
-
-    createEditorialControl(selected = false) {
-        return '<label class="editorial-control" for="generic-publish-bulletin"><input type="checkbox" id="generic-publish-bulletin"' + (selected ? ' checked' : '') + '><span><strong>Publicar en el Boletín IA</strong><small>Solo noticias y papers relacionados con inteligencia artificial. El enlace será público; los demás materiales se asocian a cursos.</small></span></label>';
-    }
-
-    setupEditorialControl(typeId) {
-        const type = document.getElementById(typeId);
-        const publish = document.getElementById('generic-publish-bulletin');
-        if (!type || !publish) return;
-        const sync = () => {
-            const resourceUrl = document.getElementById('generic-url');
-            if (resourceUrl) resourceUrl.required = type.value !== 'other';
-            publish.disabled = !['noticia', 'paper'].includes(type.value);
-            if (publish.disabled) publish.checked = false;
-            if (publish.checked) {
-                const premium = document.getElementById('generic-is-premium');
-                const direct = document.getElementById('generic-open-directly');
-                if (premium) premium.checked = false;
-                if (direct) direct.checked = true;
-            }
-            const premium = document.getElementById('generic-is-premium');
-            const direct = document.getElementById('generic-open-directly');
-            if (premium) premium.disabled = publish.checked;
-            if (direct) direct.disabled = publish.checked;
-        };
-        type.addEventListener('change', sync);
-        publish.addEventListener('change', sync);
-        sync();
     }
 
     createImageUploadGroup(id, label, value = '') {
@@ -1984,25 +1757,24 @@ class AdminManager {
                 <label for="${id}-url">
                     <i class="fas fa-image" aria-hidden="true"></i> ${label}
                 </label>
-                
+
                 <input type="hidden" id="${id}-delete-flag" value="false">
 
                 <div class="image-upload-actions">
-                    <input type="text" id="${id}-url" name="${id}-url" value="${escapedValue}" 
-                        placeholder="Ruta GCS o URL externa" 
+                    <input type="text" id="${id}-url" name="${id}-url" value="${escapedValue}"
+                        placeholder="Ruta GCS o URL externa"
                         oninput="window.adminManager.updateLivePreview('${id}')">
-                    
+
                     <button type="button" class="remove-img-btn" title="Eliminar Imagen" onclick="window.adminManager.removeImage('${id}')">
-                        <i class="fas fa-trash-alt"></i>
+                        <i class="fas fa-trash-alt" aria-hidden="true"></i>
                     </button>
- 
+
                     <input type="file" id="${id}-file" name="${id}-file" style="display: none;" accept="image/*">
                     <button type="button" class="upload-img-btn" onclick="document.getElementById('${id}-file').click()">
-                        <i class="fas fa-upload"></i> <span class="hide-mobile">Subir Local</span>
+                        <i class="fas fa-upload" aria-hidden="true"></i> <span class="hide-mobile">Subir Local</span>
                     </button>
                 </div>
 
-                <!-- Contenedor de Previsualización -->
                 <div id="${id}-preview-container" class="admin-image-preview" style="display: ${safeExternalUrl ? 'block' : 'none'};">
                     <small>Vista previa</small>
                     <img id="${id}-preview-img" src="${escapedPreviewUrl}" alt="Vista previa de la imagen"
@@ -2027,18 +1799,16 @@ class AdminManager {
         if (urlInput) urlInput.value = '';
         if (fileInput) fileInput.value = '';
         if (preview) preview.style.display = 'none';
+
         const previewImg = document.getElementById(`${id}-preview-img`);
         this.revokePreviewObjectUrl(previewImg);
 
         if (info) {
-            info.innerHTML = `<i class="fas fa-trash" style="color: var(--danger);"></i> Imagen marcada para eliminar al guardar.`;
+            info.innerHTML = '<i class="fas fa-trash" style="color: var(--danger);"></i> Imagen marcada para eliminar al guardar.';
             info.style.color = 'var(--danger)';
         }
     }
 
-    /**
-     * Actualiza la previsualización en tiempo real mientras el usuario escribe.
-     */
     updateLivePreview(id) {
         if (this.previewTimer) clearTimeout(this.previewTimer);
         this.previewTimer = setTimeout(async () => {
@@ -2049,19 +1819,18 @@ class AdminManager {
             if (!urlInput || !previewImg || !previewContainer) return;
 
             const value = urlInput.value.trim();
-            // Optimización Anti-Ruido: Solo buscar si tiene al menos 4 caracteres y un punto (ej: a.png)
             if (!value || value.length < 4 || !value.includes('.')) {
                 previewContainer.style.display = 'none';
                 return;
             }
 
             await this.loadImagePreview(id, value);
-        }, 750); // Aumentado a 750ms para permitir escribir nombres completos sin spam de consola
+        }, 750);
     }
 
     hydrateImagePreviews(root) {
-        if (!root) return;
-        root.querySelectorAll('.image-upload-group[data-image-upload-id]').forEach(group => {
+        if (!root || typeof root.querySelectorAll !== 'function') return;
+        root.querySelectorAll('.image-upload-group[data-image-upload-id]').forEach((group) => {
             const id = group.dataset.imageUploadId;
             const value = document.getElementById(`${id}-url`)?.value?.trim();
             if (value) this.loadImagePreview(id, value);
@@ -2072,8 +1841,11 @@ class AdminManager {
         if (!value) return null;
         try {
             const url = new URL(value);
-            return ['http:', 'https:'].includes(url.protocol) ? window.resolveImageUrl(url.href) : null;
-        } catch (error) {
+            if (!['http:', 'https:'].includes(url.protocol)) return null;
+            return (typeof window !== 'undefined' && typeof window.resolveImageUrl === 'function')
+                ? window.resolveImageUrl(url.href)
+                : url.href;
+        } catch {
             return null;
         }
     }
@@ -2119,276 +1891,51 @@ class AdminManager {
                 if (urlInput.value.trim() === value) previewContainer.style.display = 'none';
             };
             tempImg.src = previewUrl;
-        } catch (error) {
+        } catch {
             if (objectUrl) URL.revokeObjectURL(objectUrl);
             if (urlInput.value.trim() === value) previewContainer.style.display = 'none';
         }
     }
 
-    createSelect(id, label, options, selectedValue, optional = false) {
-        let optionsHTML = optional ? '<option value="">-- Ninguno --</option>' : '';
-        optionsHTML += options.map(opt => `<option value="${this.escapeHtml(opt.id)}" ${opt.id === selectedValue ? 'selected' : ''}>${this.escapeHtml(opt.name)}</option>`).join('');
-        return `<div class="form-group"><label for="${id}">${label}</label><select id="${id}">${optionsHTML}</select></div>`;
-    }
-
-    createSearchableSelect(id, label, options, selectedValue, optional = false) {
-        // SOLUCIÓN: El ID de un docente es un UUID (string), no un número.
-        // Se comprueba si el ID del control contiene 'instructor' para decidir si se parsea o no.
-        const isInstructorSelect = id.includes('instructor');
-        const finalSelectedValue = isInstructorSelect
-            ? selectedValue
-            : (selectedValue ? parseInt(selectedValue, 10) : null);
-
-        let optionsHTML = optional ? '<option value="">-- Ninguno --</option>' : '';
-        // MEJORA: Usar una comparación no estricta (==) para comparar el valor final (que puede ser string o número)
-        // con el `opt.id` de las opciones, que siempre es un string desde el HTML.
-        optionsHTML += options.map(opt => `<option value="${this.escapeHtml(opt.id)}" ${opt.id == finalSelectedValue ? 'selected' : ''}>${this.escapeHtml(opt.name)}</option>`).join('');
-        return `
-            <div class="form-group searchable-dropdown-container" data-name="${id}">
-                <label for="${id}">${label}</label>
-                <div class="searchable-dropdown-toggle">
-                    <input type="text" id="search-${id}" class="live-search-input" placeholder="Buscar y seleccionar...">
-                    <i class="fas fa-chevron-down dropdown-arrow"></i>
-                </div>
-                <div class="collapsible-list">
-                    <select id="${id}" size="8">${optionsHTML}</select>
-                </div>
-            </div>
-        `;
-    }
-
-    createCheckboxList(label, name, options, selectedIds = [], type = 'default') {
-        // SOLUCIÓN: Asegurarse de que los IDs seleccionados sean números para la comparación.
-        const numericSelectedIds = (selectedIds || []).map(id => parseInt(id, 10)).filter(id => !isNaN(id));
-
-        // LÓGICA CORREGIDA: Respetar el orden pasado por el invocador.
-        // Anteriormente se forzaba un orden alfabético aquí, sobrescribiendo el orden por fecha/ID.
-        const sortedOptions = options; // Usar el array tal cual viene (ya ordenado)
-        const itemsHTML = sortedOptions.map(opt => {
-            const checked = numericSelectedIds.includes(opt.id) ? 'checked' : '';
-            const displayLabel = type === 'book' ? `${opt.title} (by ${opt.author})` : opt.name;
-            const safeOptionId = this.escapeHtml(opt.id);
-            return `
-                <div class="checkbox-item">
-                    <input type="checkbox" id="${name}-${safeOptionId}" name="${name}" value="${safeOptionId}" ${checked}>
-                    <label for="${name}-${safeOptionId}">${this.escapeHtml(displayLabel)}</label>
-                </div>
-            `;
-        }).join('');
-
-        return `
-            <div class="form-group searchable-dropdown-container" data-name="${name}" data-multiselect="true">
-                <label>${label}</label>
-                <div class="selected-chips-container"></div>
-                <div class="searchable-dropdown-toggle">
-                    <input type="text" id="search-${name}" class="live-search-input" placeholder="Buscar y seleccionar...">
-                    <i class="fas fa-chevron-down dropdown-arrow"></i>
-                </div>
-                <div class="collapsible-list">
-                    <div class="checkbox-list">${itemsHTML}</div>
-                </div>
-            </div>
-        `;
-    }
-
-    addScheduleRow(day = '', startTime = '', endTime = '', room = '', notes = '') {
-        const container = document.getElementById('schedule-container');
-        if (!container) return;
-        const newRow = document.createElement('div');
-        newRow.className = 'schedule-row';
-
-        const createInput = (type, className, placeholder, value, required = false) => {
-            const input = document.createElement('input');
-            input.type = type;
-            input.className = className;
-            if (placeholder) input.placeholder = placeholder;
-            input.value = String(value || '');
-            input.required = required;
-            return input;
-        };
-
-        const removeButton = document.createElement('button');
-        removeButton.type = 'button';
-        removeButton.className = 'remove-schedule-row';
-        removeButton.textContent = '×';
-
-        newRow.append(
-            createInput('text', 'schedule-day', 'Día', day, true),
-            createInput('time', 'schedule-start', '', startTime, true),
-            createInput('time', 'schedule-end', '', endTime, true),
-            createInput('text', 'schedule-room', 'Salón', room),
-            createInput('text', 'schedule-notes', 'Notas/Carrera (Opcional)', notes),
-            removeButton
-        );
-        container.appendChild(newRow);
-    }
-
-    // NUEVO: Gestor de Unidades
-    createUnitManager(allTopics, currentTopics = []) {
-        // Agrupar temas actuales por unidad
-        const unitsMap = new Map();
-        currentTopics.forEach(t => {
-            const unitName = t.unit || 'General';
-            if (!unitsMap.has(unitName)) unitsMap.set(unitName, []);
-            unitsMap.get(unitName).push(t);
-        });
-
-        // Si no hay temas, iniciar con una unidad vacía
-        if (unitsMap.size === 0) unitsMap.set('Unidad I', []);
-
-        let unitsHTML = '';
-        unitsMap.forEach((topics, unitName) => {
-            unitsHTML += this._createUnitHTML(unitName, topics);
-        });
-
-        // Crear el select de temas (oculto, usado como plantilla) - AHORA CON BUSCADOR
-        const topicOptions = allTopics.map(t => `<option value="${this.escapeHtml(t.id)}">${this.escapeHtml(t.name)}</option>`).join('');
-
-        return `
-                <div class="form-group unit-manager-container">
-                    <label>Contenido del Curso (Unidades y Temas)</label>
-                    <div id="units-container">${unitsHTML}</div>
-                    <button type="button" id="add-unit-btn" class="btn-secondary btn-small admin-form-section">+ Añadir Unidad</button>
-
-                    <!-- Template oculto para selector de temas CON BUSCADOR -->
-                    <div id="topic-selector-template" style="display:none;">
-                        <div class="topic-selector-wrapper">
-                            <div class="searchable-dropdown-container" data-name="unit-topic-select">
-                                <div class="searchable-dropdown-toggle">
-                                    <input type="text" class="live-search-input unit-topic-search" placeholder="Buscar tema..." autocomplete="off">
-                                        <i class="fas fa-chevron-down dropdown-arrow"></i>
-                                </div>
-                                <div class="collapsible-list">
-                                    <select class="topic-select" size="5">${topicOptions}</select>
-                                </div>
-                            </div>
-                            <div class="topic-actions">
-                                <button type="button" class="btn-primary btn-small confirm-add-topic">Añadir</button>
-                                <button type="button" class="btn-secondary btn-small cancel-add-topic">Cancelar</button>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                `;
-    }
-
-    _createUnitHTML(unitName, topics) {
-        const topicsHTML = topics.map(t => `
-                <div class="unit-topic-item" data-id="${this.escapeHtml(t.id)}">
-                    <span class="topic-name">${this.escapeHtml(t.name)}</span>
-                    <button type="button" class="remove-topic-btn" title="Quitar tema">×</button>
-                    <input type="hidden" name="unit-topic-id" value="${this.escapeHtml(t.id)}">
-                </div>
-                `).join('');
-
-        return `
-                <div class="unit-item card-3d">
-                    <div class="unit-header">
-                        <input type="text" class="unit-name-input" placeholder="Nombre de la Unidad" value="${this.escapeHtml(unitName)}">
-                            <button type="button" class="remove-unit-btn" title="Eliminar Unidad"><i class="fas fa-trash"></i></button>
-                    </div>
-                    <div class="unit-topics-list">
-                        ${topicsHTML}
-                    </div>
-                    <div class="add-topic-container">
-                        <button type="button" class="btn-secondary btn-small add-topic-btn">+ Añadir Tema</button>
-                    </div>
-                </div>
-                `;
-    }
-
-    updateMaterialsPreview() {
-        const previewContainer = document.getElementById('topic-materials-preview');
-        const topicsCheckboxes = document.querySelectorAll('input[name="generic-topics"]:checked');
-        if (!previewContainer || !topicsCheckboxes) return;
-
-        const selectedTopicIds = Array.from(topicsCheckboxes).map(cb => cb.value);
-
-        let materialsHTML = '<h4>Materiales Incluidos:</h4>';
-        let hasMaterials = false;
-
-        selectedTopicIds.forEach(topicId => {
-            const topic = this.allTopics.find(t => t.id === topicId);
-            const pdfs = topic?.resources?.pdfs || [];
-            const links = topic?.resources?.links || [];
-
-            if (pdfs.length > 0 || links.length > 0) {
-                hasMaterials = true;
-                pdfs.forEach(p => { materialsHTML += `<span class="material-preview-item pdf">${this.escapeHtml(p.name)}</span>`; });
-                links.forEach(l => { materialsHTML += `<span class="material-preview-item link">${this.escapeHtml(l.name)}</span>`; });
-            }
-        });
-
-        if (!hasMaterials) {
-            previewContainer.innerHTML = '<p class="empty-state-small">Ningún material en los temas seleccionados.</p>';
-        } else {
-            previewContainer.innerHTML = materialsHTML;
-        }
-    }
-
-    // consolidated handleDomainChangeInModal is defined below in the manual question editor section.
-
-    closeGenericModal() {
-        // 1. Ocultar el modal
-        this.genericModal.style.display = 'none';
-
-        // 2. Limpiar su contenido para la próxima vez que se abra
-        const fieldsContainer = document.getElementById('generic-form-fields');
-        if (fieldsContainer) fieldsContainer.innerHTML = '';
-    }
-
-    // Función para filtrar listas (checkboxes o selects) en vivo
-    _liveSearchFilter(inputId, listContainerSelector, itemSelector, labelSelector) {
-        const input = this.genericModal.querySelector(`#${inputId}`);
-        if (!input) { return; }
-        const listContainer = input.closest('.searchable-dropdown-container').querySelector('.collapsible-list');
-        if (!listContainer) { return; }
-
-        input.addEventListener('keyup', () => {
-            const filter = input.value.toLowerCase();
-            const items = listContainer.querySelectorAll(itemSelector);
-            items.forEach(item => {
-                const label = (labelSelector === 'textContent' ? item.textContent : item.querySelector(labelSelector).textContent).toLowerCase();
-                item.style.display = label.includes(filter) ? '' : 'none'; // Usar '' en lugar de 'flex' o 'block' para restaurar el display por defecto
-            });
-        });
-    }
+    // =========================================================================
+    // PERSISTENCIA (GUARDAR / ELIMINAR / BULK)
+    // =========================================================================
 
     async saveGenericForm() {
-        // ✅ NUEVO: Forzar sincronización de todos los editores TinyMCE antes de procesar el formulario
-        if (window.tinymce) {
-            tinymce.triggerSave();
+        if (typeof window !== 'undefined' && window.tinymce) {
+            window.tinymce.triggerSave();
         }
 
         const type = this.genericForm.dataset.type;
         const id = this.genericForm.dataset.id;
-        let url = id ? `${window.AppConfig.API_URL}/api/${type}s/${id}` : `${window.AppConfig.API_URL}/api/${type}s`;
         const method = id ? 'PUT' : 'POST';
 
-        if (type === 'question') {
-            url = id ? `${window.AppConfig.API_URL}/api/admin/question/${id}` : `${window.AppConfig.API_URL}/api/admin/question`;
-        } else if (type === 'case') {
-            url = id ? `${window.AppConfig.API_URL}/api/admin/cases/${id}` : `${window.AppConfig.API_URL}/api/admin/cases`;
-        }
+        const endpointMap = {
+            question: id ? `/api/admin/question/${id}` : '/api/admin/question',
+            case: id ? `/api/admin/cases/${id}` : '/api/admin/cases',
+            bulletin: id ? `/api/admin/bulletin/${id}` : '/api/admin/bulletin',
+            student: id ? `/api/students/${id}` : '/api/students',
+            admin: id ? `/api/admins/${id}` : '/api/admins'
+        };
+        const url = endpointMap[type] ? `${window.AppConfig.API_URL}${endpointMap[type]}` : '';
 
         let body = {};
 
-        // MEJORA UI/UX: Bloquear botón para evitar spam clicks / duplicados
         const saveBtn = document.getElementById('generic-save-btn');
         const originalBtnText = saveBtn ? saveBtn.innerHTML : 'Guardar';
         if (saveBtn) {
-            saveBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Guardando...';
+            saveBtn.innerHTML = '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Guardando...';
             saveBtn.disabled = true;
         }
 
         try {
-            // Upload pasted images only when saving. A failure leaves the form
-            // open and prevents the database write; no existing image is lost.
+            // Subida diferida de imágenes pegadas en TinyMCE antes de persistir
             const editorIds = {
                 question: ['generic-question-text', 'generic-explanation'],
                 case: ['generic-description'],
-                book: ['generic-content-html']
+                bulletin: ['generic-content-html']
             }[type] || [];
+
             for (const editorId of editorIds) {
                 const editor = window.tinymce?.get(editorId);
                 if (!editor) continue;
@@ -2398,164 +1945,76 @@ class AdminManager {
                 }
                 editor.save();
                 if (editorId === 'generic-content-html') {
-                    document.getElementById('hidden-content-html').value = editor.getContent();
+                    const hidden = document.getElementById('hidden-content-html');
+                    if (hidden) hidden.value = editor.getContent();
                 }
             }
+
             switch (type) {
-                case 'career':
-                    // AHORA USA FORMDATA
-                    const careerFormData = new FormData();
-                    careerFormData.append('name', document.getElementById('generic-name').value);
-                    careerFormData.append('area', document.getElementById('generic-area').value);
-                    careerFormData.append('domain', document.getElementById('generic-domain').value);
-
-                    // Manejo de imagen
-                    const deleteCareerImage = document.getElementById('generic-image-delete-flag')?.value;
-                    if (deleteCareerImage === 'true') careerFormData.append('deleteImage', 'true');
-
-                    const careerFileInput = document.getElementById('generic-image-file');
-                    const careerUrlInput = document.getElementById('generic-image-url');
-
-                    if (careerFileInput && careerFileInput.files[0]) {
-                        careerFormData.append('coverImage', careerFileInput.files[0]);
-                    } else if (careerUrlInput && careerUrlInput.value.trim()) {
-                        careerFormData.append('image_url', careerUrlInput.value.trim());
-                    }
-
-                    body = careerFormData;
-                    break;
-                case 'course':
-                    // AHORA USA FORMDATA
-                    const courseFormData = new FormData();
-                    courseFormData.append('name', document.getElementById('generic-name').value);
-                    courseFormData.append('domain', document.getElementById('generic-domain').value);
-                    // Append arrays as JSON strings or separate fields depending on backend expectation.
-                    // For FormData usually we append multiple values with same key or a JSON string.
-                    // Let's serialize to JSON for safety if backend expects JSON body usually.
-                    // BUT since we are switching to FormData, standard is multiple keys. 
-                    // Let's try appending JSON string for arrays which is robust for many backends.
-
-                    const bookIds = this.getSelectedIds('generic-books');
-                    const careerIds = this.getSelectedIds('generic-careers');
-
-                    // Hack: Send as JSON string and ensure backend parses it. 
-                    // Alternatively, append each id: careerIds[] = 1, careerIds[] = 2
-                    // Let's stick to JSON string for arrays to keep it simple if backend logic supports `JSON.parse` on these fields.
-                    courseFormData.append('bookIds', JSON.stringify(bookIds));
-                    courseFormData.append('careerIds', JSON.stringify(careerIds));
-
-                    // Manejo de imagen
-                    const deleteCourseImage = document.getElementById('generic-image-delete-flag')?.value;
-                    if (deleteCourseImage === 'true') courseFormData.append('deleteImage', 'true');
-
-                    const courseFileInput = document.getElementById('generic-image-file');
-                    const courseUrlInput = document.getElementById('generic-image-url');
-
-                    if (courseFileInput && courseFileInput.files[0]) {
-                        courseFormData.append('coverImage', courseFileInput.files[0]);
-                    } else if (courseUrlInput && courseUrlInput.value.trim()) {
-                        courseFormData.append('image_url', courseUrlInput.value.trim());
-                    }
-
-                    body = courseFormData;
-                    break;
-                case 'section':
-                    const selectedCareers = Array.from(document.querySelectorAll('input[name="section-career-select"]:checked')).map(cb => cb.value);
-                    const scheduleRows = document.querySelectorAll('.schedule-row');
-                    body = {
-                        courseId: document.getElementById('section-course-select').value,
-                        careerIds: selectedCareers,
-                        instructorId: document.getElementById('section-instructor-select').value || null,
-                        schedule: Array.from(scheduleRows).map(row => ({
-                            day: row.querySelector('.schedule-day').value, startTime: row.querySelector('.schedule-start').value, endTime: row.querySelector('.schedule-end').value, room: row.querySelector('.schedule-room').value, notes: row.querySelector('.schedule-notes')?.value || ''
-                        }))
-                    };
-                    break;
-                case 'instructor':
-                    body = {
-                        name: document.getElementById('generic-name').value,
-                        email: document.getElementById('generic-email').value
-                    };
-                    break;
                 case 'student': {
                     const expiresAtVal = document.getElementById('generic-subscription-expires-at').value;
                     body = {
-                        name: document.getElementById('generic-name').value,
-                        email: document.getElementById('generic-email').value,
+                        name: document.getElementById('generic-name').value.trim(),
+                        email: document.getElementById('generic-email').value.trim(),
                         subscriptionTier: document.getElementById('generic-subscription-tier').value,
                         subscriptionStatus: document.getElementById('generic-subscription-status').value,
-                        subscriptionExpiresAt: expiresAtVal ? expiresAtVal : null
+                        subscriptionExpiresAt: expiresAtVal || null
                     };
                     break;
                 }
-                case 'topic':
-                    // SOLUCIÓN: Enviar un array
-                    const selectedBooksTopic = Array.from(document.querySelectorAll('input[name="generic-books"]:checked')).map(cb => cb.value);
+
+                case 'admin': {
                     body = {
-                        name: document.getElementById('generic-name').value,
-                        bookIds: selectedBooksTopic
+                        name: document.getElementById('generic-name').value.trim(),
+                        email: document.getElementById('generic-email').value.trim()
                     };
                     break;
-                case 'book':
-                    // LÓGICA ESPECIAL: Usar FormData para subir archivos (imagen de portada)
+                }
+
+                case 'bulletin': {
+                    const resourceType = document.getElementById('generic-type').value;
+                    if (!['noticia', 'paper'].includes(resourceType)) {
+                        throw new Error('El Boletín IA solo admite publicaciones de tipo Noticia o Paper.');
+                    }
+
                     const formData = new FormData();
-                    formData.append('title', document.getElementById('generic-title').value);
-                    formData.append('author', document.getElementById('generic-author').value);
-                    formData.append('url', document.getElementById('generic-url').value);
-                    // Type Field
-                    formData.append('resource_type', document.getElementById('generic-type').value);
-                    formData.append('publish_in_bulletin', document.getElementById('generic-publish-bulletin').checked);
-                    // Premium Field
-                    formData.append('is_premium', document.getElementById('generic-is-premium').checked);
-                    // NUEVO: visible y open_directly
-                    formData.append('visible', document.getElementById('generic-visible').checked);
-                    formData.append('open_directly', document.getElementById('generic-open-directly').checked);
-                    // NUEVO: Resumen Enriquecido (HTML)
-                    formData.append('content_html', document.getElementById('hidden-content-html').value);
+                    formData.append('title', document.getElementById('generic-title').value.trim());
+                    formData.append('author', document.getElementById('generic-author').value.trim());
+                    formData.append('url', document.getElementById('generic-url').value.trim());
+                    formData.append('resource_type', resourceType);
+                    formData.append('publish_in_bulletin', 'true');
+                    formData.append('visible', String(document.getElementById('generic-visible').checked));
+                    formData.append('is_premium', 'false');
+                    formData.append('open_directly', 'true');
+                    formData.append('content_html', document.getElementById('hidden-content-html')?.value || '');
 
-                    // NUEVO: Capturar Temas Seleccionados
-                    const resourceTopicIds = this.getSelectedIds('generic-topics');
-                    formData.append('topicIds', JSON.stringify(resourceTopicIds));
-
-                    // NUEVO: Capturar Cursos Asociados
-                    const resourceCourseIds = this.getSelectedIds('generic-courses');
-                    formData.append('courseIds', JSON.stringify(resourceCourseIds));
-
-                    // NUEVO: Manejo de eliminación de imagen
                     const deleteImageFlag = document.getElementById('generic-image-delete-flag')?.value;
                     if (deleteImageFlag === 'true') {
                         formData.append('deleteImage', 'true');
                     }
 
-                    // Prioridad: 1. Archivo Local | 2. URL/Texto Manual
                     const fileInput = document.getElementById('generic-image-file');
                     const urlInput = document.getElementById('generic-image-url');
-
                     if (fileInput && fileInput.files[0]) {
                         formData.append('coverImage', fileInput.files[0]);
                     } else if (urlInput && urlInput.value.trim()) {
-                        // Si no hay archivo pero hay texto, el backend lo tratará como la nueva image_url
                         formData.append('image_url', urlInput.value.trim());
                     }
-                    if (method === 'PUT' && id) {
-                        // Pasar ID si es update, aunque en FormData suele ir mejor en URL, el controlador espera el ID en URL.
-                        // Pero si necesitamos ID en body en el futuro, se añade.
-                        // formData.append('id', id);
-                        // NOTA: Para imagen existente si no se sube una nueva, el backend mantiene la anterior.
-                    }
-                    body = formData; // Asignamos FormData en lugar de objeto JSON
+                    body = formData;
                     break;
-                case 'question':
+                }
+
+                case 'question': {
                     const qTarget = document.getElementById('generic-target').value;
-                    const qCareerEl = document.getElementById('generic-career');
                     const caseIdVal = document.getElementById('generic-case-id')?.value || null;
-                    const caseOrderVal = document.getElementById('generic-case-order')?.value ? parseInt(document.getElementById('generic-case-order').value, 10) : null;
+                    const caseOrderVal = document.getElementById('generic-case-order')?.value
+                        ? parseInt(document.getElementById('generic-case-order').value, 10)
+                        : null;
+
                     const qData = {
                         question_text: document.getElementById('generic-question-text').value,
                         domain: document.getElementById('generic-domain').value,
                         target: qTarget,
-                        // INTEGRIDAD: Solo cambiar career si es SERUMS; si no, mantener lo que ya tenía el objeto original
-                        // para evitar borrar datos accidentalmente en otros dominios.
                         career: (qTarget !== 'N/A') ? (document.getElementById('generic-career')?.value || null) : null,
                         topic: document.getElementById('generic-topic').value,
                         subtopic: document.getElementById('generic-subtopic')?.value || null,
@@ -2571,31 +2030,26 @@ class AdminManager {
                                 document.getElementById('generic-opt4').value
                             ]
                             : (['ASCENSO', 'NOMBRAMIENTO', 'ACCESO_CARGOS'].includes(qTarget))
-                            ? [
-                                document.getElementById('generic-opt0').value,
-                                document.getElementById('generic-opt1').value,
-                                document.getElementById('generic-opt2').value
-                            ]
-                            : [
-                                document.getElementById('generic-opt0').value,
-                                document.getElementById('generic-opt1').value,
-                                document.getElementById('generic-opt2').value,
-                                document.getElementById('generic-opt3').value
-                            ],
+                                ? [
+                                    document.getElementById('generic-opt0').value,
+                                    document.getElementById('generic-opt1').value,
+                                    document.getElementById('generic-opt2').value
+                                ]
+                                : [
+                                    document.getElementById('generic-opt0').value,
+                                    document.getElementById('generic-opt1').value,
+                                    document.getElementById('generic-opt2').value,
+                                    document.getElementById('generic-opt3').value
+                                ],
                         correct_answer: parseInt(document.getElementById('generic-correct-ans').value, 10),
                         explanation: document.getElementById('generic-explanation').value
                     };
 
                     const questionFormData = new FormData();
-                    Object.keys(qData).forEach(key => {
-                        if (key === 'options') {
-                            questionFormData.append(key, JSON.stringify(qData[key]));
-                        } else {
-                            questionFormData.append(key, qData[key]);
-                        }
+                    Object.keys(qData).forEach((key) => {
+                        questionFormData.append(key, key === 'options' ? JSON.stringify(qData[key]) : qData[key]);
                     });
 
-                    // Lógica de Imagen de ENUNCIADO
                     const qImageFile = document.getElementById('generic-image-file');
                     const qImageUrl = document.getElementById('generic-image-url');
                     const qDeleteFlag = document.getElementById('generic-image-delete-flag');
@@ -2609,11 +2063,10 @@ class AdminManager {
                             questionFormData.append('deleteQuestionImage', 'true');
                             questionFormData.append('image_url', '');
                         } else {
-                            questionFormData.append('image_url', qImageUrl.value || '');
+                            questionFormData.append('image_url', qImageUrl?.value || '');
                         }
                     }
 
-                    // Lógica de Imagen de EXPLICACIÓN
                     const explImageFile = document.getElementById('generic-explanation-image-file');
                     const explImageUrl = document.getElementById('generic-explanation-image-url');
                     const explDeleteFlag = document.getElementById('generic-explanation-image-delete-flag');
@@ -2627,246 +2080,21 @@ class AdminManager {
                             questionFormData.append('deleteExplanationImage', 'true');
                             questionFormData.append('explanation_image_url', '');
                         } else {
-                            questionFormData.append('explanation_image_url', explImageUrl.value || '');
+                            questionFormData.append('explanation_image_url', explImageUrl?.value || '');
                         }
                     }
 
                     body = questionFormData;
                     break;
-                case 'bulk-question': {
-                    const jsonInput = document.getElementById('generic-bulk-json');
-                    const fileInput = document.getElementById('generic-bulk-file');
-
-                    // Prioridad 1: JSON pegado directamente
-                    if (jsonInput && jsonInput.value.trim()) {
-                        try {
-                            body = JSON.parse(jsonInput.value.trim());
-                            if (!Array.isArray(body)) throw new Error("El JSON debe ser un array de objetos.");
-                        } catch (err) {
-                            throw new Error("Error en formato JSON: " + err.message);
-                        }
-                    }
-                    // Prioridad 2: Archivo subido
-                    else if (fileInput && fileInput.files.length) {
-                        const file = fileInput.files[0];
-                        body = await new Promise((resolve, reject) => {
-                            const reader = new FileReader();
-                            reader.onload = (e) => {
-                                try {
-                                    const data = new Uint8Array(e.target.result);
-                                    if (typeof window.XLSX === 'undefined') throw new Error("La librería procesadora de Excel no ha cargado completamente. Intenta recargar la página.");
-
-                                    const workbook = window.XLSX.read(data, { type: 'array' });
-                                    const sheetName = workbook.SheetNames[0];
-                                    const sheet = workbook.Sheets[sheetName];
-                                    const rows = window.XLSX.utils.sheet_to_json(sheet, { header: 1 });
-
-                                    if (rows.length < 2) throw new Error("El archivo está vacío o solo contiene la fila de encabezados.");
-
-                                    // Omitir la fila 0 (encabezados)
-                                    const parsed = rows.slice(1).filter(row => row.length > 0 && row[0]).map((cols, i) => {
-                                        if (!cols[0]) return null;
-                                        const targetVal = cols[2] ? String(cols[2]).trim().toUpperCase() : '';
-                                        return {
-                                            question_text: String(cols[0] || '').trim(),
-                                            domain: String(cols[1] || 'medicine').trim(), // El usuario especificará GENERAL_TRIVIA en el Excel
-                                            target: cols[2] ? String(cols[2]).trim() : null,
-                                            career: cols[3] ? String(cols[3]).trim() : null,
-                                            topic: String(cols[4] || '').trim(),
-                                            difficulty: cols[5] ? String(cols[5]).trim() : 'Senior',
-                                            options: (targetVal === 'RESIDENTADO') ? [
-                                                String(cols[6] || 'Opción A').trim(),
-                                                String(cols[7] || 'Opción B').trim(),
-                                                String(cols[8] || 'Opción C').trim(),
-                                                String(cols[9] || 'Opción D').trim(),
-                                                String(cols[10] || 'Opción E').trim()
-                                            ] : (['ASCENSO', 'NOMBRAMIENTO', 'ACCESO_CARGOS'].includes(targetVal)) ? [
-                                                String(cols[6] || 'Opción A').trim(),
-                                                String(cols[7] || 'Opción B').trim(),
-                                                String(cols[8] || 'Opción C').trim()
-                                            ] : [
-                                                String(cols[6] || 'Opción A').trim(),
-                                                String(cols[7] || 'Opción B').trim(),
-                                                String(cols[8] || 'Opción C').trim(),
-                                                String(cols[9] || 'Opción D').trim()
-                                            ],
-                                            correct_answer: parseInt(cols[11] || 0, 10),
-                                            explanation: cols[12] ? String(cols[12]).trim() : null,
-                                            image_url: cols[13] ? String(cols[13]).trim() : null,
-                                            subtopic: cols[14] ? String(cols[14]).trim() : null,
-                                            explanation_image_url: cols[15] ? String(cols[15]).trim() : null,
-                                            codigo_caso: cols[16] ? String(cols[16]).trim() : null,
-                                            titulo_caso: cols[17] ? String(cols[17]).trim() : null,
-                                            enunciado_caso: cols[18] ? String(cols[18]).trim() : null,
-                                            imagen_caso: cols[19] ? String(cols[19]).trim() : null,
-                                            orden_caso: cols[20] && !isNaN(parseInt(cols[20], 10)) ? parseInt(cols[20], 10) : null
-                                        };
-                                    }).filter(Boolean);
-
-                                    if (parsed.length === 0) throw new Error("No se encontraron preguntas válidas en el documento.");
-                                    resolve(parsed);
-                                } catch (err) {
-                                    reject(new Error("Error parseando archivo: " + err.message));
-                                }
-                            };
-                            reader.onerror = () => reject(new Error("Error leyendo el archivo desde el disco."));
-                            reader.readAsArrayBuffer(file);
-                        });
-                    } else {
-                        throw new Error('Por favor pega el JSON o selecciona un archivo Excel/CSV.');
-                    }
-
-                    // Enviar petición Custom para inyección masiva
-                    const _url = `${window.AppConfig.API_URL}/api/admin/questions/bulk`;
-                    const _response = await window.NetworkService.fetch(_url, {
-                        method: 'POST',
-                        body: JSON.stringify(body)
-                    });
-                    const _responseData = await _response.json();
-                    if (!_response.ok) throw new Error(_responseData.error || 'Error al inyectar lote.');
-
-                    await window.confirmationModal.showAlert(`¡Éxito! ${_responseData.message}`, 'Inyección Completada');
-                    this.closeGenericModal();
-                    await this.refreshEntityByType('bulk-question');
-                    return; // Retorno anticipado
                 }
-
-                case 'bulk-case': {
-                    const jsonInput = document.getElementById('generic-bulk-case-json');
-                    const fileInput = document.getElementById('generic-bulk-case-file');
-
-                    if (jsonInput && jsonInput.value.trim()) {
-                        try {
-                            body = JSON.parse(jsonInput.value.trim());
-                            if (!Array.isArray(body)) throw new Error("El JSON debe ser un array de objetos.");
-                        } catch (err) {
-                            throw new Error("Error en formato JSON: " + err.message);
-                        }
-                    } else if (fileInput && fileInput.files.length) {
-                        const file = fileInput.files[0];
-                        body = await new Promise((resolve, reject) => {
-                            const reader = new FileReader();
-                            reader.onload = (e) => {
-                                try {
-                                    const data = new Uint8Array(e.target.result);
-                                    if (typeof window.XLSX === 'undefined') throw new Error("La librería procesadora de Excel no ha cargado completamente. Intenta recargar la página.");
-
-                                    const workbook = window.XLSX.read(data, { type: 'array' });
-                                    const sheetName = workbook.SheetNames[0];
-                                    const sheet = workbook.Sheets[sheetName];
-                                    const rows = window.XLSX.utils.sheet_to_json(sheet, { header: 1 });
-
-                                    if (rows.length < 2) throw new Error("El archivo está vacío o solo contiene la fila de encabezados.");
-
-                                    const parsed = rows.slice(1).filter(row => row.length > 0 && row[0]).map((cols) => {
-                                        if (!cols[0]) return null;
-                                        return {
-                                            code: String(cols[0] || '').trim(),
-                                            title: cols[1] ? String(cols[1]).trim() : String(cols[0] || '').trim(),
-                                            description_text: cols[2] ? String(cols[2]).trim() : '',
-                                            domain: cols[3] ? String(cols[3]).trim().toLowerCase() : 'education',
-                                            target: cols[4] ? String(cols[4]).trim() : 'N/A',
-                                            topic: cols[5] ? String(cols[5]).trim() : 'General',
-                                            image_url: cols[6] ? String(cols[6]).trim() : null
-                                        };
-                                    }).filter(Boolean);
-
-                                    if (parsed.length === 0) throw new Error("No se encontraron casuísticas válidas en el documento.");
-                                    resolve(parsed);
-                                } catch (err) {
-                                    reject(new Error("Error parseando archivo: " + err.message));
-                                }
-                            };
-                            reader.onerror = () => reject(new Error("Error leyendo el archivo desde el disco."));
-                            reader.readAsArrayBuffer(file);
-                        });
-                    } else {
-                        throw new Error('Por favor pega el JSON o selecciona un archivo Excel/CSV.');
-                    }
-
-                    const _url = `${window.AppConfig.API_URL}/api/admin/cases/bulk`;
-                    const _response = await window.NetworkService.fetch(_url, {
-                        method: 'POST',
-                        body: JSON.stringify(body)
-                    });
-                    const _responseData = await _response.json();
-                    if (!_response.ok) throw new Error(_responseData.error || 'Error al inyectar lote de casuísticas.');
-
-                    await window.confirmationModal.showAlert(`¡Éxito! ${_responseData.message}`, 'Casuísticas Inyectadas');
-                    this.closeGenericModal();
-                    await this.refreshCases();
-                    return;
-                }
-
-                case 'drive-sync': {
-                    const syncBtn = document.getElementById('generic-save-btn');
-                    const originalText = syncBtn.innerHTML;
-
-                    try {
-                        const folderId = document.getElementById('generic-folder-id').value.trim();
-                        const resourceType = document.getElementById('generic-resource-type').value;
-                        const author = document.getElementById('generic-author').value.trim();
-                        const publishInBulletin = document.getElementById('generic-publish-bulletin').checked;
-
-                        // Capturar switches de sincronización masiva
-                        const isPremium = document.getElementById('generic-is-premium').checked;
-                        const visible = document.getElementById('generic-visible').checked;
-                        const openDirectly = document.getElementById('generic-open-directly').checked;
-
-                        // Capturar temas asociados seleccionados
-                        const topicIds = this.getSelectedIds('generic-topics');
-
-                        if (!folderId) throw new Error('El ID de la carpeta es obligatorio.');
-
-                        syncBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Escaneando Drive...';
-                        syncBtn.disabled = true;
-
-                        const syncUrl = `${window.AppConfig.API_URL}/api/admin/drive/sync-folder`;
-                        const resSync = await window.NetworkService.fetch(syncUrl, {
-                            method: 'POST',
-                            body: JSON.stringify({ 
-                                folderId, 
-                                resourceType, 
-                                author, 
-                                publish_in_bulletin: publishInBulletin,
-                                is_premium: isPremium,
-                                visible: visible,
-                                open_directly: openDirectly,
-                                topicIds
-                            })
-                        });
-
-                        const resDataSync = await resSync.json();
-                        if (!resSync.ok) throw new Error(resDataSync.error || 'Error en la sincronización de Drive');
-
-                        await window.confirmationModal.showAlert(
-                            `🚀 ¡Sincronización Exitosa!\n\n${resDataSync.message}`,
-                            'Drive Bridge'
-                        );
-
-                        this.closeGenericModal();
-                        await this.refreshEntityByType('drive-sync');
-                        return; // Fin del flujo exitoso
-                    } catch (err) {
-                        throw err; // Burbujea al catch general
-                    } finally {
-                        if (syncBtn) {
-                            syncBtn.innerHTML = originalText;
-                            syncBtn.disabled = false;
-                        }
-                    }
-                }
-                
-
 
                 case 'case': {
-                    const descVal = window.tinymce && window.tinymce.get('generic-description')
+                    const descVal = window.tinymce?.get('generic-description')
                         ? window.tinymce.get('generic-description').getContent()
                         : (document.getElementById('generic-description')?.value || '');
 
                     const rawTitle = document.getElementById('generic-title')?.value?.trim() || '';
                     const caseCode = document.getElementById('generic-code')?.value?.trim() || '';
-                    // Si el usuario no especificó título, usar el código del caso; NUNCA extraer texto del enunciado
                     const caseTitle = rawTitle !== '' ? rawTitle : (caseCode || 'Caso General');
 
                     const caseFormData = new FormData();
@@ -2894,19 +2122,75 @@ class AdminManager {
                     break;
                 }
 
+                case 'bulk-question': {
+                    const jsonInput = document.getElementById('generic-bulk-json');
+                    const fileInput = document.getElementById('generic-bulk-file');
+
+                    if (jsonInput && jsonInput.value.trim()) {
+                        try {
+                            body = JSON.parse(jsonInput.value.trim());
+                            if (!Array.isArray(body)) throw new Error('El JSON debe ser un array de objetos.');
+                        } catch (err) {
+                            throw new Error(`Error en formato JSON: ${err.message}`);
+                        }
+                    } else if (fileInput && fileInput.files.length) {
+                        body = await this._parseQuestionSpreadsheet(fileInput.files[0]);
+                    } else {
+                        throw new Error('Por favor pega el JSON o selecciona un archivo Excel/CSV.');
+                    }
+
+                    const bulkRes = await window.NetworkService.fetch(`${window.AppConfig.API_URL}/api/admin/questions/bulk`, {
+                        method: 'POST',
+                        body: JSON.stringify(body)
+                    });
+                    const bulkData = await bulkRes.json().catch(() => ({}));
+                    if (!bulkRes.ok) throw new Error(bulkData.error || 'Error al inyectar lote.');
+
+                    await window.confirmationModal.showAlert(`¡Éxito! ${bulkData.message}`, 'Inyección Completada');
+                    this.closeGenericModal();
+                    await this.refreshEntityByType('bulk-question');
+                    return;
+                }
+
+                case 'bulk-case': {
+                    const jsonInput = document.getElementById('generic-bulk-case-json');
+                    const fileInput = document.getElementById('generic-bulk-case-file');
+
+                    if (jsonInput && jsonInput.value.trim()) {
+                        try {
+                            body = JSON.parse(jsonInput.value.trim());
+                            if (!Array.isArray(body)) throw new Error('El JSON debe ser un array de objetos.');
+                        } catch (err) {
+                            throw new Error(`Error en formato JSON: ${err.message}`);
+                        }
+                    } else if (fileInput && fileInput.files.length) {
+                        body = await this._parseCaseSpreadsheet(fileInput.files[0]);
+                    } else {
+                        throw new Error('Por favor pega el JSON o selecciona un archivo Excel/CSV.');
+                    }
+
+                    const bulkRes = await window.NetworkService.fetch(`${window.AppConfig.API_URL}/api/admin/cases/bulk`, {
+                        method: 'POST',
+                        body: JSON.stringify(body)
+                    });
+                    const bulkData = await bulkRes.json().catch(() => ({}));
+                    if (!bulkRes.ok) throw new Error(bulkData.error || 'Error al inyectar lote de casuísticas.');
+
+                    await window.confirmationModal.showAlert(`¡Éxito! ${bulkData.message}`, 'Casuísticas Inyectadas');
+                    this.closeGenericModal();
+                    await this.refreshCases();
+                    return;
+                }
+
                 default:
                     throw new Error(`Tipo de entidad no manejado: ${type}`);
             }
 
-            // SOLUCIÓN DEFINITIVA: Añadir el ID al cuerpo de la petición SOLO si estamos
-            // actualizando un registro existente (método PUT) Y si NO estamos usando FormData.
-            // (Si usamos FormData, no podemos mezclarlo con JSON body fácilmente aquí).
             if (method === 'PUT' && id && !(body instanceof FormData)) {
                 body.id = id;
             }
 
-            // The platform limit applies to the whole request, including both
-            // attachments and text. Leave room for multipart headers below 4.5 MB.
+            // Respetar límite de carga Serverless (< 4 MB con margen para cabeceras multipart)
             const requestBytes = body instanceof FormData
                 ? Array.from(body.values()).reduce((sum, value) => sum + (value instanceof Blob ? value.size : new Blob([value]).size) + 1024, 0)
                 : new Blob([JSON.stringify(body)]).size;
@@ -2915,36 +2199,34 @@ class AdminManager {
             }
 
             const response = await window.NetworkService.fetch(url, {
-                method: method,
+                method,
                 body: (body instanceof FormData) ? body : JSON.stringify(body)
             });
 
             let responseData = {};
-            const contentType = response.headers.get('content-type');
-            if (contentType && contentType.includes('application/json')) {
-                responseData = await response.json();
+            const contentType = response.headers?.get('content-type') || '';
+            if (contentType.includes('application/json')) {
+                responseData = await response.json().catch(() => ({}));
             }
 
             if (!response.ok) {
-                const errorMsg = responseData.error || responseData.message || `Error ${response.status} al guardar ${type}`;
-                throw new Error(errorMsg);
+                throw new Error(responseData.error || responseData.message || `Error ${response.status} al guardar ${type}`);
             }
 
             const successMessage = (type === 'student' && method === 'POST')
                 ? '¡Alumno registrado con éxito! El usuario podrá ingresar directamente con su cuenta de Google.'
-                : '¡Guardado con éxito!';
+                : (type === 'admin' && method === 'POST')
+                    ? '¡Administrador registrado con éxito! Podrá acceder con su cuenta de Google.'
+                    : '¡Guardado con éxito!';
             await window.confirmationModal.showAlert(successMessage, 'Éxito');
 
             this.closeGenericModal();
             await this.refreshEntityByType(type);
-
         } catch (error) {
-            if (error.message === 'Unauthorized') return; // NetworkService ya manejó el logout
-
+            if (error.message === 'Unauthorized') return;
             console.error(`❌ Error guardando ${type}:`, error);
             await window.confirmationModal.showAlert(`Error al guardar: ${error.message}`, 'Error');
         } finally {
-            // MEJORA UI/UX: Restaurar botón independientemente de si hubo éxito o error
             if (saveBtn) {
                 saveBtn.innerHTML = originalBtnText;
                 saveBtn.disabled = false;
@@ -2952,29 +2234,128 @@ class AdminManager {
         }
     }
 
+    _parseQuestionSpreadsheet(file) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    if (typeof window.XLSX === 'undefined') {
+                        throw new Error('La librería procesadora de Excel no ha cargado completamente. Intenta recargar la página.');
+                    }
+                    const workbook = window.XLSX.read(data, { type: 'array' });
+                    const sheet = workbook.Sheets[workbook.SheetNames[0]];
+                    const rows = window.XLSX.utils.sheet_to_json(sheet, { header: 1 });
+                    if (rows.length < 2) throw new Error('El archivo está vacío o solo contiene la fila de encabezados.');
+
+                    const parsed = rows.slice(1).filter(row => row.length > 0 && row[0]).map((cols) => {
+                        const targetVal = cols[2] ? String(cols[2]).trim().toUpperCase() : '';
+                        return {
+                            question_text: String(cols[0] || '').trim(),
+                            domain: String(cols[1] || 'medicine').trim(),
+                            target: cols[2] ? String(cols[2]).trim() : null,
+                            career: cols[3] ? String(cols[3]).trim() : null,
+                            topic: String(cols[4] || '').trim(),
+                            difficulty: cols[5] ? String(cols[5]).trim() : 'Senior',
+                            options: (targetVal === 'RESIDENTADO')
+                                ? [0, 1, 2, 3, 4].map(idx => String(cols[6 + idx] || `Opción ${String.fromCharCode(65 + idx)}`).trim())
+                                : (['ASCENSO', 'NOMBRAMIENTO', 'ACCESO_CARGOS'].includes(targetVal))
+                                    ? [0, 1, 2].map(idx => String(cols[6 + idx] || `Opción ${String.fromCharCode(65 + idx)}`).trim())
+                                    : [0, 1, 2, 3].map(idx => String(cols[6 + idx] || `Opción ${String.fromCharCode(65 + idx)}`).trim()),
+                            correct_answer: parseInt(cols[11] || 0, 10),
+                            explanation: cols[12] ? String(cols[12]).trim() : null,
+                            image_url: cols[13] ? String(cols[13]).trim() : null,
+                            subtopic: cols[14] ? String(cols[14]).trim() : null,
+                            explanation_image_url: cols[15] ? String(cols[15]).trim() : null,
+                            codigo_caso: cols[16] ? String(cols[16]).trim() : null,
+                            titulo_caso: cols[17] ? String(cols[17]).trim() : null,
+                            enunciado_caso: cols[18] ? String(cols[18]).trim() : null,
+                            imagen_caso: cols[19] ? String(cols[19]).trim() : null,
+                            orden_caso: cols[20] && !Number.isNaN(parseInt(cols[20], 10)) ? parseInt(cols[20], 10) : null
+                        };
+                    }).filter(Boolean);
+
+                    if (parsed.length === 0) throw new Error('No se encontraron preguntas válidas en el documento.');
+                    resolve(parsed);
+                } catch (err) {
+                    reject(new Error(`Error parseando archivo: ${err.message}`));
+                }
+            };
+            reader.onerror = () => reject(new Error('Error leyendo el archivo desde el disco.'));
+            reader.readAsArrayBuffer(file);
+        });
+    }
+
+    _parseCaseSpreadsheet(file) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    if (typeof window.XLSX === 'undefined') {
+                        throw new Error('La librería procesadora de Excel no ha cargado completamente. Intenta recargar la página.');
+                    }
+                    const workbook = window.XLSX.read(data, { type: 'array' });
+                    const sheet = workbook.Sheets[workbook.SheetNames[0]];
+                    const rows = window.XLSX.utils.sheet_to_json(sheet, { header: 1 });
+                    if (rows.length < 2) throw new Error('El archivo está vacío o solo contiene la fila de encabezados.');
+
+                    const parsed = rows.slice(1).filter(row => row.length > 0 && row[0]).map((cols) => ({
+                        code: String(cols[0] || '').trim(),
+                        title: cols[1] ? String(cols[1]).trim() : String(cols[0] || '').trim(),
+                        description_text: cols[2] ? String(cols[2]).trim() : '',
+                        domain: cols[3] ? String(cols[3]).trim().toLowerCase() : 'education',
+                        target: cols[4] ? String(cols[4]).trim() : 'N/A',
+                        topic: cols[5] ? String(cols[5]).trim() : 'General',
+                        image_url: cols[6] ? String(cols[6]).trim() : null
+                    })).filter(Boolean);
+
+                    if (parsed.length === 0) throw new Error('No se encontraron casuísticas válidas en el documento.');
+                    resolve(parsed);
+                } catch (err) {
+                    reject(new Error(`Error parseando archivo: ${err.message}`));
+                }
+            };
+            reader.onerror = () => reject(new Error('Error leyendo el archivo desde el disco.'));
+            reader.readAsArrayBuffer(file);
+        });
+    }
+
     async handleDelete(type, id) {
-        if (!await window.confirmationModal.show(`¿Estás seguro de que quieres eliminar este elemento (${type})? Esta acción no se puede deshacer.`, 'Eliminar Elemento', 'Eliminar', 'Cancelar')) return;
+        const typeLabels = {
+            question: 'pregunta',
+            case: 'casuística',
+            bulletin: 'publicación del Boletín IA',
+            student: 'alumno',
+            admin: 'administrador'
+        };
+        const label = typeLabels[type] || type;
+
+        if (!await window.confirmationModal.show(`¿Estás seguro de que quieres eliminar este elemento (${label})? Esta acción no se puede deshacer.`, 'Eliminar Elemento', 'Eliminar', 'Cancelar')) {
+            return;
+        }
 
         try {
-            let url = `${window.AppConfig.API_URL}/api/${type}s/${id}`;
-            if (type === 'question') {
-                url = `${window.AppConfig.API_URL}/api/admin/question/${id}`;
-            } else if (type === 'case') {
-                url = `${window.AppConfig.API_URL}/api/admin/cases/${id}`;
-            }
+            const deleteMap = {
+                question: `/api/admin/question/${id}`,
+                case: `/api/admin/cases/${id}`,
+                bulletin: `/api/admin/bulletin/${id}`,
+                student: `/api/students/${id}`,
+                admin: `/api/admins/${id}`
+            };
+            if (!deleteMap[type]) throw new Error(`Tipo de entidad no soportado: ${type}`);
 
-            const response = await window.NetworkService.fetch(url, {
+            const response = await window.NetworkService.fetch(`${window.AppConfig.API_URL}${deleteMap[type]}`, {
                 method: 'DELETE'
             });
 
             if (!response.ok) {
-                const errorData = await response.json();
-                throw new Error(errorData.error || `Error al eliminar ${type}`);
+                const errorData = await response.json().catch(() => ({}));
+                throw new Error(errorData.error || `Error al eliminar ${label}`);
             }
 
             await window.confirmationModal.showAlert('Elemento eliminado con éxito.', 'Éxito');
             await this.refreshEntityByType(type);
-
         } catch (error) {
             if (error.message === 'Unauthorized') return;
             console.error(`❌ Error eliminando ${type}:`, error);
@@ -2982,9 +2363,9 @@ class AdminManager {
         }
     }
 
-    // Manejador informativo para usuarios (Hub Academia utiliza Google OAuth exclusivamente)
     async handleResetPassword(userId) {
-        const user = this.allStudents.find(s => s.id === userId);
+        const user = (this.allStudents || []).find(s => s.id === userId)
+            || (this.allAdmins || []).find(a => a.id === userId);
         const userName = user ? user.name : 'este usuario';
         await window.confirmationModal.showAlert(
             `Hub Academia utiliza autenticación exclusiva mediante Google OAuth. ${userName} puede acceder directamente haciendo clic en "Continuar con Google" con su correo vinculado, por lo que no requiere contraseñas locales ni restablecimiento manual.`,
@@ -2992,305 +2373,94 @@ class AdminManager {
         );
     }
 
-    renderTopicResources(resources) {
-        const container = document.getElementById('resources-container');
-        if (!container) return; // SAFETY CHECK: Evitar crash si el contenedor no existe.
-        container.innerHTML = '';
+    // =========================================================================
+    // PLANTILLAS EXCEL (PREGUNTAS Y CASUÍSTICAS)
+    // =========================================================================
 
-        // Renderizar PDFs existentes
-        if (resources && resources.pdfs) {
-            resources.pdfs.forEach(pdf => { if (pdf.name || pdf.url) this.addResourceField('pdf', pdf.name, pdf.url); });
-        }
-        // Renderizar enlaces existentes
-        if (resources && resources.links) {
-            resources.links.forEach(link => { if (link.name || link.url) this.addResourceField('link', link.name, link.url); });
-        }
-    }
-
-    addResourceField(type, name = '', url = '') {
-        const container = document.getElementById('resources-container');
-        const div = document.createElement('div');
-        div.className = 'resource-field'; div.dataset.type = type;
-        const escapedName = this.escapeHtml(name);
-        const escapedUrl = this.escapeHtml(url);
-        div.innerHTML = `
-                <input type="text" placeholder="Nombre del ${type}" value="${escapedName}" class="resource-name">
-                    <input type="text" placeholder="URL del recurso" value="${escapedUrl}" class="resource-url">
-                        <button type="button" class="remove-resource-btn">❌</button>
-                        `;
-        container.appendChild(div);
-
-        // El botón de eliminar se maneja por delegación de eventos
-    }
-
-    // NUEVO: Función auxiliar para crear el encabezado de las pestañas con la barra de búsqueda y ordenamiento.
-    _createTabHeaderHTML(type, buttonLabel, tabId) {
-        const currentSort = this.tabSortState[tabId] || 'date-desc';
-        // UX MEJORA: Ocultar el filtro de ordenamiento en la pestaña "Secciones" ya que tiene su propio agrupamiento.
-        const showSort = tabId !== 'tab-sections';
-
-        const sortSelectHTML = showSort ? `
-                        <select class="tab-sort-select" data-tab="${tabId}">
-                            <option value="date-desc" ${currentSort === 'date-desc' ? 'selected' : ''}>📅 Más Recientes</option>
-                            <option value="date-asc" ${currentSort === 'date-asc' ? 'selected' : ''}>📅 Más Antiguos</option>
-                            <option value="alpha-asc" ${currentSort === 'alpha-asc' ? 'selected' : ''}>🔤 A-Z</option>
-                            <option value="alpha-desc" ${currentSort === 'alpha-desc' ? 'selected' : ''}>🔤 Z-A</option>
-                        </select>
-                        ` : '';
-
-        const searchPlaceholder = tabId === 'tab-students' ? 'Buscar por nombre o correo...' : 'Buscar...';
-
-        return `
-            <div class="tab-header-controls">
-                <div class="tab-top-row">
-                    <div class="admin-filters-group">
-                        ${sortSelectHTML}
-                    </div>
-                    <div class="action-buttons">
-                        <button class="btn-primary" onclick="window.adminManager.openGenericModal('${type}')">
-                            <i class="fas fa-plus"></i> <span>${buttonLabel}</span>
-                        </button>
-                    </div>
-                </div>
-                <div class="tab-search-row">
-                    <div class="search-bar-container">
-                        <i class="fas fa-search"></i>
-                        <input type="text"
-                            class="admin-search-input"
-                            placeholder="${searchPlaceholder}"
-                            data-target-tab="${tabId}">
-                    </div>
-                </div>
-            </div>
-        `;
-    }
-
-    // NUEVO: Generador dinámico de Plantilla Excel para usuarios
     downloadExcelTemplate() {
-        if (typeof window.XLSX !== 'undefined') {
-            const ws_data = [
-                [
-                    'PREGUNTA (*)', 
-                    'DOMINIO (medicine/education)', 
-                    'TARGET (ENAM/SERUMS/RESIDENTADO/ASCENSO/NOMBRAMIENTO)', 
-                    'CARRERA / MODALIDAD (Solo SERUMS o Educación)', 
-                    'AREA_ESTUDIO / EJE TEMÁTICO (OPCIONAL)',
-                    'DIFICULTAD (Senior)', 
-                    'OPCION_A (*)', 
-                    'OPCION_B (*)', 
-                    'OPCION_C (*)', 
-                    'OPCION_D (Vacío en Educación)', 
-                    'OPCION_E (Solo RESIDENTADO)', 
-                    'INDEX_CORRECTA (0=A, 1=B, 2=C, 3=D, 4=E) (*)', 
-                    'EXPLICACION', 
-                    'URL_IMAGEN_ENUNCIADO', 
-                    'SUBTEMA (OPCIONAL)', 
-                    'URL_IMAGEN_EXPLICACION',
-                    'CODIGO_CASO (Opcional - Ej: CASO-01)',
-                    'TITULO_CASO (Opcional)',
-                    'ENUNCIADO_CASO (Opcional - Contexto / Viñeta)',
-                    'IMAGEN_CASO (Opcional)',
-                    'ORDEN_CASO (Opcional - 1, 2, 3...)'
-                ],
-                [
-                    '¿Fármaco de elección en tormenta tiroidea?', 
-                    'medicine', 
-                    'ENAM', 
-                    '', 
-                    'Cardiología', 
-                    'Senior', 
-                    'Propiltiouracilo', 
-                    'Metimazol', 
-                    'Yodo', 
-                    'Propranolol', 
-                    '', 
-                    '0', 
-                    'Bloquea la conversión periférica de T4 a T3 urgentemente.', 
-                    '', 
-                    'Emergencias Endocrinas', 
-                    '',
-                    '', '', '', '', ''
-                ],
-                [
-                    '¿Cuál es la presunción diagnóstica inicial más probable?', 
-                    'medicine', 
-                    'ENAM', 
-                    'Medicina Humana', 
-                    'Pediatría', 
-                    'Senior', 
-                    'Laringitis aguda (Crup)', 
-                    'Epiglotitis aguda', 
-                    'Aspiración de cuerpo extraño', 
-                    'Traqueítis bacteriana', 
-                    '', 
-                    '0', 
-                    'El cuadro de estridor inspiratorio y tos perruna tras cuadro catarral es típico de Crup.', 
-                    '', 
-                    'Infecciones Respiratorias', 
-                    '',
-                    'CASO-PED-01',
-                    'Lactante con estridor laríngeo',
-                    'Lactante de 18 meses es traído a emergencia por presentar fiebre, disfonía, estridor inspiratorio y tos perruna de 2 días de evolución que empeora por las noches.',
-                    '',
-                    '1'
-                ],
-                [
-                    'Respecto al paciente del caso, ¿cuál es el tratamiento farmacológico de primera línea?', 
-                    'medicine', 
-                    'ENAM', 
-                    'Medicina Humana', 
-                    'Pediatría', 
-                    'Senior', 
-                    'Dexametasona oral en dosis única', 
-                    'Amoxicilina oral por 7 días', 
-                    'Salbutamol nebulizado', 
-                    'Antihistamínicos orales', 
-                    '', 
-                    '0', 
-                    'La dexametasona (0.15 a 0.6 mg/kg) es el pilar terapéutico en todo nivel de gravedad de Crup.', 
-                    '', 
-                    'Terapéutica Pediátrica', 
-                    '',
-                    'CASO-PED-01',
-                    'Lactante con estridor laríngeo',
-                    'Lactante de 18 meses es traído a emergencia por presentar fiebre, disfonía, estridor inspiratorio y tos perruna de 2 días de evolución que empeora por las noches.',
-                    '',
-                    '2'
-                ],
-                [
-                    'Un docente desea que sus estudiantes de Primaria construyan activamente el concepto de fuerza. ¿Cuál de las siguientes acciones es más pertinente para iniciar este proceso?', 
-                    'education', 
-                    'ASCENSO', 
-                    'EBR - Primaria', 
-                    'Teorías y Procesos del Aprendizaje', 
-                    'Senior', 
-                    'Pedir a los estudiantes que empujen diferentes objetos del aula y describan qué sintieron o qué observaron en los objetos al realizar esta acción.', 
-                    'Explicar en la pizarra que la fuerza es la interacción entre dos cuerpos y luego resolver un cuestionario con ejemplos de fuerzas.', 
-                    'Mostrar un video animado donde se definen los tipos de fuerza y pedir a los estudiantes que copien las definiciones en sus cuadernos.', 
-                    '', 
-                    '', 
-                    '0', 
-                    'El constructivismo implica que los estudiantes experimenten directamente para construir el conocimiento a partir de sus saberes previos.', 
-                    '', 
-                    'Principios Constructivistas', 
-                    '',
-                    'CASO-EBR-01',
-                    'Situación de aprendizaje en el aula',
-                    'En una sesión de aprendizaje de 4to de primaria, los estudiantes presentan dificultades para interpretar datos en un gráfico de barras.',
-                    '',
-                    '1'
-                ]
-            ];
-            const ws = window.XLSX.utils.aoa_to_sheet(ws_data);
-            
-            // Configurar anchos de columna para que sea fácil de visualizar
-            ws['!cols'] = [
-                { wch: 45 }, // PREGUNTA
-                { wch: 15 }, // DOMINIO
-                { wch: 15 }, // TARGET
-                { wch: 25 }, // CARRERA
-                { wch: 25 }, // AREA_ESTUDIO
-                { wch: 15 }, // DIFICULTAD
-                { wch: 20 }, // OPCION_A
-                { wch: 20 }, // OPCION_B
-                { wch: 20 }, // OPCION_C
-                { wch: 20 }, // OPCION_D
-                { wch: 20 }, // OPCION_E
-                { wch: 15 }, // INDEX_CORRECTA
-                { wch: 40 }, // EXPLICACION
-                { wch: 25 }, // URL_IMAGEN_ENUNCIADO
-                { wch: 20 }, // SUBTEMA
-                { wch: 25 }, // URL_IMAGEN_EXPLICACION
-                { wch: 20 }, // CODIGO_CASO
-                { wch: 30 }, // TITULO_CASO
-                { wch: 50 }, // ENUNCIADO_CASO
-                { wch: 25 }, // IMAGEN_CASO
-                { wch: 15 }  // ORDEN_CASO
-            ];
-
-            const wb = window.XLSX.utils.book_new();
-            window.XLSX.utils.book_append_sheet(wb, ws, "Plantilla_Preguntas");
-            window.XLSX.writeFile(wb, "HubAcademia_Plantilla_Banco_Preguntas.xlsx");
-        } else {
-            console.error('SheetJS no detectado');
-            if (window.confirmationModal) {
-                window.confirmationModal.showAlert("No se cargaron los recursos para descargar el excel. Refresca la página.", "Descarga de Plantilla");
-            } else {
-                alert("No se cargaron los recursos para descargar el excel. Refresca la página.");
-            }
+        if (typeof window.XLSX === 'undefined') {
+            window.confirmationModal?.showAlert('No se cargaron los recursos para descargar el excel. Refresca la página.', 'Descarga de Plantilla');
+            return;
         }
+
+        const wsData = [
+            [
+                'PREGUNTA (*)', 'DOMINIO (medicine/education)', 'TARGET (ENAM/SERUMS/RESIDENTADO/ASCENSO/NOMBRAMIENTO)',
+                'CARRERA / MODALIDAD (Solo SERUMS o Educación)', 'AREA_ESTUDIO / EJE TEMÁTICO (OPCIONAL)',
+                'DIFICULTAD (Senior)', 'OPCION_A (*)', 'OPCION_B (*)', 'OPCION_C (*)',
+                'OPCION_D (Vacío en Educación)', 'OPCION_E (Solo RESIDENTADO)',
+                'INDEX_CORRECTA (0=A, 1=B, 2=C, 3=D, 4=E) (*)', 'EXPLICACION',
+                'URL_IMAGEN_ENUNCIADO', 'SUBTEMA (OPCIONAL)', 'URL_IMAGEN_EXPLICACION',
+                'CODIGO_CASO (Opcional)', 'TITULO_CASO (Opcional)', 'ENUNCIADO_CASO (Opcional)',
+                'IMAGEN_CASO (Opcional)', 'ORDEN_CASO (Opcional)'
+            ],
+            [
+                'Paciente varón de 65 años acude por dolor torácico opresivo...', 'medicine', 'ENAM', 'Medicina Humana',
+                'Cardiología', 'Senior', 'Infarto agudo de miocardio', 'Pericarditis aguda', 'Disección aórtica', 'Reflujo gastroesofágico', '',
+                0, 'El dolor opresivo retroesternal típico sugiere síndrome coronario agudo.', '', 'Cardiopatía isquémica', '', '', '', '', '', ''
+            ]
+        ];
+
+        const ws = window.XLSX.utils.aoa_to_sheet(wsData);
+        ws['!cols'] = [
+            { wch: 45 }, { wch: 18 }, { wch: 22 }, { wch: 28 }, { wch: 24 },
+            { wch: 14 }, { wch: 24 }, { wch: 24 }, { wch: 24 }, { wch: 24 },
+            { wch: 20 }, { wch: 16 }, { wch: 40 }, { wch: 25 }, { wch: 20 },
+            { wch: 25 }, { wch: 20 }, { wch: 30 }, { wch: 50 }, { wch: 25 }, { wch: 15 }
+        ];
+
+        const wb = window.XLSX.utils.book_new();
+        window.XLSX.utils.book_append_sheet(wb, ws, 'Plantilla_Preguntas');
+        window.XLSX.writeFile(wb, 'HubAcademia_Plantilla_Banco_Preguntas.xlsx');
     }
 
-    // NUEVO: Generador dinámico de Plantilla Excel exclusiva para Casuísticas / Casos Clínicos
     downloadCaseExcelTemplate() {
-        if (typeof window.XLSX !== 'undefined') {
-            const ws_data = [
-                [
-                    'CODIGO_CASO (*)', 
-                    'TITULO_CASO (Opcional - Si vacío toma el Código)', 
-                    'ENUNCIADO_CASO / SITUACION (*)', 
-                    'DOMINIO (medicine/education)', 
-                    'TARGET (ENAM/SERUMS/RESIDENTADO/ASCENSO/NOMBRAMIENTO)', 
-                    'TOPIC / TEMA (General)', 
-                    'URL_IMAGEN_CASO (Opcional)'
-                ],
-                [
-                    'CASO-PED-01', 
-                    'CASO-PED-01', 
-                    'Lactante de 18 meses es traído a emergencia por presentar fiebre, disfonía, estridor inspiratorio y tos perruna de 2 días de evolución que empeora por las noches.', 
-                    'medicine', 
-                    'ENAM', 
-                    'General', 
-                    ''
-                ],
-                [
-                    'CASO-EBR-01', 
-                    'CASO-EBR-01', 
-                    'En una sesión de aprendizaje de 4to de primaria, los estudiantes presentan dificultades para interpretar datos en un gráfico de barras.', 
-                    'education', 
-                    'ASCENSO', 
-                    'General', 
-                    ''
-                ]
-            ];
-            const ws = window.XLSX.utils.aoa_to_sheet(ws_data);
-            
-            ws['!cols'] = [
-                { wch: 20 }, // CODIGO_CASO
-                { wch: 35 }, // TITULO_CASO
-                { wch: 60 }, // ENUNCIADO_CASO
-                { wch: 15 }, // DOMINIO
-                { wch: 15 }, // TARGET
-                { wch: 25 }, // TOPIC / TEMA
-                { wch: 25 }  // URL_IMAGEN_CASO
-            ];
-
-            const wb = window.XLSX.utils.book_new();
-            window.XLSX.utils.book_append_sheet(wb, ws, "Plantilla_Casuisticas");
-            window.XLSX.writeFile(wb, "HubAcademia_Plantilla_Casuisticas.xlsx");
-        } else {
-            console.error('SheetJS no detectado');
-            if (window.confirmationModal) {
-                window.confirmationModal.showAlert("No se cargaron los recursos para descargar el excel. Refresca la página.", "Descarga de Plantilla");
-            } else {
-                alert("No se cargaron los recursos para descargar el excel. Refresca la página.");
-            }
+        if (typeof window.XLSX === 'undefined') {
+            window.confirmationModal?.showAlert('No se cargaron los recursos para descargar el excel. Refresca la página.', 'Descarga de Plantilla');
+            return;
         }
+
+        const wsData = [
+            [
+                'CODIGO_CASO (*)', 'TITULO_CASO (Opcional - Si vacío toma el Código)',
+                'ENUNCIADO_CASO / SITUACION (*)', 'DOMINIO (medicine/education)',
+                'TARGET (ENAM/SERUMS/RESIDENTADO/ASCENSO/NOMBRAMIENTO)',
+                'TOPIC / TEMA (General)', 'URL_IMAGEN_CASO (Opcional)'
+            ],
+            [
+                'CASO-PED-01', 'CASO-PED-01',
+                'Lactante de 18 meses es traído a emergencia por fiebre, disfonía, estridor inspiratorio y tos perruna de 2 días de evolución.',
+                'medicine', 'ENAM', 'General', ''
+            ],
+            [
+                'CASO-EBR-01', 'CASO-EBR-01',
+                'En una sesión de aprendizaje de 4to de primaria, los estudiantes presentan dificultades para interpretar datos en un gráfico de barras.',
+                'education', 'ASCENSO', 'General', ''
+            ]
+        ];
+
+        const ws = window.XLSX.utils.aoa_to_sheet(wsData);
+        ws['!cols'] = [
+            { wch: 20 }, { wch: 35 }, { wch: 60 }, { wch: 15 }, { wch: 15 }, { wch: 25 }, { wch: 25 }
+        ];
+
+        const wb = window.XLSX.utils.book_new();
+        window.XLSX.utils.book_append_sheet(wb, ws, 'Plantilla_Casuisticas');
+        window.XLSX.writeFile(wb, 'HubAcademia_Plantilla_Casuisticas.xlsx');
     }
 
-    /**
-     * ✅ Lógica para el Editor de Preguntas Manual
-     */
+    // =========================================================================
+    // REACTIVIDAD DEL EDITOR DE PREGUNTAS
+    // =========================================================================
+
     handleDomainChangeInModal(domain) {
         const targetSelect = document.getElementById('generic-target');
         const careerSelect = document.getElementById('generic-career');
         const explImageGroup = document.getElementById('generic-explanation-image-upload-group');
-        
         const targetContainer = document.getElementById('generic-target-container');
         const careerWrapper = document.getElementById('generic-career-wrapper');
 
         const isTrivia = domain === 'GENERAL_TRIVIA';
-
         if (targetContainer) targetContainer.style.display = isTrivia ? 'none' : 'block';
         if (careerWrapper) careerWrapper.style.display = isTrivia ? 'none' : 'block';
         if (explImageGroup) explImageGroup.style.display = isTrivia ? 'none' : 'block';
@@ -3334,7 +2504,6 @@ class AdminManager {
                     <option value="ENAM">ENAM</option>
                     <option value="SERUMS" selected>SERUMS</option>
                     <option value="RESIDENTADO">RESIDENTADO</option>
-                    <option value="N/A">N/A (Quiz Arena)</option>
                 `;
             }
             if (careerSelect) {
@@ -3356,8 +2525,8 @@ class AdminManager {
             caseSelect.innerHTML = `
                 <option value="">-- Pregunta Independiente (Sin caso) --</option>
                 ${filteredCases.map(c => `
-                    <option value="${c.id}" ${String(currentCaseId) === String(c.id) ? 'selected' : ''}>
-                        [${c.code}] ${this.escapeHtml(c.title || (c.description_text ? c.description_text.replace(/<[^>]*>/g, '').substring(0, 45) + '...' : c.code))}
+                    <option value="${this.escapeHtml(c.id)}" ${String(currentCaseId) === String(c.id) ? 'selected' : ''}>
+                        [${this.escapeHtml(c.code)}] ${this.escapeHtml(c.title || (c.description_text ? c.description_text.replace(/<[^>]*>/g, '').substring(0, 45) + '...' : c.code))}
                     </option>
                 `).join('')}
             `;
@@ -3373,45 +2542,38 @@ class AdminManager {
         if (optionDContainer) {
             if (isEducation) {
                 optionDContainer.style.display = 'none';
-                if (optionDInput) {
-                     optionDInput.removeAttribute('required');
-                }
-                // If correct answer was 3 (Option D), reset to 0
-                if (optionsSelect && optionsSelect.value === '3') {
-                     optionsSelect.value = '0';
-                }
-                // Hide option D in correct answer select
-                if (optionsSelect && optionsSelect.options[3]) {
-                     optionsSelect.options[3].style.display = 'none';
-                }
+                if (optionDInput) optionDInput.removeAttribute('required');
+                if (optionsSelect && optionsSelect.value === '3') optionsSelect.value = '0';
+                if (optionsSelect && optionsSelect.options[3]) optionsSelect.options[3].style.display = 'none';
             } else {
                 optionDContainer.style.display = 'block';
-                if (optionDInput) {
-                     optionDInput.setAttribute('required', 'required');
-                }
-                if (optionsSelect && optionsSelect.options[3]) {
-                     optionsSelect.options[3].style.display = 'block';
-                }
+                if (optionDInput) optionDInput.setAttribute('required', 'required');
+                if (optionsSelect && optionsSelect.options[3]) optionsSelect.options[3].style.display = 'block';
             }
         }
     }
+
+    // =========================================================================
+    // SELECCIÓN MASIVA Y FILTROS EN CLIENTE
+    // =========================================================================
 
     selectVisibleItems() {
         const activeTab = document.querySelector('.tab-content.active');
         if (!activeTab) return;
 
-        const visibleCheckboxes = Array.from(activeTab.querySelectorAll('.admin-item-checkbox')).filter(cb => {
+        const visibleCheckboxes = Array.from(activeTab.querySelectorAll('.admin-item-checkbox')).filter((cb) => {
             const card = cb.closest('.admin-item-card, .item-card');
-            return card && card.style.display !== 'none';
+            return Boolean(card && card.style.display !== 'none');
         });
 
         if (visibleCheckboxes.length === 0) return;
 
-        visibleCheckboxes.forEach(cb => {
+        const targetType = this.selectedType || visibleCheckboxes[0].dataset.type || '';
+        visibleCheckboxes.forEach((cb) => {
+            if (targetType && cb.dataset.type && cb.dataset.type !== targetType) return;
             cb.checked = true;
             const id = cb.dataset.id;
-            const type = cb.dataset.type;
-            if (type) this.selectedType = type;
+            if (cb.dataset.type) this.selectedType = cb.dataset.type;
             if (!this.selectedIds.includes(id)) {
                 this.selectedIds.push(id);
             }
@@ -3424,11 +2586,9 @@ class AdminManager {
         this.selectedIds = [];
         this.selectedType = '';
         this.lastCheckedCheckbox = null;
-        document.querySelectorAll('.admin-item-checkbox').forEach(cb => cb.checked = false);
+        document.querySelectorAll('.admin-item-checkbox').forEach((cb) => { cb.checked = false; });
         const bar = document.getElementById('admin-bulk-actions-bar');
-        if (bar) {
-            bar.classList.remove('active');
-        }
+        if (bar) bar.classList.remove('active');
     }
 
     updateBulkActionsBar() {
@@ -3451,11 +2611,10 @@ class AdminManager {
         const type = this.selectedType;
         const count = this.selectedIds.length;
 
-        // 🛡️ RECOLECCIÓN TRANSPARENTE DE NOMBRES/TÍTULOS PARA VERIFICACIÓN VISUAL
         const activeTab = document.querySelector('.tab-content.active');
         const selectedTitles = [];
         if (activeTab) {
-            this.selectedIds.forEach(id => {
+            this.selectedIds.forEach((id) => {
                 const cb = activeTab.querySelector(`.admin-item-checkbox[data-id="${id}"]`);
                 if (cb) {
                     const card = cb.closest('.admin-item-card, .item-card');
@@ -3476,13 +2635,11 @@ class AdminManager {
         const remainingText = remaining > 0 ? `\n... y ${remaining} elemento(s) más.` : '';
 
         const typeLabels = {
-            book: 'Recursos / Bibliografía',
+            bulletin: 'Boletín IA',
             question: 'Preguntas',
             case: 'Casuísticas',
-            career: 'Carreras',
-            course: 'Cursos',
-            topic: 'Temas',
-            student: 'Alumnos'
+            student: 'Alumnos',
+            admin: 'Administradores'
         };
         const typeFriendly = typeLabels[type] || type;
 
@@ -3492,78 +2649,74 @@ class AdminManager {
             return;
         }
 
+        const bulkBtn = document.getElementById('bulk-delete-btn');
+        const originalHTML = bulkBtn ? bulkBtn.innerHTML : '';
         try {
-            const bulkBtn = document.getElementById('bulk-delete-btn');
-            const originalHTML = bulkBtn.innerHTML;
-            bulkBtn.disabled = true;
-            bulkBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Eliminando...';
+            if (bulkBtn) {
+                bulkBtn.disabled = true;
+                bulkBtn.innerHTML = '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Eliminando...';
+            }
 
             const response = await window.NetworkService.fetch(`${window.AppConfig.API_URL}/api/admin/bulk-delete`, {
                 method: 'DELETE',
                 body: JSON.stringify({
-                    type: type,
+                    type,
                     ids: this.selectedIds
                 })
             });
 
-            bulkBtn.disabled = false;
-            bulkBtn.innerHTML = originalHTML;
-
             if (!response.ok) {
-                const errorData = await response.json();
+                const errorData = await response.json().catch(() => ({}));
                 throw new Error(errorData.error || 'Error al eliminar elementos en lote');
             }
 
-            const result = await response.json();
+            const result = await response.json().catch(() => ({ deleted: count }));
             this.clearBulkSelection();
 
             await window.confirmationModal.showAlert(`Eliminación masiva completada con éxito. Se eliminaron ${result.deleted} elementos.`, 'Éxito');
             await this.refreshEntityByType(type);
-
         } catch (error) {
             console.error('❌ Error en borrado masivo:', error);
             await window.confirmationModal.showAlert(`Error al eliminar en lote: ${error.message}`, 'Error');
+        } finally {
+            if (bulkBtn) {
+                bulkBtn.disabled = false;
+                bulkBtn.innerHTML = originalHTML;
+            }
         }
     }
 
     applySearchFilterForTab(tabId) {
-        const state = this.searchState[tabId];
+        const state = this.searchState && this.searchState[tabId];
         if (!state) return;
 
         const tabContent = document.getElementById(tabId);
         if (!tabContent) return;
 
-        // Apply values to inputs if they exist
         const searchInput = tabContent.querySelector('.admin-search-input');
-        if (searchInput) {
-            searchInput.value = state.search;
-        }
+        if (searchInput) searchInput.value = state.search || '';
 
         const typeSelect = tabContent.querySelector('.admin-type-filter');
-        if (typeSelect) {
-            typeSelect.value = state.filter;
-        }
+        if (typeSelect && state.filter) typeSelect.value = state.filter;
 
-        const domainSelect = tabContent.querySelector('.admin-domain-filter');
-        const editorialSelect = tabContent.querySelector('.admin-editorial-filter');
-        if (editorialSelect && state.publication) editorialSelect.value = state.publication;
-        if (domainSelect && state.domain) {
-            domainSelect.value = state.domain;
-        }
+        const roleSelect = tabContent.querySelector('.admin-role-filter');
+        if (roleSelect && state.role) roleSelect.value = state.role;
+
+        const tierSelect = tabContent.querySelector('.admin-tier-filter');
+        if (tierSelect && state.tier) tierSelect.value = state.tier;
 
         const sortSelect = tabContent.querySelector('.tab-sort-select');
-        if (sortSelect && this.tabSortState[tabId]) {
+        if (sortSelect && this.tabSortState && this.tabSortState[tabId]) {
             sortSelect.value = this.tabSortState[tabId];
         }
 
-        // Apply visual display filters
         const items = tabContent.querySelectorAll('.admin-item-card, .item-card');
         const searchVal = (state.search || '').trim().toLowerCase();
 
-        items.forEach(item => {
+        items.forEach((item) => {
             let matchesText = true;
             if (searchVal) {
-                const textContent = item.textContent.toLowerCase();
+                const textContent = (item.textContent || '').toLowerCase();
                 const emailAttr = (item.dataset.email || '').toLowerCase();
                 const nameAttr = (item.dataset.name || '').toLowerCase();
                 matchesText = textContent.includes(searchVal) || emailAttr.includes(searchVal) || nameAttr.includes(searchVal);
@@ -3574,29 +2727,33 @@ class AdminManager {
                 matchesType = item.dataset.resourceType === state.filter;
             }
 
-            let matchesDomain = true;
-            if (tabId !== 'tab-books' && state.domain && state.domain !== 'all') {
-                const itemDomain = (item.dataset.domain || 'medicine').toLowerCase();
-                matchesDomain = itemDomain === state.domain.toLowerCase();
+            let matchesRole = true;
+            if (state.role && state.role !== 'all') {
+                matchesRole = (item.dataset.role || 'student') === state.role;
             }
 
-            const matchesPublication = !state.publication || state.publication === 'all' || item.dataset.publication === state.publication;
-            const matches = matchesText && matchesType && matchesDomain && matchesPublication;
-            item.style.display = matches ? '' : 'none';
+            let matchesTier = true;
+            if (state.tier && state.tier !== 'all') {
+                matchesTier = (item.dataset.tier || '').toLowerCase() === state.tier.toLowerCase();
+            }
+
+            item.style.display = (matchesText && matchesType && matchesRole && matchesTier) ? '' : 'none';
         });
 
-        // Toggle empty state
         const visibleItems = Array.from(items).filter(item => item.style.display !== 'none');
         let emptyState = tabContent.querySelector('.search-empty-state');
 
-        if (visibleItems.length === 0 && state.search !== '') {
+        if (visibleItems.length === 0 && (state.search || (state.filter && state.filter !== 'all') || (state.role && state.role !== 'all') || (state.tier && state.tier !== 'all'))) {
+            const emptyMsg = state.search
+                ? `🔍 No se encontraron resultados para "${state.search}"`
+                : 'No hay elementos que coincidan con los filtros seleccionados.';
             if (!emptyState) {
                 emptyState = document.createElement('p');
                 emptyState.className = 'search-empty-state empty-state';
-                emptyState.textContent = `🔍 No se encontraron resultados para "${state.search}"`;
+                emptyState.textContent = emptyMsg;
                 tabContent.appendChild(emptyState);
             } else {
-                emptyState.textContent = `🔍 No se encontraron resultados para "${state.search}"`;
+                emptyState.textContent = emptyMsg;
                 emptyState.style.display = '';
             }
         } else if (emptyState) {
@@ -3625,7 +2782,7 @@ if (typeof document !== 'undefined' && !_isAdminJestEnv) {
                     return;
                 }
 
-                // ✅ Acceso verificado criptográficamente por el backend: Retirar el escudo
+                // Acceso verificado criptográficamente por el backend: retirar escudo
                 const shield = document.getElementById('admin-shield-style');
                 if (shield) shield.remove();
                 document.documentElement.style.display = '';
@@ -3643,5 +2800,10 @@ if (typeof document !== 'undefined' && !_isAdminJestEnv) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { AdminManager, ADMIN_RESOURCE_TYPES };
+    module.exports = {
+        AdminManager,
+        ADMIN_BULLETIN_TYPES,
+        createAdminItemCardHTML,
+        safeAdminHtml
+    };
 }

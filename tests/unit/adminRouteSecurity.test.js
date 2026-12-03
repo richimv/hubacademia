@@ -1,51 +1,31 @@
 /**
  * adminRouteSecurity.test.js
- * 
- * Pruebas unitarias para validar la seguridad integral del panel de administración
- * y dashboard de métricas:
- * 1. Escudo Zero-Flicker en <head> de admin.html y dashboard.html.
+ *
+ * Pruebas unitarias para validar la seguridad integral del panel de administración (/admin):
+ * 1. Escudo Zero-Flicker y desacoplamiento de scripts/estilos eliminados en admin.html.
  * 2. Guardia de seguridad síncrono previo al renderizado en el navegador.
- * 3. Validación criptográfica de sesión y purga de DOM en admin.js y dashboard.js.
- * 4. Bloqueo de fuga de información en endpoints (ej: /api/books?includeHidden=true).
- * 5. Cabeceras estrictas de caché y noindex en vercel.json.
+ * 3. Validación criptográfica de sesión y purga de DOM en admin.js.
+ * 4. Bloqueo de fuga de publicaciones ocultas en el feed público del Boletín IA (/api/bulletin).
+ * 5. Cabeceras estrictas de caché y noindex para /admin en vercel.json.
  */
 
 const fs = require('fs');
 const path = require('path');
 
-// Mock Supabase client antes de importar controladores para aislamiento en CI
-jest.mock('../../src/infrastructure/config/supabaseClient', () => ({
-    from: jest.fn(() => ({
-        select: jest.fn(),
-        insert: jest.fn(),
-        update: jest.fn(),
-        delete: jest.fn()
-    })),
-    auth: {
-        getUser: jest.fn(),
-        verifyOtp: jest.fn()
-    },
-    supabaseAdmin: null
-}));
+const BulletinController = require('../../src/application/controllers/bulletinController');
 
-const CoursesController = require('../../src/application/controllers/coursesController');
-
-describe('Seguridad Blindada de Rutas Administrativas (Zero-Flicker y Control de Acceso)', () => {
+describe('Seguridad Blindada de la Ruta Administrativa (/admin Zero-Flicker y Control de Acceso)', () => {
     let adminHtml;
-    let dashboardHtml;
     let adminJs;
-    let dashboardJs;
     let vercelConfig;
 
     beforeAll(() => {
         adminHtml = fs.readFileSync(path.join(__dirname, '../../src/presentation/public/admin.html'), 'utf8');
-        dashboardHtml = fs.readFileSync(path.join(__dirname, '../../src/presentation/public/dashboard.html'), 'utf8');
         adminJs = fs.readFileSync(path.join(__dirname, '../../src/presentation/public/js/admin.js'), 'utf8');
-        dashboardJs = fs.readFileSync(path.join(__dirname, '../../src/presentation/public/js/dashboard.js'), 'utf8');
         vercelConfig = JSON.parse(fs.readFileSync(path.join(__dirname, '../../vercel.json'), 'utf8'));
     });
 
-    describe('1. Protección Zero-Flicker en el HTML (Pre-Render)', () => {
+    describe('1. Protección Zero-Flicker y Desacoplamiento en admin.html (Pre-Render)', () => {
         test('admin.html incluye el estilo bloqueante en <head> para evitar renderizado parcial', () => {
             expect(adminHtml).toContain('id="admin-shield-style"');
             expect(adminHtml).toContain('html { display: none !important; }');
@@ -57,20 +37,16 @@ describe('Seguridad Blindada de Rutas Administrativas (Zero-Flicker y Control de
             expect(adminHtml).toContain('hubacademia01@gmail.com');
         });
 
-        test('dashboard.html incluye el estilo bloqueante en <head>', () => {
-            expect(dashboardHtml).toContain('id="admin-shield-style"');
-            expect(dashboardHtml).toContain('html { display: none !important; }');
-        });
-
-        test('dashboard.html ejecuta guard síncrono con verificación de JWT y redirección inmediata', () => {
-            expect(dashboardHtml).toContain("localStorage.getItem('authToken')");
-            expect(dashboardHtml).toContain("window.location.replace('/')");
-            expect(dashboardHtml).toContain('hubacademia01@gmail.com');
-        });
-
-        test('Ambos archivos HTML prohíben indexación y archivado en motores de búsqueda', () => {
+        test('admin.html prohíbe indexación y archivado en motores de búsqueda', () => {
             expect(adminHtml).toContain('content="noindex, nofollow, noarchive"');
-            expect(dashboardHtml).toContain('content="noindex, nofollow, noarchive"');
+        });
+
+        test('admin.html está desacoplado de scripts/estilos eliminados y no enlaza a /dashboard', () => {
+            expect(adminHtml).not.toContain('/js/ui/components.js');
+            expect(adminHtml).not.toContain('/js/security.js');
+            expect(adminHtml).not.toContain('/css/dashboard.css');
+            expect(adminHtml).not.toContain('/js/services/analyticsApiService.js');
+            expect(adminHtml).not.toContain('href="/dashboard"');
         });
     });
 
@@ -92,88 +68,47 @@ describe('Seguridad Blindada de Rutas Administrativas (Zero-Flicker y Control de
             expect(adminJs).toContain("error.message.includes('403')");
             expect(adminJs).toContain("error.message === 'Unauthorized'");
         });
-
-        test('dashboard.js valida el rol admin y purga el DOM si el usuario no tiene privilegios', () => {
-            expect(dashboardJs).toContain('window.sessionManager.initialize()');
-            expect(dashboardJs).toContain("user.role !== 'admin'");
-            expect(dashboardJs).toContain("document.body.innerHTML = ''");
-            expect(dashboardJs).toContain("window.location.replace('/')");
-        });
     });
 
-    describe('3. Protección Backend contra Fuga de Recursos Ocultos (/api/books)', () => {
-        let mockAdminService;
-        let controller;
-
-        beforeEach(() => {
-            mockAdminService = {
-                getAll: jest.fn().mockResolvedValue([{ id: 1, title: 'Libro Público' }])
+    describe('3. Protección Backend contra Fuga de Publicaciones Ocultas en Feed Público (/api/bulletin)', () => {
+        test('BulletinController.getFeed ignora includeHidden y aplica Cache-Control: no-store', async () => {
+            const mockRepo = {
+                findBulletin: jest.fn().mockResolvedValue([
+                    { id: 1, title: 'Paper Público IA', resource_type: 'paper', visible: true, publish_in_bulletin: true }
+                ])
             };
-            controller = new CoursesController(null, mockAdminService);
-        });
-
-        test('Rechaza includeHidden si el usuario no está autenticado', async () => {
+            const controller = new BulletinController(mockRepo);
             const req = {
-                query: { includeHidden: 'true' },
-                user: null
-            };
-            const res = {
-                set: jest.fn(),
-                json: jest.fn()
-            };
-
-            await controller.getBooks(req, res);
-
-            // Debe consultar con includeHidden = false
-            expect(mockAdminService.getAll).toHaveBeenCalledWith('book', expect.objectContaining({
-                includeHidden: false
-            }));
-            expect(res.set).toHaveBeenCalledWith('Cache-Control', expect.stringContaining('public'));
-        });
-
-        test('Rechaza includeHidden si el usuario está autenticado pero con rol "student"', async () => {
-            const req = {
-                query: { includeHidden: 'true' },
+                query: { type: 'paper', q: 'IA', includeHidden: 'true' },
                 user: { id: 'student-123', role: 'student' }
             };
             const res = {
                 set: jest.fn(),
-                json: jest.fn()
+                json: jest.fn(),
+                status: jest.fn().mockReturnThis()
             };
 
-            await controller.getBooks(req, res);
+            await controller.getFeed(req, res);
 
-            // Debe forzar includeHidden = false para estudiantes
-            expect(mockAdminService.getAll).toHaveBeenCalledWith('book', expect.objectContaining({
-                includeHidden: false
-            }));
-            expect(res.set).toHaveBeenCalledWith('Cache-Control', expect.stringContaining('public'));
-        });
-
-        test('Permite includeHidden únicamente si el usuario tiene rol "admin"', async () => {
-            const req = {
-                query: { includeHidden: 'true' },
-                user: { id: 'admin-123', role: 'admin' }
-            };
-            const res = {
-                set: jest.fn(),
-                json: jest.fn()
-            };
-
-            await controller.getBooks(req, res);
-
-            // Debe habilitar includeHidden = true
-            expect(mockAdminService.getAll).toHaveBeenCalledWith('book', expect.objectContaining({
-                includeHidden: true
-            }));
-            expect(res.set).toHaveBeenCalledWith('Cache-Control', 'private, no-cache, no-store, must-revalidate');
+            expect(mockRepo.findBulletin).toHaveBeenCalledWith({ type: 'paper', query: 'IA' });
+            expect(mockRepo.findBulletin.mock.calls[0][0]).not.toHaveProperty('includeHidden');
+            expect(res.set).toHaveBeenCalledWith('Cache-Control', 'no-store');
+            expect(res.json).toHaveBeenCalledWith([
+                expect.objectContaining({ id: 1, visible: true, publish_in_bulletin: true })
+            ]);
         });
     });
 
     describe('4. Configuración de Cabeceras en vercel.json', () => {
-        test('vercel.json configura Cache-Control private no-store y X-Robots-Tag para admin y dashboard', () => {
-            const adminRule = vercelConfig.headers.find(h => h.source === '/(admin|dashboard)(.*)');
+        test('vercel.json configura Cache-Control private no-store y X-Robots-Tag para /admin', () => {
+            const adminRule = vercelConfig.headers.find(
+                (h) => typeof h.source === 'string' && h.source.includes('admin') && h.headers?.some(hdr => hdr.key === 'X-Robots-Tag')
+            );
             expect(adminRule).toBeDefined();
+
+            const routePattern = new RegExp(`^${adminRule.source}$`);
+            expect(routePattern.test('/admin')).toBe(true);
+            expect(routePattern.test('/admin.html')).toBe(true);
 
             const cacheHeader = adminRule.headers.find(h => h.key === 'Cache-Control');
             expect(cacheHeader).toBeDefined();

@@ -1,16 +1,11 @@
 const adminService = require('../../src/domain/services/adminService');
-const { AdminManager } = require('../../src/presentation/public/js/admin');
-const { createAdminItemCardHTML } = require('../../src/presentation/public/js/ui/components');
+const { AdminManager, createAdminItemCardHTML } = require('../../src/presentation/public/js/admin');
 
 jest.mock('../../src/domain/repositories/adminRepository');
 jest.mock('../../src/infrastructure/database/db');
 
-describe('Admin Panel - Arquitectura de Gestión de Alumnos y Suscripciones', () => {
+describe('Admin Panel - Arquitectura de Gestión de Usuarios, Admins y Suscripciones', () => {
     let mockUserRepo;
-
-    beforeAll(() => {
-        global.createAdminItemCardHTML = createAdminItemCardHTML;
-    });
 
     beforeEach(() => {
         jest.clearAllMocks();
@@ -144,22 +139,17 @@ describe('Admin Panel - Arquitectura de Gestión de Alumnos y Suscripciones', ()
         });
     });
 
-    describe('2. Capa de Presentación (admin.js): Controladores de Alumnos y Mensajería (Ejecución Real)', () => {
+    describe('2. Capa de Presentación (admin.js): Controladores de Usuarios y Suscripciones', () => {
         beforeEach(() => {
-            global.safeHtmlValue = (val) => String(val || '');
             global.window = {
                 resolveImageUrl: (url) => url,
-                uiManager: {
-                    registerMaterial: jest.fn(),
-                    isResourceLocked: jest.fn()
-                },
                 confirmationModal: {
                     showAlert: jest.fn().mockResolvedValue(true)
                 }
             };
         });
 
-        test('displayStudents() renderiza tarjetas de alumnos sin botones de contraseña local (Google OAuth exclusivo)', () => {
+        test('displayStudents() renderiza alumnos y administradores sin botones de contraseña local', () => {
             global.document = {
                 addEventListener: jest.fn(),
                 querySelector: jest.fn(),
@@ -184,11 +174,20 @@ describe('Admin Panel - Arquitectura de Gestión de Alumnos y Suscripciones', ()
                 subscriptionStatus: 'active',
                 created_at: '2026-01-01T00:00:00.000Z'
             }];
+            manager.allAdmins = [{
+                id: 'adm-oauth-1',
+                name: 'Ricardo Admin',
+                email: 'hubacademia01@gmail.com',
+                role: 'admin',
+                created_at: '2026-01-02T00:00:00.000Z'
+            }];
 
             manager.displayStudents();
 
             expect(renderedHtml).toContain('Mariana Ríos');
             expect(renderedHtml).toContain('mariana.rios@gmail.com');
+            expect(renderedHtml).toContain('Ricardo Admin');
+            expect(renderedHtml).toContain('ADMIN');
             expect(renderedHtml).not.toContain('reset-pass-btn-small');
             expect(manager.applySearchFilterForTab).toHaveBeenCalledWith('tab-students');
         });
@@ -196,6 +195,7 @@ describe('Admin Panel - Arquitectura de Gestión de Alumnos y Suscripciones', ()
         test('handleResetPassword muestra alerta informativa de autenticación exclusiva Google OAuth', async () => {
             const manager = Object.create(AdminManager.prototype);
             manager.allStudents = [{ id: 'std-oauth-1', name: 'Carlos Ruiz' }];
+            manager.allAdmins = [];
 
             await manager.handleResetPassword('std-oauth-1');
 
@@ -249,28 +249,59 @@ describe('Admin Panel - Arquitectura de Gestión de Alumnos y Suscripciones', ()
 
             await manager.openGenericModal('student');
 
-            // Cambio a basic -> status active + expiración +2 meses
             tierSelect.value = 'basic';
             tierSelect.trigger('change');
             expect(statusSelect.value).toBe('active');
             expect(expiresInput.value).toMatch(/^\d{4}-\d{2}-\d{2}$/);
 
-            // Cambio a advanced -> status active + expiración +4 meses
             tierSelect.value = 'advanced';
             tierSelect.trigger('change');
             expect(statusSelect.value).toBe('active');
             expect(expiresInput.value).toMatch(/^\d{4}-\d{2}-\d{2}$/);
 
-            // Cambio a free -> degrade active a pending y limpia expiración
             tierSelect.value = 'free';
             tierSelect.trigger('change');
             expect(statusSelect.value).toBe('pending');
             expect(expiresInput.value).toBe('');
         });
+
+        test('openGenericModal("admin") renderiza formulario mínimo de nombre y correo Google OAuth', async () => {
+            const titleEl = { textContent: '' };
+            const modalEl = {
+                style: { display: '' },
+                querySelector: jest.fn((sel) => (sel === '.modal-header h2' ? titleEl : null))
+            };
+            const formEl = { reset: jest.fn(), dataset: {} };
+            const fieldsContainer = { innerHTML: '' };
+            const saveBtn = { innerHTML: '', style: {} };
+
+            global.document = {
+                getElementById: jest.fn((id) => {
+                    if (id === 'generic-modal') return modalEl;
+                    if (id === 'generic-form-fields') return fieldsContainer;
+                    if (id === 'generic-save-btn') return saveBtn;
+                    return null;
+                })
+            };
+
+            const manager = Object.create(AdminManager.prototype);
+            manager.genericModal = modalEl;
+            manager.genericForm = formEl;
+            manager.allAdmins = [{ id: 'adm-1', name: 'Ana Admin', email: 'ana.admin@hubacademia.com' }];
+            manager.hydrateImagePreviews = jest.fn();
+
+            await manager.openGenericModal('admin', 'adm-1');
+
+            expect(titleEl.textContent).toBe('Editar Administrador');
+            expect(fieldsContainer.innerHTML).toContain('generic-name');
+            expect(fieldsContainer.innerHTML).toContain('generic-email');
+            expect(fieldsContainer.innerHTML).toContain('Ana Admin');
+            expect(fieldsContainer.innerHTML).toContain('ana.admin@hubacademia.com');
+        });
     });
 
-    describe('3. Componentes Visuales (components.js): Tarjeta de Alumno y Badges', () => {
-        test('createAdminItemCardHTML omite botón reset-pass cuando no se solicita', () => {
+    describe('3. Tarjetas Autocontenidas (admin.js): Alumno y Administrador', () => {
+        test('createAdminItemCardHTML renderiza badges de alumno y omite botón reset-pass por defecto', () => {
             const student = {
                 id: 'std_456',
                 name: 'Luis Alarcón',
@@ -286,6 +317,7 @@ describe('Admin Panel - Arquitectura de Gestión de Alumnos y Suscripciones', ()
             expect(html).toContain('luis.alarcon@gmail.com');
             expect(html).toContain('data-email="luis.alarcon@gmail.com"');
             expect(html).toContain('data-name="Luis Alarcón"');
+            expect(html).toContain('data-role="student"');
             expect(html).toContain('admin-badge-blue');
             expect(html).toContain('BASIC');
             expect(html).toContain('admin-badge-green');
@@ -294,6 +326,22 @@ describe('Admin Panel - Arquitectura de Gestión de Alumnos y Suscripciones', ()
             expect(html).not.toContain('reset-pass-btn-small');
             expect(html).toContain('edit-btn-small');
             expect(html).toContain('delete-btn-small');
+        });
+
+        test('createAdminItemCardHTML renderiza tarjeta de administrador con rol admin y badge ADMIN', () => {
+            const admin = {
+                id: 'adm_789',
+                name: 'Elena Coordinadora',
+                email: 'elena@hubacademia.com'
+            };
+
+            const html = createAdminItemCardHTML(admin, 'admin', `(${admin.email})`);
+
+            expect(html).toContain('Elena Coordinadora');
+            expect(html).toContain('data-role="admin"');
+            expect(html).toContain('data-email="elena@hubacademia.com"');
+            expect(html).toContain('ADMIN');
+            expect(html).not.toContain('reset-pass-btn-small');
         });
     });
 });
