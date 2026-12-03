@@ -9,7 +9,10 @@ describe('SEO Architecture & Indexing Test Suite', () => {
         'pricing.html',
         'repaso.html',
         'simulator-dashboard.html',
-        'library.html',
+        'library.html'
+    ];
+
+    const legalNoindexPages = [
         'privacy.html',
         'terms.html'
     ];
@@ -56,7 +59,7 @@ describe('SEO Architecture & Indexing Test Suite', () => {
             });
         });
 
-        test('index.html describes the actual organization and website without fabricated reviews', () => {
+        test('index.html describes the actual organization, website, and canonical sitelinks navigation without fabricated reviews', () => {
             const content = fs.readFileSync(path.join(publicDir, 'index.html'), 'utf8');
             const match = content.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/i);
             expect(match).not.toBeNull();
@@ -64,8 +67,33 @@ describe('SEO Architecture & Indexing Test Suite', () => {
             expect(parsed['@context']).toBe('https://schema.org');
             expect(parsed['@graph'].some(node => node['@type'] === 'Organization')).toBe(true);
             expect(parsed['@graph'].some(node => node['@type'] === 'WebSite')).toBe(true);
+            const navUrls = parsed['@graph']
+                .filter(node => node['@type'] === 'SiteNavigationElement')
+                .map(node => node.url);
+            expect(navUrls).toEqual(expect.arrayContaining([
+                'https://www.hubacademia.com/simulator-dashboard',
+                'https://www.hubacademia.com/repaso',
+                'https://www.hubacademia.com/library',
+                'https://www.hubacademia.com/pricing'
+            ]));
+            const navMatch = content.match(/<nav class="exec-nav"[\s\S]*?<\/nav>/i);
+            expect(navMatch).not.toBeNull();
+            ['/simulator-dashboard', '/repaso', '/library', '/pricing'].forEach(href => {
+                expect(navMatch[0]).toContain(`href="${href}"`);
+            });
             expect(content).not.toContain('"aggregateRating"');
             expect(content).not.toContain('"review"');
+        });
+
+        legalNoindexPages.forEach(page => {
+            test(`legal page ${page} stays publicly accessible with canonical and noindex, follow to protect Sitelinks`, () => {
+                const filePath = path.join(publicDir, page);
+                expect(fs.existsSync(filePath)).toBe(true);
+                const content = fs.readFileSync(filePath, 'utf8');
+                expect(content).toMatch(/<title>[^<]+<\/title>/i);
+                expect(content).toMatch(/<link\s+rel="canonical"\s+href="https:\/\/www\.hubacademia\.com\/(privacy|terms)"/i);
+                expect(content).toMatch(/<meta\s+name="robots"\s+content="noindex,\s*follow"/i);
+            });
         });
 
         test('pricing.html describes the real access-pass page without fabricated reviews', () => {
@@ -160,11 +188,13 @@ describe('SEO Architecture & Indexing Test Suite', () => {
             expect(content).toMatch(/<loc>https:\/\/www\.hubacademia\.com\/library<\/loc>/);
             expect(content).toMatch(/<loc>https:\/\/www\.hubacademia\.com\/pricing<\/loc>/);
 
-            // Must NOT include obsolete/draft pages
+            // Must NOT include obsolete/draft/legal pages
             expect(content).not.toMatch(/<loc>https:\/\/www\.hubacademia\.com\/simulators<\/loc>/);
             expect(content).not.toMatch(/<loc>https:\/\/www\.hubacademia\.com\/login<\/loc>/);
             expect(content).not.toMatch(/<loc>https:\/\/www\.hubacademia\.com\/course<\/loc>/);
             expect(content).not.toMatch(/<loc>https:\/\/www\.hubacademia\.com\/resource<\/loc>/);
+            expect(content).not.toMatch(/<loc>https:\/\/www\.hubacademia\.com\/privacy<\/loc>/);
+            expect(content).not.toMatch(/<loc>https:\/\/www\.hubacademia\.com\/terms<\/loc>/);
 
             // Must NOT contain .html in URLs
             expect(content).not.toMatch(/\.html<\/loc>/);

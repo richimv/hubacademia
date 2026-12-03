@@ -22,10 +22,10 @@ La infraestructura de posicionamiento orgánico de **Hub Academia** está diseñ
 | `/` | `index.html` | Ecosistema Maestro, Hub Multidisciplinario | `index, follow` | **1.0** | `daily` |
 | `/simulator-dashboard` | `simulator-dashboard.html` | Hub de Simulacros Oficiales MINEDU / MINSA con IA | `index, follow` | **0.9** | `weekly` |
 | `/repaso` | `repaso.html` | Centro de Repaso Espaciado SM-2 y Creador de Mazos | `index, follow` | **0.9** | `weekly` |
-| `/library` | `library.html` | Boletín IA Público (Noticias y Papers sobre IA) | `index, follow` | **0.8** | `weekly` |
+| `/library` | `library.html` | Boletín IA Público (Noticias y Papers sobre IA) | `index, follow` | **0.9** | `weekly` |
 | `/pricing` | `pricing.html` | Pases de Estudio (Simuladores, Flashcards, Notas y Tutor IA) | `index, follow` | **0.8** | `monthly` |
-| `/privacy` | `privacy.html` | Políticas de Privacidad y Tratamiento de Datos | `index, follow` | **0.3** | `monthly` |
-| `/terms` | `terms.html` | Términos y Condiciones del Servicio | `index, follow` | **0.3** | `monthly` |
+| `/privacy` | `privacy.html` | Políticas de Privacidad y Tratamiento de Datos (pública accesible `200 OK`, excluida de Sitelinks) | `noindex, follow` | **Excluido** | N/A |
+| `/terms` | `terms.html` | Términos y Condiciones del Servicio (pública accesible `200 OK`, excluida de Sitelinks) | `noindex, follow` | **Excluido** | N/A |
 | `/notas` | `notas.html` | Libreta privada unificada de Mis Notas (`/notes` redirige `301`) | `noindex, nofollow` | **Excluido** | N/A |
 | `/simulators` | *Eliminada (`301` → `/simulator-dashboard`)* | Redirección permanente en `vercel.json` y `server.js` | N/A | **Excluido** | N/A |
 | `/my-vocabulary` | *Eliminada (`301` → `/repaso`)* | Redirección permanente en `vercel.json` y `server.js` (validación activa Search Console) | N/A | **Excluido** | N/A |
@@ -55,8 +55,9 @@ Todas las páginas públicas cuentan con:
 
 Se mantienen esquemas sobrios y fieles al producto real para evitar falsos positivos en *Fragmentos de productos* y *Fichas de comerciantes*:
 
-### 4.1 Index (`index.html`)
-- `@graph` con `Organization` y `WebSite` (`inLanguage: "es-PE"`, `areaServed: "Perú"`), sin `aggregateRating` ni `review` sintéticos.
+### 4.1 Index (`index.html`) y Optimización de Sitelinks
+- `@graph` con `Organization`, `WebSite` (`inLanguage: "es-PE"`, `areaServed: "Perú"`) y 4 nodos `SiteNavigationElement` que refuerzan las URLs canónicas principales para Google Sitelinks: `/simulator-dashboard`, `/repaso`, `/library` y `/pricing` (sin `aggregateRating` ni `review` sintéticos).
+- Tanto el `<header><nav class="exec-nav">` de `index.html` como `public-shell.js` enlazan directamente a esas 4 rutas canónicas limpias (reemplazando enlaces `#hash` en la navegación superior), y las páginas legales (`/terms`, `/privacy`) usan `noindex, follow` y se excluyen del `sitemap.xml` para evitar que ocupen espacios de Sitelinks en Google.
 
 ### 4.2 Precios (`pricing.html`)
 - `WebPage` apuntando a `https://www.hubacademia.com/pricing`, sin `Product`/`aggregateRating`/`review` sintéticos.
@@ -78,7 +79,7 @@ Se mantienen esquemas sobrios y fieles al producto real para evitar falsos posit
 * **Subdominio externo `n8n.hubacademia.com`:** Apunta mediante registro `A` en Namecheap al servidor `34.136.200.105`; para impedir que aparezca en Search Console como *"La página se ha indexado sin contenido"*, el proxy inverso del servidor de n8n debe devolver `X-Robots-Tag: noindex, nofollow`.
 
 ### 5.2 `sitemap.xml`
-* Solo contiene las 7 rutas canónicas limpias (sin `.html`), con `<lastmod>2026-11-28</lastmod>`, `<changefreq>` y `<priority>` estratégicas.
+* Solo contiene las **5 rutas comerciales/editoriales canónicas limpias** (sin `.html` y sin páginas legales `/privacy` ni `/terms`): `/`, `/simulator-dashboard`, `/repaso`, `/library` y `/pricing`, con `<lastmod>2026-12-03</lastmod>`, `<changefreq>` y `<priority>` estratégicas.
 * Registrado oficialmente en Google Search Console (`Indexación → Sitemaps`).
 
 ---

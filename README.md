@@ -1,172 +1,136 @@
-# 🎓 Hub Académico
+# Hub Academia
 
-![Hub Académico Banner](https://www.hubacademia.com/assets/logo.png)
+![Hub Academia](https://www.hubacademia.com/assets/logo.png)
 
-**Tu compañero de estudios inteligente.**  
-Plataforma educativa integral que combina una vasta biblioteca virtual, un tutor basado en Inteligencia Artificial y un sistema de gamificación para potenciar el aprendizaje universitario.
+**Inteligencia Artificial aplicada al conocimiento profesional en el Perú.**  
+Plataforma web enfocada en simuladores de exámenes oficiales (MINEDU y SERUMS/MINSA), repaso espaciado con algoritmo SuperMemo-2 (SM-2), libreta unificada de notas con Tutor IA y divulgación curada en el Boletín IA.
 
-🌐 **Sitio Web Oficial:** [hubacademia.com](https://hubacademia.com)
-
----
-
-## 🚀 Características Principales
-
-### 1. 📚 Biblioteca Virtual Especializada
-Acceso centralizado a recursos educativos organizados por Carreras y Cursos.
-- **Libros:** Catálogo extenso de bibliografía digital.
-- **Videos y Artículos:** Material complementario curado.
-- **Organización:** Filtrado inteligente por áreas de estudio.
-
-### 2. 🤖 Tutor IA Personalizado (Vertex AI / Gemini)
-Un asistente virtual disponible 24/7 para resolver dudas teóricas.
-- **RAG (Retrieval Augmented Generation):** El tutor no "alucina"; consulta nuestra base de datos de libros antes de responder para dar referencias precisas.
-- **Contexto Académico:** Entiende sobre los cursos y mallas curriculares de la institución.
-- **Ayuda en Tiempo Real:** Resúmenes, explicaciones de conceptos y recomendaciones de lectura.
-
-### 3. ⚔️ Quiz Arena (Gamificación)
-Refuerza lo aprendido compitiendo.
-- **Retos Académicos:** Pon a prueba tus conocimientos en desafíos cronometrados.
-- **Ranking Global:** Compite con otros estudiantes de tu carrera.
+- **Producción:** [www.hubacademia.com](https://www.hubacademia.com)
+- **Educación Inicial (ecosistema complementario):** [docentes.hubacademia.com](https://docentes.hubacademia.com)
 
 ---
 
-## 🛠️ Stack Tecnológico
+## Módulos Principales
 
-El proyecto utiliza una arquitectura moderna y escalable de 4 capas.
+### 1. Simuladores de Exámenes (`/simulator-dashboard`, `/quiz`)
+- **Educación (MINEDU):** Nombramiento Docente, Ascenso de Escala Magisterial y casuísticas pedagógicas alineadas al CNEB y MBDD.
+- **Salud (MINSA):** Simulacros SERUMS, ENAM y casos clínicos.
+- **Modos de práctica:** Simulacro Rápido (10 preguntas), Modo Estudio (20 preguntas con acompañamiento del Tutor IA) y Simulacro Real (60 preguntas con cronómetro oficial).
+- **Diagnóstico IA (`POST /api/analytics/diagnostic`):** Evaluación personalizada del desempeño y brechas por área.
+- **Tutor IA contextual con RAG:** Powered by `@google/genai` (Vertex AI) + Pinecone RAG exclusivo para usuarios `Advanced` y `Admin` en el tutor de simuladores.
 
-### Frontend
-- **Tecnología:** Vanilla JS (ES6+), HTML5, CSS3.
-- **Diseño:** Responsive, Mobile-First con Glassmorphism y UI moderna.
-- **Hosting:** **Vercel** (CDN Global).
+### 2. Centro de Repaso Espaciado SM-2 (`/repaso`, `/flashcards`)
+- Mazos jerárquicos propios y de la comunidad organizados en **Educación**, **Medicina** y **General**.
+- Importación masiva desde Excel (`.xlsx`), clonado de mazos comunitarios y programación adaptativa de repasos con algoritmo **SuperMemo-2 (SM-2)**.
+- Tutor IA contextual por tarjeta sin sobrecarga de RAG.
 
-### Backend
-- **Tecnología:** Node.js + Express.
-- **IA Engine:** Google Vertex AI (Gemini 3.1 Flash-Lite, con modelos de contingencia en el tutor).
-- **Despliegue:** **Render** (Web Service).
+### 3. Mis Notas (`/notas`, `/api/library/notes`)
+- Libreta personal unificada para guardar, editar (Markdown + fórmulas LaTeX con KaTeX) y organizar explicaciones provenientes de los Simuladores y Flashcards.
 
-### Base de Datos
-- **Proveedor:** **Supabase** (PostgreSQL).
-- **Características:** Tablas relacionales para usuarios, cursos, libros e historial de chat.
+### 4. Boletín IA (`/library`, `/api/bulletin`)
+- Publicación editorial pública de **noticias** y **papers** seleccionados sobre inteligencia artificial, con enlaces directos a sus fuentes originales y miniaturas firmadas en GCS (V4).
 
-### Infraestructura Adicional
-- **Almacenamiento:** Google Cloud Storage para imágenes, audio y recursos.
-- **RAG:** Pinecone y PostgreSQL/Supabase.
-
----
-
-## 💳 Pasarela de Pagos
-
-Integración nativa con **Mercado Pago** para la venta del "Mega Pack Universitario".
-
-- **Seguridad:** Gestión segura de webhooks para activación automática de cuentas.
-- **Métodos:** Yape, Plin y Tarjetas (Débito/Crédito).
-- **Flujo:** Activación inmediata de la suscripción `Premium` tras la confirmación del pago.
+### 5. Panel Administrativo Minimalista (`/admin`)
+- Protegido por sesión JWT de Supabase, rol `admin` y escudo Zero-Flicker (`X-Robots-Tag: noindex, nofollow, noarchive`).
+- Gestiona 3 dominios operativos en 4 pestañas: **Preguntas**, **Casuísticas**, **Boletín IA** (`noticia` / `paper`) y **Usuarios y Planes**.
 
 ---
 
-## 🔧 Instalación y Despliegue Local
+## Stack Tecnológico
+
+Arquitectura limpia de **4 capas** (`presentation/`, `application/`, `domain/`, `infrastructure/`):
+
+- **Frontend (`src/presentation/public/`):** HTML5 semántico, CSS modular (dark/light), Vanilla JS (ES6+), KaTeX, Marked, GSAP + ScrollTrigger, Three.js (landing WebGL) y caché determinista SHA-256 (`npm run build`).
+- **Backend (`src/application/`, `src/domain/`, `src/infrastructure/`):** Node.js + Express 5 desplegado como Serverless Function unificada en **Vercel** (`api/index.js` + `vercel.json`).
+- **Inteligencia Artificial:** `@google/genai` en modo Vertex AI (inicialización lazy, 0 warnings) + **Pinecone** (RAG para simuladores `Advanced`/`Admin`).
+- **Base de Datos y Autenticación:** **Supabase** (PostgreSQL con 13 tablas activas, RLS + grants explícitos, procedimiento `sp_register_user` de 5 argumentos y OAuth con Google).
+- **Almacenamiento Multimedia:** **Google Cloud Storage (GCS)** con firmado local RSA V4 (`resolveStorageAuthOptions`) para portadas y recursos del editor.
+- **Pagos:** **Mercado Pago** (pases de estudio de pago único sin renovación automática: Básico 2 meses y Avanzado 4 meses, con activación por webhook verificado).
+
+---
+
+## Instalación y Desarrollo Local
 
 ### Requisitos
-- Node.js 20 a 24 (Node 22 recomendado)
-- Cuenta en Google Cloud (Vertex AI)
-- Cuenta en Supabase
-- Credenciales de Mercado Pago
+- **Node.js 20 a 24** (Node 22 recomendado)
+- Proyecto en **Supabase** (Auth + PostgreSQL)
+- Credenciales de **Google Cloud** (Vertex AI + GCS)
+- Cuenta de **Pinecone** (opcional en local si no se prueba RAG avanzado) y **Mercado Pago** (para checkout/webhooks)
 
 ### Pasos
 
-1. **Clonar el repositorio**
+1. **Clonar e instalar dependencias**
    ```bash
-    git clone https://github.com/tu-org/hubacademia.git
-    cd hubacademia
-   ```
-
-2. **Instalar Dependencias**
-   ```bash
+   git clone https://github.com/richimv/hubacademia.git
+   cd hubacademia
    npm ci
    ```
 
-3. **Configurar Servicio de ML (Python)**
-   ```bash
-   # Crear entorno virtual
-   python -m venv venv
-   
-   # Activar entorno (Windows)
-   .\venv\Scripts\activate
-   # Activar entorno (Mac/Linux)
-   # source venv/bin/activate
-   
-   # Instalar dependencias
-   pip install -r ml_service/requirements.txt
-   ```
+2. **Configurar variables de entorno**
+   Copia [.env.example](.env.example) a `.env` y completa tus credenciales reales (`NODE_DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION`, `GCS_BUCKET_NAME`, `PINECONE_API_KEY`, `MP_ACCESS_TOKEN`, etc.).  
+   Tanto `.env` como `service-account-key.json` están ignorados por Git.
 
-3. **Configurar Variables de Entorno (.env)**
-   ```env
-   # Servidor
-   PORT=3000
-   NODE_ENV=development
-   
-   # Base de Datos (Supabase)
-   NODE_DATABASE_URL=postgresql://usuario:password@host:6543/postgres
-   PYTHON_DATABASE_URL=postgresql://usuario:password@host:5432/postgres
-   
-   # Google Vertex AI
-   GOOGLE_CLOUD_PROJECT=tu-proyecto-id
-   GOOGLE_CLOUD_LOCATION=us-central1
-   GCS_BUCKET_NAME=tu-bucket
-   
-   # Mercado Pago
-   MP_ACCESS_TOKEN=APP_USR-xxxxxx
-   
-   # Configuración Web
-   FRONTEND_URL=http://localhost:3000
-   BACKEND_URL=http://localhost:3000
-   ```
-
-4. **Generar versiones deterministas de assets**
+3. **Sincronizar hashes de assets estáticos**
    ```bash
    npm run build
    ```
 
-5. **Correr en Desarrollo**
+4. **Ejecutar en desarrollo**
    ```bash
-   # Terminal 1: Backend & Frontend
    npm run dev
-
-   # Terminal 2: Servicio de ML (Python)
-   # Asegúrate de tener el entorno activado
-   python -m ml_service.app
    ```
-
-Usa [.env.example](.env.example) como inventario de variables, sin copiar valores reales al repositorio. El archivo local `.env` y `service-account-key.json` permanecen ignorados.
-
-## Despliegue controlado
-
-Antes de desplegar cambios de seguridad o esquema, consulta [SECURITY_HARDENING_RELEASE_2026-08-21.md](documentation/SECURITY_HARDENING_RELEASE_2026-08-21.md) y [PRODUCTION_COMPLETION_PROMPTS_2026-08-22.md](documentation/PRODUCTION_COMPLETION_PROMPTS_2026-08-22.md). Las migraciones deben aplicarse con respaldo verificado antes de activar `SECURE_QUIZ_SESSIONS_ENABLED`.
+   Disponible en `http://localhost:3000` (healthcheck en `GET /health`).
 
 ---
 
-## 📂 Estructura del Proyecto
+## Scripts y Validación CI
 
-```
+| Comando | Descripción |
+| :--- | :--- |
+| `npm run dev` | Inicia el servidor Express con `nodemon` en modo desarrollo. |
+| `npm start` | Inicia el servidor en modo producción (`node src/infrastructure/config/server.js`). |
+| `npm run build` | Actualiza el hash determinista `?v=<sha256>` en los 13 HTML activos y módulos de landing. |
+| `npm test` | Ejecuta la suite unitaria en Jest (`69` suites, `579+` tests). |
+| `npm run audit:deps` | Audita dependencias de producción (`--omit=dev --audit-level=high`). |
+
+---
+
+## Estructura del Proyecto
+
+```text
 hubacademia/
+├── api/
+│   └── index.js                # Entrypoint serverless para Vercel
+├── documentation/              # Especificaciones técnicas vivas (arquitectura, SEO, auth, pagos, admin)
+├── scripts/                    # Utilidades puntuales (render-particle-stills.js, ingest_rag.py, extract_context.js)
 ├── src/
-│   ├── application/       # Lógica de aplicación (Controllers, Middlewares)
-│   ├── domain/            # Lógica de negocio (Services, Repositories, Entities, Models)
-│   ├── infrastructure/    # DB, Server, Rutas, Middlewares, Configuración externa
-│   └── presentation/      # Frontend (Public assets, HTML, JS UI)
-├── ml_service/            # Microservicio Python (Analytics & Trends)
-├── scripts/               # Scripts de utilidad (ej. extracción de contexto RAG)
-└── tests/                 # Tests unitarios
+│   ├── application/            # Controladores Express y middlewares de negocio
+│   ├── domain/                 # Servicios IA/RAG/Simuladores/Repaso, repositorios, políticas y modelos
+│   ├── infrastructure/         # Express server, rutas, auth/CSRF, credenciales GCP/GCS, esquema y migraciones SQL
+│   └── presentation/           # Frontend estático (public/) y generador determinista de cache-bust (update-cache.js)
+├── tests/
+│   └── unit/                   # Pruebas unitarias Jest (backend, seguridad, SEO, frontend y config Vercel)
+├── vercel.json                 # Routing, rewrites, cabeceras de seguridad/SEO y redirecciones 301
+└── package.json
 ```
 
 ---
 
-## 📞 Soporte
+## Documentación Técnica
 
-Para consultas técnicas o soporte sobre la plataforma:
-- **Email:** hubacademia01@gmail.com
-- **Web:** [hubacademia.com/soporte](https://hubacademia.com)
+La verdad técnica detallada del sistema vive en [`documentation/`](documentation/), incluyendo:
+- [`documentation/INFORME_TECNICO.md`](documentation/INFORME_TECNICO.md) — Visión general de arquitectura y estado del sistema.
+- [`documentation/SEO_ARCHITECTURE_AND_SPECS.md`](documentation/SEO_ARCHITECTURE_AND_SPECS.md) — Indexación, Sitelinks, `sitemap.xml`, `robots.txt` y JSON-LD.
+- [`documentation/MANAGEMENT_PANEL_GUIDE.md`](documentation/MANAGEMENT_PANEL_GUIDE.md) — Guía del panel `/admin` minimalista.
+- [`documentation/SISTEMA_AUTENTICACION.md`](documentation/SISTEMA_AUTENTICACION.md) — Supabase Auth, RLS y `sp_register_user`.
+- [`documentation/SISTEMA_MONETIZACION_LIMITES_Y_SUSCRIPCIONES.md`](documentation/SISTEMA_MONETIZACION_LIMITES_Y_SUSCRIPCIONES.md) — Pases de estudio, cuotas y webhooks de Mercado Pago.
+- [`documentation/GUIDE_GOOGLE_SERVICE_ACCOUNT.md`](documentation/GUIDE_GOOGLE_SERVICE_ACCOUNT.md) — Configuración `@google/genai` y firmado V4 en GCS.
 
 ---
+
+## Soporte
+
+- **Email:** soporte@hubacademia.com
+- **Web:** [www.hubacademia.com](https://www.hubacademia.com)
 
 © 2026 **Hub Academia**. Todos los derechos reservados.
