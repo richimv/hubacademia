@@ -2,7 +2,7 @@ const { Storage } = require('@google-cloud/storage');
 const path = require('path');
 const sharp = require('sharp');
 const { pipeline } = require('node:stream/promises');
-const { resolveGoogleAuthOptions } = require('../../infrastructure/config/googleCredentials');
+const googleCredentials = require('../../infrastructure/config/googleCredentials');
 
 const ALLOWED_MEDIA_PREFIXES = new Set([
     'cases',
@@ -85,7 +85,10 @@ class MediaController {
 
     get storage() {
         if (!this._storage) {
-            this._storage = new Storage(resolveGoogleAuthOptions('MediaController'));
+            const resolveAuth = typeof googleCredentials.resolveStorageAuthOptions === 'function'
+                ? googleCredentials.resolveStorageAuthOptions
+                : googleCredentials.resolveGoogleAuthOptions;
+            this._storage = new Storage(resolveAuth('MediaController'));
         }
         return this._storage;
     }

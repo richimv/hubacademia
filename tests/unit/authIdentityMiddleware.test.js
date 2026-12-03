@@ -86,4 +86,9 @@ describe('authIdentity middleware', () => {
         expect(res.status).toHaveBeenCalledWith(503);
         expect(next).not.toHaveBeenCalled();
     });
+
+    test('elimina internalServiceAuth y referencias obsoletas a ML_SERVICE_TOKEN', () => {
+        const authMiddleware = require('../../src/infrastructure/middleware/authMiddleware');
+        expect(authMiddleware.internalServiceAuth).toBeUndefined();
+    });
 });

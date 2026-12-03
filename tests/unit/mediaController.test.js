@@ -1,12 +1,31 @@
 const sharp = require('sharp');
+const googleCredentials = require('../../src/infrastructure/config/googleCredentials');
 const mediaController = require('../../src/application/controllers/mediaController');
 
 describe('MediaController image hardening & lazy initialization', () => {
+    afterEach(() => {
+        mediaController.storage = null;
+        jest.restoreAllMocks();
+    });
+
     test('keeps GCS Storage lazy-initialized and removes retired uploadBuffer/uploadRawBuffer/handleDeleteMedia', () => {
         expect(mediaController._storage).toBeNull();
         expect(mediaController.uploadBuffer).toBeUndefined();
         expect(mediaController.uploadRawBuffer).toBeUndefined();
         expect(mediaController.handleDeleteMedia).toBeUndefined();
+    });
+
+    test('uses resolveStorageAuthOptions when initializing lazy GCS Storage client', () => {
+        const original = googleCredentials.resolveStorageAuthOptions;
+        const resolverMock = jest.fn().mockReturnValue({});
+        googleCredentials.resolveStorageAuthOptions = resolverMock;
+        try {
+            const client = mediaController.storage;
+            expect(client).toBeDefined();
+            expect(resolverMock).toHaveBeenCalledWith('MediaController');
+        } finally {
+            googleCredentials.resolveStorageAuthOptions = original;
+        }
     });
 
     test('validates and converts a real PNG buffer to WebP', async () => {

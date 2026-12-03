@@ -2,7 +2,6 @@ const supabase = require('../config/supabaseClient');
 const UserRepository = require('../../domain/repositories/userRepository');
 const userRepository = new UserRepository();
 const jwt = require('jsonwebtoken');
-const crypto = require('crypto');
 
 // Caché en memoria acotada sin timers en background (compatible con Vercel Serverless)
 const TOKEN_CACHE_TTL_MS = 3 * 60 * 1000;
@@ -321,26 +320,4 @@ async function authIdentity(req, res, next) {
     }
 }
 
-/**
- * Protege endpoints internos consumidos por jobs/servicios ML.
- * Requiere ML_SERVICE_TOKEN o INTERNAL_API_TOKEN en el entorno de ejecución.
- */
-function internalServiceAuth(req, res, next) {
-    const configuredToken = process.env.ML_SERVICE_TOKEN || process.env.INTERNAL_API_TOKEN;
-    if (!configuredToken) {
-        return res.status(503).json({ error: 'Servicio interno no configurado.' });
-    }
-
-    const presentedToken = req.get('x-internal-token') || getBearerToken(req);
-    if (!presentedToken) return res.status(401).json({ error: 'Credencial de servicio requerida.' });
-
-    const expected = Buffer.from(configuredToken);
-    const actual = Buffer.from(presentedToken);
-    const matches = expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
-    if (!matches) return res.status(403).json({ error: 'Credencial de servicio inválida.' });
-
-    req.serviceIdentity = 'ml-service';
-    return next();
-}
-
-module.exports = { auth, optionalAuth, adminOnly, authIdentity, internalServiceAuth, clearTokenCache, pruneTokenCache };
+module.exports = { auth, optionalAuth, adminOnly, authIdentity, clearTokenCache, pruneTokenCache };
