@@ -3,10 +3,12 @@ const path = require('path');
 const { resolveGoogleAuthOptions } = require('../config/googleCredentials');
 
 let storageInstance = null;
-try {
-    storageInstance = new Storage(resolveGoogleAuthOptions('GcsMediaStorage'));
-} catch (error) {
-    console.warn('⚠️ [gcsMediaStorage] No se pudo inicializar GCS Storage:', error.message);
+
+function getStorageInstance() {
+    if (!storageInstance) {
+        storageInstance = new Storage(resolveGoogleAuthOptions('GcsMediaStorage'));
+    }
+    return storageInstance;
 }
 
 /**
@@ -52,12 +54,19 @@ function resolveGcsPath(gcsUrlOrPath) {
 }
 
 const gcsMediaStorage = {
-    storage: storageInstance,
+    get storage() {
+        return getStorageInstance();
+    },
+    set storage(instance) {
+        storageInstance = instance;
+    },
+    getStorageInstance,
     bucketName: process.env.GCS_BUCKET_NAME || 'chatbot-tutor-medical-images',
     resolveGcsPath,
 
     /**
      * Descarga el buffer binario de una imagen almacenada en Google Cloud Storage.
+     * Inicializa el cliente de Storage de forma diferida (lazy) al primer uso.
      * @param {string} gcsUrlOrPath - URL con ?file=/?path= o ruta relativa del objeto en GCS.
      * @returns {Promise<Buffer|null>} Buffer de la imagen o null si no existe o falla la descarga.
      */
@@ -66,10 +75,8 @@ const gcsMediaStorage = {
         if (!gcsPath) return null;
 
         try {
-            if (!gcsMediaStorage.storage) {
-                gcsMediaStorage.storage = new Storage(resolveGoogleAuthOptions('GcsMediaStorage'));
-            }
-            const bucket = gcsMediaStorage.storage.bucket(gcsMediaStorage.bucketName);
+            const storage = gcsMediaStorage.storage;
+            const bucket = storage.bucket(gcsMediaStorage.bucketName);
             const file = bucket.file(gcsPath);
             const [exists] = await file.exists();
             if (!exists) return null;

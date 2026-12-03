@@ -185,9 +185,9 @@ class Server {
             maxAge: '30d',
             immutable: true,
             setHeaders: (res, filePath) => {
-                // Brand logo and authoring background may be replaced in place; validate on each visit.
+                // Brand logo may be replaced in place; validate on each visit.
                 const assetName = path.basename(filePath);
-                if (assetName === 'fondo_simulador.png' || assetName === 'logo.png') {
+                if (assetName === 'logo.png') {
                     res.setHeader('Cache-Control', 'no-cache');
                 }
             }
@@ -230,15 +230,15 @@ class Server {
         this.app.use('/api', apiRoutes);
 
         const pages = [
-            'login', 'admin', 'chat', 'dashboard',
-            'pricing', 'privacy', 'terms', 'quiz', 'course', 'career', 'category',
-            'profile', 'deck-editor', 'flashcards', 'repaso', 'notas', 'simulator-dashboard',
-            'resource', 'library'
+            'login', 'admin',
+            'pricing', 'privacy', 'terms', 'quiz',
+            'profile', 'flashcards', 'repaso', 'notas', 'simulator-dashboard',
+            'library'
         ];
 
         const privateNoIndexPages = new Set([
-            'login', 'admin', 'dashboard', 'quiz', 'course',
-            'profile', 'deck-editor', 'flashcards', 'notas', 'resource'
+            'login', 'admin', 'quiz',
+            'profile', 'flashcards', 'notas'
         ]);
 
         this.app.get(['/simulators', '/simulators.html'], (req, res) => {
@@ -266,6 +266,10 @@ class Server {
 
         this.app.get(['/language-tutor', '/language-tutor.html'], (req, res) => {
             res.redirect(301, '/simulator-dashboard');
+        });
+
+        this.app.get(['/deck-editor', '/deck-editor.html'], (req, res) => {
+            res.redirect(301, '/repaso');
         });
 
         pages.forEach(page => {

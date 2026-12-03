@@ -84,7 +84,7 @@ describe('Database & Vercel Serverless Infrastructure Optimization', () => {
 
             // Ninguna sentencia DDL bloqueada debió instanciar el Pool ni abrir conexión
             expect(MockPool).not.toHaveBeenCalled();
-            expect( db.isBlockedRuntimeDdl('SELECT id, topic FROM question_bank WHERE domain = $1') ).toBe(false);
+            expect(db.isBlockedRuntimeDdl('SELECT id, topic FROM question_bank WHERE domain = $1')).toBe(false);
             warnSpy.mockRestore();
         });
 
@@ -199,61 +199,8 @@ describe('Database & Vercel Serverless Infrastructure Optimization', () => {
         });
     });
 
-    describe('4. Telemetry Pulse Deduplication Middleware (analyticsRoutes.js)', () => {
-        test('throttles duplicate pulses for the same sessionId within 2 minutes and allows auth state upgrade', () => {
-            const analyticsRoutes = require('../../src/infrastructure/routes/analyticsRoutes');
-            const { throttlePulseMiddleware, clearPulseSessionCache } = analyticsRoutes;
-            clearPulseSessionCache();
-
-            const createRes = () => {
-                const res = { statusCode: 200, sent: false };
-                res.status = jest.fn((code) => {
-                    res.statusCode = code;
-                    return res;
-                });
-                res.send = jest.fn(() => {
-                    res.sent = true;
-                    return res;
-                });
-                return res;
-            };
-
-            const next1 = jest.fn();
-            const res1 = createRes();
-            throttlePulseMiddleware(
-                { body: { sessionId: 'sess-123' }, header: () => null },
-                res1,
-                next1
-            );
-            expect(next1).toHaveBeenCalledTimes(1);
-            expect(res1.sent).toBe(false);
-
-            // Segundo pulso anónimo inmediato con el mismo sessionId se responde 204 en memoria
-            const next2 = jest.fn();
-            const res2 = createRes();
-            throttlePulseMiddleware(
-                { body: { sessionId: 'sess-123' }, header: () => null },
-                res2,
-                next2
-            );
-            expect(next2).not.toHaveBeenCalled();
-            expect(res2.statusCode).toBe(204);
-            expect(res2.sent).toBe(true);
-
-            // Si el mismo sessionId ahora envía Authorization Bearer, pasa inmediatamente para vincular user_id
-            const next3 = jest.fn();
-            const res3 = createRes();
-            throttlePulseMiddleware(
-                { body: { sessionId: 'sess-123' }, header: (h) => (h === 'Authorization' ? 'Bearer tok' : null) },
-                res3,
-                next3
-            );
-            expect(next3).toHaveBeenCalledTimes(1);
-        });
-    });
-
-    describe('5. Supabase SQL RAM & Index Migration Integrity', () => {
-        test('migration script drops legacy documents table, removes duplicate indexes, and creates composite/trigram indexes', () => {
+    describe('4. Supabase SQL Migrations & 13-Table Schema Integrity', () => {
+        test('RAM & index migration preserves core index optimizations', () => {
             const migrationSql = fs.readFileSync(
                 path.join(rootDir, 'src/infrastructure/database/20261116_supabase_ram_and_index_optimization.sql'),
                 'utf8'
@@ -278,6 +225,92 @@ describe('Database & Vercel Serverless Infrastructure Optimization', () => {
             expect(schemaSql).not.toContain('CREATE UNIQUE INDEX unique_user_question');
             expect(schemaSql).toContain('idx_question_bank_domain_created_at');
             expect(schemaSql).toContain('idx_user_question_history_user_seen_at');
+        });
+
+        test('absolute legacy cleanup migration drops 12 tables, obsolete functions, dead columns, and enforces 13-table schema', () => {
+            const dbDir = path.join(rootDir, 'src/infrastructure/database');
+
+            // Obsolete SQL files deleted
+            ['stored_procedures.sql', 'monetization_migration.sql', 'supabase_explicit_grants_migration.sql'].forEach((obsoleteSql) => {
+                expect(fs.existsSync(path.join(dbDir, obsoleteSql))).toBe(false);
+            });
+
+            const cleanupSql = fs.readFileSync(
+                path.join(dbDir, '20261203_absolute_legacy_cleanup.sql'),
+                'utf8'
+            );
+            const schemaSql = fs.readFileSync(path.join(dbDir, 'database_schema.sql'), 'utf8');
+            const spRegisterSql = fs.readFileSync(path.join(dbDir, 'sp_register_user.sql'), 'utf8');
+
+            // Transactional & idempotent
+            expect(cleanupSql).toContain('BEGIN;');
+            expect(cleanupSql).toContain('COMMIT;');
+
+            // 1. Obsolete stored functions dropped
+            [
+                'DROP FUNCTION IF EXISTS public.get_all_courses_with_details();',
+                'DROP FUNCTION IF EXISTS public.search_courses(text);',
+                'DROP FUNCTION IF EXISTS public.find_courses_by_career_category(text);',
+                'DROP FUNCTION IF EXISTS public.sp_register_user(uuid, text, text, text, text, text);'
+            ].forEach((stmt) => expect(cleanupSql).toContain(stmt));
+
+            // 2. All 12 legacy tables dropped
+            const droppedTables = [
+                'course_books', 'course_careers', 'course_topics', 'topic_resources',
+                'user_book_library', 'user_course_library', 'page_views', 'search_history',
+                'web_traffic', 'topics', 'courses', 'careers'
+            ];
+            droppedTables.forEach((tbl) => {
+                expect(cleanupSql).toContain(`DROP TABLE IF EXISTS public.${tbl} CASCADE;`);
+                expect(schemaSql).not.toContain(`CREATE TABLE IF NOT EXISTS public.${tbl}`);
+            });
+            expect(cleanupSql).toContain('DROP TYPE public.academic_area;');
+            expect(schemaSql).not.toContain('academic_area');
+
+            // 3. Dead columns dropped
+            [
+                'DROP COLUMN IF EXISTS audio_url_frente',
+                'DROP COLUMN IF EXISTS audio_url_dorso',
+                'DROP COLUMN IF EXISTS tts_lang_frente',
+                'DROP COLUMN IF EXISTS tts_lang_dorso',
+                'DROP COLUMN IF EXISTS password_hash',
+                'DROP COLUMN IF EXISTS source_conversation_id'
+            ].forEach((stmt) => expect(cleanupSql).toContain(stmt));
+
+            // 4. Clean 5-arg sp_register_user without password_hash
+            expect(spRegisterSql).toContain('CREATE OR REPLACE FUNCTION public.sp_register_user(');
+            expect(spRegisterSql).not.toContain('p_password_hash');
+            expect(spRegisterSql).not.toContain('password_hash');
+            expect(spRegisterSql).toContain('p_avatar_url TEXT DEFAULT NULL');
+            expect(schemaSql).toContain('avatar_url TEXT');
+            expect(schemaSql).not.toContain('password_hash');
+            expect(schemaSql).not.toContain('audio_url_frente');
+            expect(schemaSql).not.toContain('source_conversation_id');
+
+            // 5. public.resources strictly bulletin ('noticia', 'paper')
+            expect(cleanupSql).toContain("CHECK (resource_type IN ('noticia', 'paper'))");
+            expect(cleanupSql).toContain("CHECK (publish_in_bulletin = true AND resource_type IN ('noticia', 'paper'))");
+            expect(schemaSql).toContain("CHECK (resource_type IN ('noticia', 'paper'))");
+
+            // 6. purge_stale_operational_data() cleaned of dropped tables
+            const purgeFnMatch = cleanupSql.match(/CREATE OR REPLACE FUNCTION public\.purge_stale_operational_data\(\)[\s\S]*?\$func\$;/);
+            expect(purgeFnMatch).not.toBeNull();
+            expect(purgeFnMatch[0]).not.toContain('web_traffic');
+            expect(purgeFnMatch[0]).not.toContain('search_history');
+            expect(purgeFnMatch[0]).not.toContain('page_views');
+            expect(purgeFnMatch[0]).toContain('DELETE FROM public.quiz_sessions');
+            expect(purgeFnMatch[0]).toContain('DELETE FROM public.user_question_history');
+
+            // 7. Exactly 13 surviving core tables in database_schema.sql
+            const survivingTables = [
+                'users', 'case_scenarios', 'question_bank', 'quiz_history',
+                'quiz_sessions', 'quiz_session_questions', 'user_question_history',
+                'user_simulator_preferences', 'decks', 'user_flashcards',
+                'user_notes', 'payment_events', 'resources'
+            ];
+            const declaredTables = [...schemaSql.matchAll(/CREATE TABLE IF NOT EXISTS public\.([a-z_]+)/g)].map((m) => m[1]);
+            expect(declaredTables).toHaveLength(13);
+            expect(new Set(declaredTables)).toEqual(new Set(survivingTables));
         });
     });
 });

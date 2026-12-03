@@ -6,7 +6,7 @@
     "functions": {
         "api/*.js": {
             "maxDuration": 300,
-            "excludeFiles": "{src/presentation/public/**,ml_service/**,scripts/**,data_dump/**,documentation/**,tests/**}"
+            "excludeFiles": "{src/presentation/public/**,scripts/**,data_dump/**,documentation/**,tests/**}"
         }
     },
     "headers": [
@@ -20,7 +20,7 @@
             ]
         },
         {
-            "source": "/(admin|dashboard)(.*)",
+            "source": "/(admin)(.*)",
             "headers": [
                 {
                     "key": "Cache-Control",
@@ -33,7 +33,7 @@
             ]
         },
         {
-            "source": "/(login|course|resource|deck-editor|profile|flashcards|quiz|notas)(.*)",
+            "source": "/(login|profile|flashcards|quiz|notas)(.*)",
             "headers": [
                 {
                     "key": "Cache-Control",
@@ -69,15 +69,6 @@
                 {
                     "key": "Cache-Control",
                     "value": "public, max-age=31536000, immutable"
-                }
-            ]
-        },
-        {
-            "source": "/assets/fondo_simulador.png",
-            "headers": [
-                {
-                    "key": "Cache-Control",
-                    "value": "no-cache"
                 }
             ]
         },
@@ -165,6 +156,16 @@
         {
             "source": "/language-tutor.html",
             "destination": "/simulator-dashboard",
+            "permanent": true
+        },
+        {
+            "source": "/deck-editor",
+            "destination": "/repaso",
+            "permanent": true
+        },
+        {
+            "source": "/deck-editor.html",
+            "destination": "/repaso",
             "permanent": true
         }
     ],

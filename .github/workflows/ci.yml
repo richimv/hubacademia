@@ -34,8 +34,3 @@ jobs:
       - run: npm run build
       - name: Verify deterministic frontend artifacts are committed
         run: git diff --exit-code -- src/presentation/public
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Validate Python syntax
-        run: python -m compileall -q ml_service
