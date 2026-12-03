@@ -1,7 +1,7 @@
 /**
  * repasoNotesUI.js
  * Controlador modular de Mis Notas de Estudio (/notas).
- * Consume LibraryService (/api/library/my-library y /api/library/notes) respetando la arquitectura de 4 capas.
+ * Consume LibraryService (GET/POST/PUT/DELETE /api/library/notes) respetando la arquitectura de 4 capas.
  */
 const NOTE_SOURCE_META = {
     chat: { label: 'Tutor IA', modalTitle: 'Nota de Tutor IA', defaultColor: '#2563eb' },
@@ -200,7 +200,7 @@ class RepasoNotesUI {
             return;
         }
 
-        if (!this._hasLoadedOnce && this.service && typeof this.service.loadFullLibrary === 'function') {
+        if (!this._hasLoadedOnce && this.service && typeof this.service.loadNotes === 'function') {
             container.innerHTML = `
                 <div class="repaso-dashboard-header">
                     <div class="repaso-header-top-row">
@@ -210,7 +210,7 @@ class RepasoNotesUI {
                 </div>
             `;
             try {
-                await this.service.loadFullLibrary();
+                await this.service.loadNotes();
                 this._hasLoadedOnce = true;
             } catch (error) {
                 console.error('[RepasoNotesUI] Error cargando notas:', error);
@@ -1159,8 +1159,8 @@ class RepasoNotesUI {
             });
 
             if (res.ok) {
-                if (this.service && typeof this.service.loadFullLibrary === 'function') {
-                    await this.service.loadFullLibrary();
+                if (this.service && typeof this.service.loadNotes === 'function') {
+                    await this.service.loadNotes();
                 }
                 this._hasLoadedOnce = true;
                 this.closeNoteModal();
@@ -1209,8 +1209,8 @@ class RepasoNotesUI {
                 method: 'DELETE'
             });
             if (res.ok) {
-                if (this.service && typeof this.service.loadFullLibrary === 'function') {
-                    await this.service.loadFullLibrary();
+                if (this.service && typeof this.service.loadNotes === 'function') {
+                    await this.service.loadNotes();
                 }
                 this.closeNoteModal();
                 this.filterAndSortNotes();
@@ -1257,9 +1257,6 @@ class RepasoNotesUI {
 if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
     document.addEventListener('DOMContentLoaded', () => {
         window.repasoNotesUI = new RepasoNotesUI();
-        if (!window.libraryUI) {
-            window.libraryUI = window.repasoNotesUI;
-        }
         window.repasoNotesUI.init();
     });
 }

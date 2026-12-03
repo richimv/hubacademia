@@ -113,23 +113,31 @@ describe('Repaso Frontend Redesign, Security Gating & Dead-Code Cleanup', () => 
     });
 
     describe('1. Obsolete Files & HTML/CSS/Tour Cleanup', () => {
-        test('deletes obsolete heatmap.js and repaso-page.css while keeping deck-editor.html and repasoNotesUI.js', () => {
+        test('deletes obsolete heatmap.js, repaso-page.css and deck-editor.html while keeping repasoNotesUI.js', () => {
             expect(fs.existsSync(path.join(publicDir, 'js/heatmap.js'))).toBe(false);
             expect(fs.existsSync(path.join(publicDir, 'css/repaso-page.css'))).toBe(false);
-            expect(fs.existsSync(path.join(publicDir, 'deck-editor.html'))).toBe(true);
+            expect(fs.existsSync(path.join(publicDir, 'deck-editor.html'))).toBe(false);
             expect(fs.existsSync(path.join(publicDir, 'js/ui/repasoNotesUI.js'))).toBe(true);
         });
 
-        test('repaso.html removes TinyMCE, Chart.js, heatmap, guide/stats modals and defines 2-tab deck content', () => {
+        test('repaso.html removes TinyMCE, Chart.js, heatmap, guide/stats modals, Idiomas, dashboard.css, components.js and defines 2-tab deck content', () => {
             const html = fs.readFileSync(path.join(publicDir, 'repaso.html'), 'utf8');
+            const repasoJs = fs.readFileSync(path.join(publicDir, 'js/repaso.js'), 'utf8');
+            const explorerJs = fs.readFileSync(path.join(publicDir, 'js/deck-explorer.js'), 'utf8');
 
             expect(html).not.toContain('tinymce');
             expect(html).not.toContain('chart.js');
             expect(html).not.toContain('heatmap.js');
             expect(html).not.toContain('repaso-page.css');
+            expect(html).not.toContain('dashboard.css');
+            expect(html).not.toContain('components.js');
+            expect(html).not.toContain('analyticsApiService.js');
             expect(html).not.toContain('deck-guide-modal');
             expect(html).not.toContain('stats-modal');
             expect(html).not.toContain('new-deck-description');
+            expect(html).not.toContain('Idiomas');
+            expect(repasoJs).not.toContain('Idiomas');
+            expect(explorerJs).not.toContain('Idiomas');
 
             expect(html).toContain('id="deck-content-tabs"');
             expect(html).toContain('id="tab-deck-cards"');
@@ -220,7 +228,7 @@ describe('Repaso Frontend Redesign, Security Gating & Dead-Code Cleanup', () => 
             return { mgr, headerEl };
         }
 
-        const sampleDeck = { id: 'd-1', name: 'Pronombres', type: 'USER', is_public: false, due_cards: 5, category: 'Idiomas' };
+        const sampleDeck = { id: 'd-1', name: 'Biología Celular', type: 'USER', is_public: false, due_cards: 5, category: 'General' };
         const sampleCards = [{ id: 'c-1', front_content: 'Q1', back_content: 'A1', interval_days: 30 }];
 
         test('renders Estudiar Ahora, Añadir Tarjeta, Añadir Submazo — removes Estadísticas and Guía del mazo', () => {

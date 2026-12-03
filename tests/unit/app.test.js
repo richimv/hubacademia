@@ -261,25 +261,9 @@ describe('app.js Presentation Orchestrator', () => {
         });
     });
 
-    describe('initTrafficTracking()', () => {
-        test('debe enviar el token actual sin activar el interceptor global', async () => {
-            mockStorage['authToken'] = 'jwt-token';
-            jest.useFakeTimers();
-
-            appModule.initTrafficTracking();
-            await jest.advanceTimersByTimeAsync(5000);
-
-            expect(global.fetch).toHaveBeenCalledWith(
-                'http://localhost:3000/api/analytics/pulse',
-                expect.objectContaining({
-                    method: 'POST',
-                    headers: expect.objectContaining({
-                        Authorization: 'Bearer jwt-token'
-                    }),
-                    credentials: 'include'
-                })
-            );
-            expect(global.window.NetworkService.fetch).not.toHaveBeenCalled();
+    describe('retired analytics heartbeat cleanup', () => {
+        test('no debe exponer initTrafficTracking tras retirar web_traffic', () => {
+            expect(appModule.initTrafficTracking).toBeUndefined();
         });
     });
 

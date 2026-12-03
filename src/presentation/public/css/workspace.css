@@ -3,6 +3,45 @@
 * Scope covers working screens, including management; the landing has its own composition.
 * Legacy page sheets retain layout/state mechanics; this file owns shared chrome.
 */
+:root {
+    --bg-page: var(--bg-main);
+    --bg-card: var(--card-bg);
+    --accent-primary: var(--primary);
+    --accent-success: var(--success);
+    --accent-warning: var(--warning);
+}
+.dashboard-container {
+    width: 100%;
+    max-width: var(--max-width, 1440px);
+    margin-inline: auto;
+    padding: 32px var(--page-padding-x, 24px);
+}
+.loading {
+    padding: 32px 24px;
+    color: var(--text-muted);
+    font-size: .9375rem;
+}
+.btn-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 10px 16px;
+    border: 0;
+    border-radius: 4px;
+    font: 500 .875rem var(--font-main);
+    cursor: pointer;
+    text-decoration: none;
+}
+.btn-secondary-action {
+    color: var(--text-main);
+    background: var(--bg-tertiary);
+}
+.btn-secondary-action:hover {
+    color: var(--text-main);
+    background: var(--surface-hover);
+}
 body.workspace-page {
     --ui-ground: var(--bg-main);
     --ui-surface: var(--bg-secondary);

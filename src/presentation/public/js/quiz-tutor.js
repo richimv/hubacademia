@@ -203,7 +203,6 @@ class QuizTutor {
                     mode: this.questionContext?.mode || window.__quizState?.mode || '',
                     imageUrl: this.questionContext?.imageUrl || null,
                     explanationImageUrl: this.questionContext?.explanationImageUrl || null,
-                    audioText: this.questionContext?.audioText || null,
                     caseId: this.questionContext?.caseId || null,
                     caseCode: this.questionContext?.caseCode || null,
                     caseTitle: this.questionContext?.caseTitle || '',
@@ -428,8 +427,8 @@ class QuizTutor {
             btn.disabled = false;
             btn.onclick = () => { window.location.href = '/notas'; };
 
-            if (window.libraryService && typeof window.libraryService.loadFullLibrary === 'function') {
-                window.libraryService.loadFullLibrary();
+            if (window.libraryService && typeof window.libraryService.loadNotes === 'function') {
+                window.libraryService.loadNotes();
             }
         } catch (error) {
             console.error("Error saving note:", error);

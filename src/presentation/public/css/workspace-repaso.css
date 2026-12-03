@@ -1,4 +1,4 @@
-/* REPASO WORKSPACE OVERRIDES — loads after dashboard.css, repaso.css, and workspace.css.
+/* REPASO WORKSPACE OVERRIDES — loads after repaso.css and workspace.css.
  * Owns explorer sidebar visual hierarchy, restrained active selection, and workspace alignment.
  */
 
@@ -49,7 +49,7 @@
     border-color: var(--border-color);
 }
 
-/* Explorer Tree Items — Override dashboard.css loud blue active selection */
+/* Explorer Tree Items — Restrained active selection */
 .workspace-page[data-workspace="repaso"] .explorer-sidebar .tree-content {
     min-height: 36px;
     padding: 6px 10px;

@@ -5,12 +5,10 @@ class UIManager {
         this.injectModalHTML();
         // NUEVO: Inyectar Modal de Video
         this.injectVideoModalHTML();
-        // NUEVO: Inyectar Visor de Medios (Imágenes)
+        // Inyectar Visor de Medios (Imágenes)
         this.injectMediaViewerHTML();
-        // NUEVO: Registro seguro de URLs para ofuscación
-        this.materialRegistry = new Map();
 
-        // NUEVO: Verificar estado de pago al cargar
+        // Verificar estado de pago al cargar
         this.checkPaymentStatus();
 
         // NUEVO: Lógica de Botón "Atrás" para Modales
@@ -149,8 +147,6 @@ class UIManager {
                     } else if (modalId === 'note-modal-overlay') {
                         if (window.repasoNotesUI && typeof window.repasoNotesUI.closeNoteModal === 'function') {
                             window.repasoNotesUI.closeNoteModal();
-                        } else if (window.libraryUI && typeof window.libraryUI.closeNoteModal === 'function') {
-                            window.libraryUI.closeNoteModal();
                         } else {
                             modal.classList.remove('open');
                         }
@@ -234,156 +230,6 @@ class UIManager {
     }
 
     /**
-     * Registra una URL asociada a un ID de material para no exponerla en el HTML.
-     */
-    registerMaterial(id, url) {
-        if (id && url) {
-            this.materialRegistry.set(String(id), url);
-        }
-    }
-
-    /**
-     * Intenta acceder a un recurso protegido (Libro, Video, Artículo) o gratuito.
-     * Valida límites de uso en el backend si es Premium.
-     * @param {string} id - ID del recurso.
-     * @param {string} type - Tipo ('video', 'book', 'article').
-     * @param {boolean} isPremium - Si el recurso requiere autenticación y vidas/suscripción.
-     * @param {string} title - (Opcional) Título del recurso para el visor.
-     * @param {string} videoContainerId - (Opcional) ID del contenedor DOM para inyectar video.
-     */
-    /**
-     * MÉTODO CENTRALIZADO: Verifica y descuenta acceso para recursos Premium.
-     * Gestiona autenticación, límites de lives y analíticas.
-     * @private
-     */
-    async _verifyAndConsumeAccess(id, type, isPremium) {
-        // ✅ Caso 1: Recurso Gratuito
-        if (!isPremium) {
-            if (window.AnalyticsApiService) window.AnalyticsApiService.recordView(type, id);
-            return { allowed: true, free: true };
-        }
-
-        // ✅ Caso 2: Recurso Premium - Validar Auth
-        const token = localStorage.getItem('authToken');
-        const userStr = localStorage.getItem('user');
-        const user = window.sessionManager?.getUser() || (userStr ? JSON.parse(userStr) : null);
-
-        if (!token || !user) {
-            this.showAuthPromptModal();
-            return { allowed: false, reason: 'unauthorized' };
-        }
-
-        // Caso 2a: Freemium sin vidas (Cortocircuito local)
-        const status = user.subscriptionStatus || user.subscription_status;
-        if (status !== 'active' && user.role !== 'admin') {
-            const usage = user.usageCount !== undefined ? user.usageCount : (user.usage_count || 0);
-            const limit = user.maxFreeLimit !== undefined ? user.maxFreeLimit : (user.max_free_limit || 10);
-            if (usage >= limit) {
-                this.showPaywallModal();
-                return { allowed: false, reason: 'limit_reached' };
-            }
-        }
-
-        // Caso 2b: Validar exactamente en el Backend
-        try {
-            const response = await window.NetworkService.fetch(`${window.AppConfig.API_URL}/api/usage/verify`, {
-                method: 'POST',
-                body: JSON.stringify({ resource_id: id })
-            });
-
-            const data = await response.json();
-
-            if (response.ok && data.allowed) {
-                // Sincronizar estado local si es free
-                if (data.plan === 'free' && window.sessionManager) {
-                    const sessionUser = window.sessionManager.getUser();
-                    if (sessionUser) {
-                        sessionUser.usageCount = data.usage;
-                        window.sessionManager.notifyStateChange();
-                        this.showToast(`🔓 Desbloqueado. Te quedan ${data.limit - data.usage} pases.`);
-                    }
-                }
-
-                // Registrar visualización
-                if (window.AnalyticsApiService) window.AnalyticsApiService.recordView(type, id);
-
-                return { allowed: true, ...data };
-            } else if (response.status === 403 || !data.allowed) {
-                if (user && window.sessionManager) {
-                    user.usageCount = data.usage || 10;
-                    window.sessionManager.notifyStateChange();
-                }
-                this.showPaywallModal();
-                return { allowed: false, reason: 'limit_reached' };
-            } else {
-                console.error('Error verificando acceso:', data);
-                this.showToast('Error al verificar acceso. Reintenta.', 'error');
-                return { allowed: false, reason: 'error' };
-            }
-        } catch (error) {
-            console.error('Error de red:', error);
-            this.showToast('Error de conexión.', 'warning');
-            return { allowed: false, reason: 'network' };
-        }
-    }
-
-    /**
-     * Intenta acceder a un recurso protegido (Libro, Video, Artículo) o gratuito.
-     * Muestra el visor correspondiente o abre el enlace.
-     */
-    async unlockResource(id, type = 'book', isPremium = false, title = '', videoContainerId = null) {
-        const url = this.materialRegistry.get(String(id));
-        if (!url) {
-            console.error('Material no encontrado o acceso denegado.');
-            return;
-        }
-
-        const result = await this._verifyAndConsumeAccess(id, type, isPremium);
-        if (!result.allowed) return;
-
-        // ACCIÓN SEGÚN TIPO
-        const finalTitle = result.title || title;
-
-        if (type === 'video') {
-            // Video siempre usa su modal especializado (YouTube/MP4)
-            this.openVideoModal(url, finalTitle);
-        } else if (type === 'other' || this.isImage(url) || this.isDriveLink(url) || this.isPDF(url) || this.isOffice(url)) {
-            // 'other', imágenes, PDFs, documentos de Office y links de Drive pasan por el MediaViewer
-            // El MediaViewer internamente decidirá si abrir en pestaña nueva (Drive/externos) o visor inmersivo (GCS/locales)
-            this.showMediaViewer(url, finalTitle);
-        } else {
-            // Libros, artículos y otros documentos estándar abren en pestaña nueva
-            window.open(url, '_blank');
-        }
-    }
-
-    /**
-     * Intercepta la navegación a una página dedicada.
-     * Verifica acceso antes de redirigir.
-     */
-    /**
-     * Intercepta la navegación a una página dedicada.
-     * Verifica acceso antes de redirigir.
-     * MEJORA: Si el tipo es visual (video/other), abre el visor directamente en lugar de navegar.
-     */
-    async unlockAndNavigate(id, type = 'book', isPremium = false, openDirectly = false) {
-        // ✅ REGLA DE EXPERIENCIA DIRECTA:
-        // Si es video o tiene habilitada la Apertura Directa (openDirectly = true), abrir el visor directamente.
-        if (type === 'video' || openDirectly === true || String(openDirectly).toLowerCase() === 'true' || openDirectly === 1) {
-            await this.unlockResource(id, type, isPremium);
-            return;
-        }
-
-        let baseUrl = type === 'course' ? '/course' : '/resource';
-        let targetUrl = `${baseUrl}?id=${id}`;
-
-        const result = await this._verifyAndConsumeAccess(id, type, isPremium);
-        if (result.allowed) {
-            setTimeout(() => { window.location.href = targetUrl; }, 100);
-        }
-    }
-
-    /**
      * MÉTODO CENTRALIZADO: Determina si un recurso debería mostrarse como bloqueado para el usuario actual.
      * @param {boolean} isPremium - Si el recurso es premium.
      * @returns {boolean} - true si está bloqueado visualmente por falta de suscripción/vidas.
@@ -411,13 +257,6 @@ class UIManager {
         }
 
         return true;
-    }
-
-    /**
-     * Alias para compatibilidad con código existente.
-     */
-    openMaterial(id, isPremium = false, title = '', type = 'book') {
-        this.unlockResource(id, type, isPremium, title);
     }
 
     /**
@@ -538,7 +377,7 @@ class UIManager {
 
         // 1. Si NO es nuestro recurso y no es imagen -> ABRIR EN PESTAÑA NUEVA
         // Pero si ES una imagen, siempre intentamos usar el modal para mejor UX
-        if ((!isOurContent || this.isDriveLink(url)) && !this.isImage(url)) {
+        if (!isOurContent && !this.isImage(url)) {
             window.open(url, '_blank');
             return;
         }
@@ -629,11 +468,9 @@ class UIManager {
 
             const chatContainer = document.getElementById('chatbot-container');
             const chatToggle = document.getElementById('chatbot-toggle');
-            const libraryToggle = document.querySelector('.library-toggle');
 
             if (chatContainer) chatContainer.style.visibility = 'hidden';
             if (chatToggle) chatToggle.style.visibility = 'hidden';
-            if (libraryToggle) libraryToggle.style.visibility = 'hidden';
 
             modal.style.display = 'flex';
             this.pushModalState('media-viewer-modal');
@@ -667,11 +504,9 @@ class UIManager {
 
             const chatContainer = document.getElementById('chatbot-container');
             const chatToggle = document.getElementById('chatbot-toggle');
-            const libraryToggle = document.querySelector('.library-toggle');
 
             if (chatContainer) chatContainer.style.visibility = '';
             if (chatToggle) chatToggle.style.visibility = '';
-            if (libraryToggle) libraryToggle.style.visibility = '';
 
             this.popModalState('media-viewer-modal');
         }
@@ -926,39 +761,13 @@ class UIManager {
         if (!url) return false;
         // Si es una ruta relativa o contiene thumbnails, es nuestro
         if (!url.startsWith('http') || url.includes('thumbnails/')) return true;
-        // ✅ MEJORA: Detectar si es una URL servida por nuestro proxy o dominio
+        // Detectar si es una URL servida por nuestro proxy o dominio
         const domain = window.location.hostname;
-        if (url.includes(domain) || 
-            url.includes('/api/media/gcs') || 
+        if (url.includes(domain) ||
+            url.includes('/api/media/gcs') ||
             url.includes('/api/media/explanation')) return true;
         return false;
     }
-
-    /**
-     * NUEVO: Detecta si un enlace pertenece a Google Drive.
-     */
-    isDriveLink(url) {
-        if (!url) return false;
-        return url.includes('drive.google.com');
-    }
-
-    /**
-     * NUEVO: Detecta si un enlace de Drive es una CARPETA (Folder).
-     */
-    isDriveFolder(url) {
-        if (!this.isDriveLink(url)) return false;
-        return url.includes('/folders/') || url.includes('folderid=');
-    }
-
-
-    /**
-     * Extrae el ID de un enlace de Google Drive
-     */
-    extractDriveFileId(url) {
-        const match = url.match(/\/d\/(.+?)(\/|$)/) || url.match(/id=(.+?)(&|$)/);
-        return match ? match[1] : null;
-    }
-
 
     /**
      * Valida límites para acciones (Simulador, Arena, o Asistente IA).
@@ -1384,7 +1193,7 @@ class UIManager {
     injectModalHTML() {
         if (typeof window !== 'undefined' && window.location) {
             const path = window.location.pathname || '';
-            if (path.startsWith('/dashboard') || path.startsWith('/admin')) {
+            if (path.startsWith('/admin')) {
                 return;
             }
         }

@@ -51,6 +51,7 @@ describe('Reorganización de Navegación, /notas y Pases de Estudio', () => {
         expect(notasHtml).not.toContain('/css/components.css');
         expect(notasHtml).not.toContain('/css/dashboard.css');
         expect(notasHtml).not.toContain('/js/ui/components.js');
+        expect(notasHtml).not.toContain('/js/services/analyticsApiService.js');
 
         const notasCss = fs.readFileSync(notasCssPath, 'utf8');
         expect(notasCss).toContain('#note-modal-overlay .note-modal');
@@ -84,20 +85,21 @@ describe('Reorganización de Navegación, /notas y Pases de Estudio', () => {
         expect(pricingHtml).toContain('id="btn-plan-advanced"');
     });
 
-    test('workspace-shell.js, sidebar.js, studyTutorView.js, tutor scripts y libraryUI apuntan a /notas y /pricing', () => {
+    test('workspace-shell.js, sidebar.js, studyTutorView.js y tutor scripts apuntan a /notas y /pricing sin libraryUI', () => {
         const workspaceShell = fs.readFileSync(path.join(publicDir, 'js/ui/workspace-shell.js'), 'utf8');
         const sidebar = fs.readFileSync(path.join(publicDir, 'js/ui/sidebar.js'), 'utf8');
         const tutorView = fs.readFileSync(path.join(publicDir, 'js/ui/studyTutorView.js'), 'utf8');
         const quizTutor = fs.readFileSync(path.join(publicDir, 'js/quiz-tutor.js'), 'utf8');
         const tutorChat = fs.readFileSync(path.join(publicDir, 'js/tutor-chat.js'), 'utf8');
-        const libraryUI = fs.readFileSync(path.join(publicDir, 'js/ui/libraryUI.js'), 'utf8');
 
+        expect(fs.existsSync(path.join(publicDir, 'js/ui/libraryUI.js'))).toBe(false);
         expect(workspaceShell).toContain("['notes', '/notas', 'Notas']");
         expect(workspaceShell).toContain("['pricing', '/pricing', 'Pases']");
+        expect(workspaceShell).not.toContain('dashboard:');
+        expect(workspaceShell).not.toContain('resource:');
         expect(sidebar).toContain('href="/notas"');
         expect(tutorView).toContain('href="/notas"');
         expect(quizTutor).toContain("window.location.href = '/notas'");
         expect(tutorChat).toContain("window.location.href = '/notas'");
-        expect(libraryUI).not.toContain('/repaso?view=notes');
     });
 });

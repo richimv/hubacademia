@@ -334,8 +334,7 @@ class DeckExplorer {
         { fa: 'fas fa-heartbeat', color: '#f87171', label: 'Cardio' },
         { fa: 'fas fa-dna', color: '#34d399', label: 'Genética' },
         { fa: 'fas fa-star', color: '#fbbf24', label: 'Favorito' },
-        { fa: 'fas fa-pen-alt', color: '#94a3b8', label: 'Escritura' },
-        { fa: 'fas fa-language', color: '#a78bfa', label: 'Idiomas' }
+        { fa: 'fas fa-pen-alt', color: '#94a3b8', label: 'Escritura' }
     ];
 
     static renderIconPicker(selectedIcon = 'fas fa-layer-group') {

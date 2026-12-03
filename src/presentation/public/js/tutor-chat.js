@@ -153,8 +153,6 @@ class FlashcardTutor {
                     deckCategory: this.cardContext?.deckCategory || 'General',
                     imageUrl: this.cardContext?.imageUrl || null,
                     explanationImageUrl: this.cardContext?.explanationImageUrl || null,
-                    audioUrlFront: this.cardContext?.audioUrlFront || null,
-                    audioUrlBack: this.cardContext?.audioUrlBack || null,
                     hideTextFront: !!this.cardContext?.hideTextFront,
                     hideTextBack: !!this.cardContext?.hideTextBack
                 }
@@ -308,8 +306,8 @@ class FlashcardTutor {
             btn.disabled = false;
             btn.onclick = () => { window.location.href = '/notas'; };
             
-            if (window.libraryService && typeof window.libraryService.loadFullLibrary === 'function') {
-                window.libraryService.loadFullLibrary();
+            if (window.libraryService && typeof window.libraryService.loadNotes === 'function') {
+                window.libraryService.loadNotes();
             }
             
         } catch (error) {

@@ -645,7 +645,6 @@ class RepasoManager {
             { id: 'ALL', name: 'Todas', icon: 'fas fa-border-all' },
             { id: 'Educación', name: 'Educación', icon: 'fas fa-graduation-cap' },
             { id: 'Medicina', name: 'Medicina', icon: 'fas fa-user-md' },
-            { id: 'Idiomas', name: 'Idiomas', icon: 'fas fa-language' },
             { id: 'General', name: 'General', icon: 'fas fa-book' }
         ];
 
@@ -1147,7 +1146,6 @@ class RepasoManager {
                                 <option value="General" ${currentCat === 'General' ? 'selected' : ''}>General</option>
                                 <option value="Medicina" ${currentCat === 'Medicina' ? 'selected' : ''}>Medicina</option>
                                 <option value="Educación" ${currentCat === 'Educación' ? 'selected' : ''}>Educación</option>
-                                <option value="Idiomas" ${currentCat === 'Idiomas' ? 'selected' : ''}>Idiomas</option>
                             </select>
                         </div>
                     </div>

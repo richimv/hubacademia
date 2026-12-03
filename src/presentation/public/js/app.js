@@ -106,91 +106,6 @@ async function syncPendingSubmissions() {
 }
 
 /**
- * Tracking de Tráfico en Tiempo Real (Heartbeat / Pulso).
- * Optimizado con Page Visibility API, deduplicación por sesión MPA y limpieza de timers.
- */
-function initTrafficTracking() {
-    const SESSION_KEY = 'hub_visitor_session_id';
-    const LAST_PULSE_KEY = 'hub_visitor_last_pulse_ts';
-    const PULSE_INTERVAL_MS = 5 * 60 * 1000; // 5 minutos (alineado con ventana activa de analítica)
-    const INITIAL_DELAY_MS = 5000;
-
-    let sessionId = sessionStorage.getItem(SESSION_KEY);
-    if (!sessionId) {
-        sessionId = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `sess_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
-        sessionStorage.setItem(SESSION_KEY, sessionId);
-    }
-
-    // Limpiar timers o listeners previos para evitar fugas de memoria o pulsos duplicados
-    if (typeof window !== 'undefined') {
-        if (window._hubTrafficTimeoutId) clearTimeout(window._hubTrafficTimeoutId);
-        if (window._hubTrafficIntervalId) clearInterval(window._hubTrafficIntervalId);
-        if (window._hubTrafficVisibilityHandler && typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
-            document.removeEventListener('visibilitychange', window._hubTrafficVisibilityHandler);
-        }
-    }
-
-    const isMobile = typeof navigator !== 'undefined' && /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
-    const apiUrl = window.AppConfig?.API_URL || window.API_URL || '';
-
-    const isTabHidden = () => typeof document !== 'undefined' && (document.visibilityState === 'hidden' || document.hidden === true);
-
-    const sendPulse = async () => {
-        if (typeof navigator !== 'undefined' && !navigator.onLine) return;
-        if (isTabHidden()) return;
-        if (!apiUrl) return;
-
-        // Evitar pulsos duplicados al navegar entre páginas MPA dentro de la misma ventana de tiempo
-        const lastPulseTs = parseInt(sessionStorage.getItem(LAST_PULSE_KEY) || '0', 10);
-        const now = Date.now();
-        if (lastPulseTs > 0 && (now - lastPulseTs) < (PULSE_INTERVAL_MS - 10000)) {
-            return;
-        }
-
-        try {
-            const headers = { 'Content-Type': 'application/json' };
-            const authToken = typeof localStorage !== 'undefined'
-                ? localStorage.getItem('authToken')
-                : null;
-
-            // El heartbeat usa fetch nativo para no mostrar toasts ni reintentos globales.
-            // Mantener Authorization conserva la asociación con el usuario en optionalAuth.
-            if (authToken && authToken !== 'null' && authToken !== 'undefined') {
-                headers.Authorization = `Bearer ${authToken}`;
-            }
-
-            sessionStorage.setItem(LAST_PULSE_KEY, String(now));
-
-            await fetch(`${apiUrl}/api/analytics/pulse`, {
-                method: 'POST',
-                headers,
-                body: JSON.stringify({ sessionId, isMobile }),
-                credentials: 'include'
-            });
-        } catch {
-            // Silencioso: el pulse es telemetría no crítica
-        }
-    };
-
-    const timeoutId = setTimeout(sendPulse, INITIAL_DELAY_MS);
-    const intervalId = setInterval(sendPulse, PULSE_INTERVAL_MS);
-
-    if (typeof window !== 'undefined') {
-        window._hubTrafficTimeoutId = timeoutId;
-        window._hubTrafficIntervalId = intervalId;
-
-        if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
-            window._hubTrafficVisibilityHandler = () => {
-                if (!isTabHidden()) {
-                    sendPulse();
-                }
-            };
-            document.addEventListener('visibilitychange', window._hubTrafficVisibilityHandler);
-        }
-    }
-}
-
-/**
  * Inyecta el botón de cambio de tema si no existe en la cabecera.
  */
 function ensureThemeToggleButton() {
@@ -482,7 +397,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     console.log('🚀 [App] DOM cargado. Inicializando...');
 
     setupDirectLoginListener();
-    initTrafficTracking();
     syncPendingSubmissions();
     window.addEventListener('online', syncPendingSubmissions);
 
@@ -508,30 +422,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                 window.uiManager?.showToast('✅ ¡Pago procesado con éxito! Tu cuenta ahora es Premium.');
             }
         }, 1200);
-    }
-
-    // Tracking automático de vistas (Career / Course / Topic)
-    try {
-        if (window.AnalyticsApiService) {
-            const path = window.location.pathname;
-            const params = new URLSearchParams(window.location.search);
-            const id = params.get('id');
-
-            if (id) {
-                if (path.includes('career')) {
-                    window.AnalyticsApiService.recordView('career', id);
-                    console.log('📊 Vista registrada: Carrera', id);
-                } else if (path.includes('course')) {
-                    window.AnalyticsApiService.recordView('course', id);
-                    console.log('📊 Vista registrada: Curso', id);
-                } else if (path.includes('topic')) {
-                    window.AnalyticsApiService.recordView('topic', id);
-                    console.log('📊 Vista registrada: Tema', id);
-                }
-            }
-        }
-    } catch (err) {
-        console.warn('⚠️ Error en tracking automático:', err);
     }
 
     // Inicialización de Componentes Globales
@@ -593,7 +483,6 @@ if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
         getTierBadgeConfig,
         syncPendingSubmissions,
-        initTrafficTracking,
         ensureThemeToggleButton,
         setupDirectLoginListener,
         updateHeaderUI

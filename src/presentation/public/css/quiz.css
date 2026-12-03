@@ -1575,44 +1575,6 @@ body.module-educacion .review-opt-status-badge.correct {
     box-shadow: none !important;
 }
 
-/* Audio Player in Review */
-.quiz-audio-player-wrapper {
-    margin: 1rem 0 1.25rem 0;
-    background: var(--bg-tertiary);
-    border: 1px solid var(--border-color);
-    padding: 0.75rem 1.25rem;
-    border-radius: 14px;
-    display: flex;
-    align-items: center;
-    gap: 1rem;
-}
-
-.quiz-audio-btn {
-    width: 38px;
-    height: 38px;
-    border-radius: 50%;
-    border: none;
-    background: var(--primary);
-    color: white;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    transition: all 0.2s ease;
-    box-shadow: 0 2px 8px var(--primary-glow);
-}
-
-.quiz-audio-btn:hover {
-    transform: scale(1.08);
-    background: var(--primary-hover);
-}
-
-.quiz-audio-label {
-    color: var(--text-muted);
-    font-size: 0.88rem;
-    font-weight: 500;
-}
-
 /* --- RESPONSIVE REVIEW CARDS & IMAGES --- */
 .review-card.has-image {
     display: grid;

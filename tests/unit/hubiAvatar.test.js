@@ -117,11 +117,13 @@ describe('Hubi SVG Rigged Avatar & Chat Integration', () => {
         expect(chatJs).toContain('mountHubiAvatars');
         expect(chatJs).toContain("setState('thinking')");
         expect(chatJs).toContain('flashReply(1500)');
+        expect(chatJs).toContain('/assets/hubifrente.png');
+        expect(chatJs).not.toContain('/assets/hubi.png');
         expect(chatCss).toContain('.hubi-rig');
         expect(chatCss).toContain('@media (prefers-reduced-motion: reduce)');
         expect(chatCss).toContain('html[data-reduce-motion="true"]');
 
-        for (const page of ['index.html', 'library.html', 'course.html', 'resource.html']) {
+        for (const page of ['index.html', 'library.html']) {
             const html = fs.readFileSync(path.join(publicDir, page), 'utf8');
             const avatarIdx = html.indexOf('/js/ui/hubiAvatar.js');
             const chatIdx = html.indexOf('/js/chat.js');

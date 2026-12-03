@@ -349,9 +349,6 @@ const SimulatorDash = (() => {
     }
 
     async function init() {
-        if ('speechSynthesis' in window) {
-            window.speechSynthesis.getVoices();
-        }
         const urlParams = new URLSearchParams(window.location.search);
         const requestedContext = (urlParams.get('context') || localStorage.getItem('simLastContext') || 'EDUCACION').toUpperCase();
         currentContext = requestedContext === 'MEDICINA' ? 'MEDICINA' : 'EDUCACION';
@@ -1191,7 +1188,7 @@ const SimulatorDash = (() => {
 
                 e.preventDefault();
                 console.log("Abriendo modal de configuración...");
-                modal.classList.add('active'); // Mantiene consistencia con el dashboard.css si aplica
+                modal.classList.add('active');
                 modal.style.display = 'flex';
                 modal.style.visibility = 'visible';
                 modal.style.zIndex = '99999';

@@ -47,7 +47,7 @@ function createDomEl(id = '') {
     };
 }
 
-function createDomEnvironment(pathname = '/dashboard') {
+function createDomEnvironment(pathname = '/repaso') {
     const byId = new Map();
     const localStore = new Map();
 
@@ -141,7 +141,7 @@ describe('UIManager Paywall, Freemium Status & Welcome Modal (Real Class)', () =
 
     beforeEach(() => {
         jest.useFakeTimers();
-        domEnv = createDomEnvironment('/dashboard');
+        domEnv = createDomEnvironment('/repaso');
         uiManager = new UIManager();
     });
 
@@ -212,7 +212,7 @@ describe('UIManager Paywall, Freemium Status & Welcome Modal (Real Class)', () =
             expect(modalHtml).toContain('Límite de Consultas');
             expect(modalHtml).toContain('Mejorar a Avanzado');
 
-            domEnv = createDomEnvironment('/dashboard');
+            domEnv = createDomEnvironment('/repaso');
             uiManager = new UIManager();
             global.window.sessionManager.getUser.mockReturnValue({
                 subscriptionTier: 'advanced',
@@ -342,7 +342,7 @@ describe('UIManager Paywall, Freemium Status & Welcome Modal (Real Class)', () =
                 expect(domEnv.byId.get('welcome-freemium-modal')).toBeUndefined();
             }
 
-            global.window.location.pathname = '/dashboard';
+            global.window.location.pathname = '/repaso';
 
             // Optimistic user -> never shown
             uiManager.checkAndShowWelcomeModal({
@@ -397,6 +397,17 @@ describe('UIManager Paywall, Freemium Status & Welcome Modal (Real Class)', () =
             uiManager.showAuthPromptModal();
             expect(domEnv.byId.get('auth-prompt-eyebrow').textContent).toBe('Tu cuenta en Hub Academia');
             expect(domEnv.byId.get('auth-prompt-title').textContent).toBe('Tu estudio, en un solo lugar.');
+        });
+    });
+
+    describe('legacy catalog/Drive removal', () => {
+        test('UIManager no longer exposes Drive helpers or legacy course/resource unlock methods', () => {
+            expect(uiManager.isDriveLink).toBeUndefined();
+            expect(uiManager.isDriveFolder).toBeUndefined();
+            expect(uiManager.extractDriveFileId).toBeUndefined();
+            expect(uiManager.unlockResource).toBeUndefined();
+            expect(uiManager.unlockAndNavigate).toBeUndefined();
+            expect(uiManager.openMaterial).toBeUndefined();
         });
     });
 });

@@ -128,7 +128,7 @@ class ChatComponent {
             return;
         }
         if (toggleHost) {
-            toggleHost.innerHTML = '<img src="/assets/hubi.png" alt="" class="chatbot-toggle-avatar">';
+            toggleHost.innerHTML = '<img src="/assets/hubifrente.png" alt="" class="chatbot-toggle-avatar">';
         }
         if (headerHost) {
             headerHost.innerHTML = '<img src="/assets/hubifrente.png" alt="" class="chatbot-header-avatar">';
@@ -506,17 +506,9 @@ class ChatComponent {
                     }
                 }
 
-                // 2. Manejo de Feedback (Ya existente)
+                // 2. Manejo de Feedback visual local
                 const feedbackBtn = e.target.closest('.feedback-btn');
                 if (feedbackBtn && !feedbackBtn.disabled) {
-                    const isHelpful = feedbackBtn.dataset.helpful === 'true';
-                    const parentMessage = feedbackBtn.closest('.message');
-                    const query = parentMessage.dataset.query;
-                    const response = parentMessage.dataset.response;
-                    const messageId = parentMessage.dataset.messageId;
-
-                    AnalyticsApiService.recordFeedback(query, response, isHelpful, messageId);
-
                     const feedbackContainer = feedbackBtn.closest('.feedback-container');
                     const feedbackBtns = feedbackContainer.querySelectorAll('.feedback-btn');
                     feedbackBtns.forEach(btn => btn.remove());
@@ -540,37 +532,34 @@ class ChatComponent {
                     return;
                 }
 
-                // 1.5 ✅ NUEVO: Manejo de Guardar como Nota
+                // 1.5 Manejo de Guardar como Nota
                 const saveNoteBtn = e.target.closest('.save-note-btn');
                 if (saveNoteBtn && !saveNoteBtn.disabled) {
                     e.preventDefault();
                     const parentMessage = saveNoteBtn.closest('.message');
                     const responseText = parentMessage.dataset.response || parentMessage.textContent;
 
-                    // Obtener título del chat activo o generar uno
                     const activeConv = this.conversations?.find(c => c.id == this.activeConversationId);
                     const noteTitle = activeConv?.title || 'Nota del Chat';
 
-                    // Feedback visual inmediato
                     const icon = saveNoteBtn.querySelector('i');
                     saveNoteBtn.disabled = true;
                     icon.className = 'fas fa-bookmark';
                     icon.style.color = '#f59e0b';
 
-                    // Llamar al API
                     window.NetworkService.fetch(`${window.AppConfig.API_URL}/api/library/notes`, {
                         method: 'POST',
                         body: JSON.stringify({
                             title: noteTitle,
                             content: responseText,
-                            sourceType: 'chat',
-                            sourceConversationId: this.activeConversationId
+                            sourceType: 'chat'
                         })
                     }).then(res => {
                         if (res.ok) {
                             saveNoteBtn.title = '¡Guardado!';
-                            // Actualizar biblioteca si está abierta
-                            if (window.libraryService) window.libraryService.loadFullLibrary();
+                            if (window.libraryService && typeof window.libraryService.loadNotes === 'function') {
+                                window.libraryService.loadNotes();
+                            }
                         } else {
                             icon.className = 'far fa-bookmark';
                             icon.style.color = '';
@@ -674,14 +663,8 @@ class ChatComponent {
     closeChat() {
         if (!this.isOpen) return;
 
-        // ✅ REFACTORIZACIÓN: Cierre silencioso del chat (NO re-renderiza BIBLIOTECA).
-        // Problema anterior: history.back() disparaba 'popstate', y search.js al
-        // recibir el popstate con el estado PREVIO (ej. { view: 'home' }) lo
-        // interpretaba como navegación legítima y re-renderizaba toda la vista.
-        //
-        // Solución: replaceState() sobreescribe la entrada actual del historial
-        // SIN disparar 'popstate'. El chat se cierra visualmente y el historial
-        // queda limpio como si el pushState del chat nunca existió.
+        // Cierre silencioso del chat mediante replaceState() para restaurar la entrada
+        // previa del historial sin disparar 'popstate' ni re-renderizar la vista actual.
         const currentState = window.history.state;
         if (currentState && currentState.chatbotOpen) {
             // Restaurar el estado de navegación previo silenciosamente

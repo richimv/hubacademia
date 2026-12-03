@@ -17,7 +17,7 @@
         if (header.querySelector('.workspace-nav, .workspace-return')) return;
         const scope = document.createElement('span');
         scope.className = 'workspace-scope';
-        scope.textContent = ({ simulator: 'Simuladores', quiz: 'Sesión de examen', repaso: 'Flashcards', notes: 'Mis Notas', flashcards: 'Flashcards', library: 'Boletín IA', profile: 'Mi cuenta', admin: 'Gestión', dashboard: 'Analítica', resource: 'Lectura' })[page] || 'Estudio';
+        scope.textContent = ({ simulator: 'Simuladores', quiz: 'Sesión de examen', repaso: 'Flashcards', notes: 'Mis Notas', flashcards: 'Flashcards', library: 'Boletín IA', profile: 'Mi cuenta', admin: 'Gestión' })[page] || 'Estudio';
         header.querySelector('.header-start')?.append(scope);
         if (focusedStudy) {
             // Move the original control: its pause/exit handler remains the owner.
@@ -52,7 +52,7 @@
         });
         header.insertBefore(navigation, header.querySelector('.header-nav'));
         function markCurrent() {
-            const active = page === 'notes' ? 'notes' : (page === 'resource' ? 'library' : page);
+            const active = page === 'notes' ? 'notes' : page;
             navigation.querySelectorAll('a').forEach((link) => {
                 if (link.dataset.workspaceLink === active) link.setAttribute('aria-current', 'page');
                 else link.removeAttribute('aria-current');

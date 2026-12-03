@@ -3,6 +3,265 @@
    Clean, calm, dual-theme (Dark Obsidian & Light Slate) workspace design.
    ========================================================================== */
 
+/* --- Explorer Sidebar & Deck Tree Mechanics --- */
+.explorer-container {
+    display: grid;
+    grid-template-columns: 280px minmax(0, 1fr);
+    gap: 2rem;
+    align-items: start;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 100%;
+    transition: grid-template-columns 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.explorer-container.sidebar-collapsed {
+    grid-template-columns: 68px minmax(0, 1fr);
+}
+#deck-content-area,
+#community-view {
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+.explorer-sidebar {
+    background: var(--bg-secondary);
+    border-radius: 6px;
+    padding: 1.25rem 1rem;
+    height: calc(100vh - 140px);
+    overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-color) transparent;
+}
+.explorer-sidebar-header {
+    margin-bottom: 1.25rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0 0.2rem;
+}
+.explorer-sidebar-title {
+    font-size: 0.85rem;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    letter-spacing: 1px;
+    font-weight: 700;
+    margin: 0;
+    white-space: nowrap;
+}
+.explorer-sidebar-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+.explorer-action-btn {
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    color: var(--text-main);
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    font-size: 0.85rem;
+    transition: all 0.2s ease;
+}
+.explorer-action-btn:hover {
+    background: var(--surface-hover);
+    color: var(--primary);
+    border-color: var(--border-hover);
+}
+@media (min-width: 769px) {
+    .explorer-sidebar.is-collapsed {
+        width: 68px !important;
+        padding: 1.25rem 0.4rem;
+    }
+    .explorer-sidebar.is-collapsed .explorer-sidebar-title {
+        display: none;
+    }
+    .explorer-sidebar.is-collapsed .explorer-sidebar-header {
+        margin-bottom: 0;
+        justify-content: center;
+    }
+    .explorer-sidebar.is-collapsed .explorer-sidebar-actions {
+        flex-direction: column;
+        gap: 0.75rem;
+        width: 100%;
+        align-items: center;
+        justify-content: center;
+    }
+    .explorer-sidebar.is-collapsed #btn-toggle-explorer {
+        order: -1;
+    }
+    .explorer-sidebar.is-collapsed .explorer-action-btn#btn-explorer-create {
+        display: inline-flex !important;
+        order: 1;
+    }
+    .explorer-sidebar.is-collapsed #deck-tree {
+        display: none !important;
+    }
+}
+@media (max-width: 768px) {
+    .explorer-container {
+        grid-template-columns: minmax(0, 1fr) !important;
+        padding-right: 0;
+        width: 100%;
+        max-width: 100%;
+    }
+    .explorer-container.sidebar-collapsed {
+        grid-template-columns: minmax(0, 1fr) !important;
+    }
+    .explorer-sidebar {
+        height: auto;
+        max-height: 400px;
+        margin-bottom: 1.5rem;
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+        padding: 1rem;
+    }
+    .explorer-sidebar-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 0.75rem;
+    }
+    .explorer-sidebar.is-collapsed {
+        width: 100% !important;
+        padding: 0.75rem 1rem !important;
+        height: auto !important;
+        max-height: max-content !important;
+        overflow: hidden !important;
+        margin-bottom: 1.5rem;
+    }
+    .explorer-sidebar.is-collapsed .explorer-sidebar-header {
+        margin-bottom: 0 !important;
+        display: flex !important;
+        flex-direction: row !important;
+        justify-content: space-between !important;
+        align-items: center !important;
+        width: 100% !important;
+    }
+    .explorer-sidebar.is-collapsed .explorer-sidebar-title {
+        display: block !important;
+        margin: 0 !important;
+        font-size: 0.85rem !important;
+        color: #94a3b8 !important;
+        letter-spacing: 1px !important;
+        line-height: 1.2 !important;
+    }
+    .explorer-sidebar.is-collapsed .explorer-sidebar-actions {
+        display: flex !important;
+        flex-direction: row !important;
+        align-items: center !important;
+        gap: 0.5rem !important;
+        width: auto !important;
+    }
+    .explorer-sidebar.is-collapsed .explorer-action-btn {
+        display: inline-flex !important;
+    }
+    .explorer-sidebar.is-collapsed #deck-tree {
+        display: none !important;
+    }
+    .explorer-toggle-btn .fa-chevron-left::before {
+        content: "\f077" !important;
+    }
+    .explorer-sidebar.is-collapsed .explorer-toggle-btn .fa-chevron-right::before,
+    .explorer-sidebar.is-collapsed .explorer-toggle-btn .fa-chevron-down::before {
+        content: "\f078" !important;
+    }
+    .decks-grid {
+        grid-template-columns: 1fr !important;
+    }
+}
+.tree-node {
+    margin-bottom: 2px;
+    width: 100%;
+    min-width: 0;
+}
+.tree-content {
+    display: flex;
+    align-items: center;
+    padding: 8px 12px;
+    border-radius: 8px;
+    cursor: pointer;
+    color: var(--text-secondary);
+    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    position: relative;
+    min-width: 0;
+    border: 1px solid transparent;
+}
+.tree-content .tree-label,
+.tree-content .tree-label span {
+    color: inherit;
+    font-weight: 500;
+}
+.tree-content:hover {
+    background: var(--surface-hover) !important;
+    color: var(--text-main) !important;
+    border-color: var(--border-color);
+}
+.tree-content:hover .tree-label,
+.tree-content:hover .tree-label span {
+    color: var(--text-main) !important;
+}
+.tree-content.active {
+    background: var(--surface-hover);
+    border-color: var(--border-color);
+    color: var(--text-main);
+    font-weight: 600;
+}
+.tree-content.active .tree-label,
+.tree-content.active .tree-label span {
+    color: var(--text-main);
+    font-weight: 600;
+}
+.tree-content.active::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 15%;
+    height: 70%;
+    width: 3px;
+    background: var(--primary);
+    border-radius: 0 4px 4px 0;
+}
+.tree-toggle {
+    width: 20px;
+    display: flex;
+    justify-content: center;
+    margin-right: 4px;
+    cursor: pointer;
+    color: var(--text-muted);
+    transition: color 0.2s;
+}
+.tree-toggle:hover {
+    color: var(--text-main);
+}
+.tree-add-btn {
+    margin-left: auto;
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    opacity: 0;
+    transition: opacity 0.2s, color 0.2s;
+    cursor: pointer;
+    padding: 4px;
+}
+.tree-content:hover .tree-add-btn {
+    opacity: 1;
+}
+.tree-add-btn:hover {
+    color: var(--accent-success);
+}
+.tree-children {
+    padding-left: 0;
+    margin-left: 0;
+    border-left: none;
+}
+
 .repaso-main-content {
     padding-bottom: 4rem;
 }

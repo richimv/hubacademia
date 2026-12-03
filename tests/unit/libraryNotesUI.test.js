@@ -85,7 +85,7 @@ describe('RepasoNotesUI Unit Tests', () => {
         };
 
         const instance = new RepasoNotesUI();
-        instance.service = { loadFullLibrary: jest.fn().mockResolvedValue({ notes: [] }), getLibraryData: () => ({ notes: [] }) };
+        instance.service = { loadNotes: jest.fn().mockResolvedValue([]), getLibraryData: () => ({ notes: [] }) };
 
         await instance.saveNote();
 
@@ -137,7 +137,7 @@ describe('RepasoNotesUI Unit Tests', () => {
         };
 
         const instance = new RepasoNotesUI();
-        instance.service = { loadFullLibrary: jest.fn().mockResolvedValue({ notes: [] }), getLibraryData: () => ({ notes: [] }) };
+        instance.service = { loadNotes: jest.fn().mockResolvedValue([]), getLibraryData: () => ({ notes: [] }) };
 
         await instance.deleteNote('note-123');
 
@@ -537,7 +537,7 @@ describe('RepasoNotesUI Unit Tests', () => {
 
         const instance = new RepasoNotesUI();
         instance.service = {
-            loadFullLibrary: jest.fn().mockResolvedValue({ notes: [] }),
+            loadNotes: jest.fn().mockResolvedValue([]),
             getLibraryData: () => ({
                 notes: [{
                     id: 'n-grammar',
@@ -577,5 +577,42 @@ describe('RepasoNotesUI Unit Tests', () => {
         expect(reRendered).toContain("<strong>'do'</strong>");
         expect(reRendered).toContain("<strong>'-s'</strong>");
         expect(reRendered).not.toContain('**');
+    });
+
+    test('LibraryService (Notes-only) carga notas desde GET /api/library/notes sin endpoints heredados', async () => {
+        const mockNotes = [
+            { id: 1, title: 'Nota CNEB', content: 'Resumen', source_type: 'quiz', color: '#2563eb' }
+        ];
+        const dispatchSpy = jest.fn();
+
+        global.localStorage = { getItem: jest.fn((k) => (k === 'authToken' ? 'jwt-123' : null)) };
+        global.window = {
+            AppConfig: { API_URL: 'http://test' },
+            NetworkService: {
+                fetch: jest.fn().mockResolvedValue({
+                    ok: true,
+                    json: jest.fn().mockResolvedValue(mockNotes)
+                })
+            },
+            dispatchEvent: dispatchSpy
+        };
+
+        const { LibraryService } = require('../../src/presentation/public/js/services/libraryService');
+        const svc = new LibraryService();
+
+        expect(svc.toggleItem).toBeUndefined();
+        expect(svc.loadFullLibrary).toBeUndefined();
+        expect(svc.isSaved).toBeUndefined();
+        expect(svc.isFavorite).toBeUndefined();
+
+        const loaded = await svc.loadNotes();
+        expect(global.window.NetworkService.fetch).toHaveBeenCalledWith(
+            'http://test/api/library/notes',
+            { cache: 'no-cache' }
+        );
+        expect(loaded).toEqual(mockNotes);
+        expect(svc.getNotes()).toEqual(mockNotes);
+        expect(svc.getLibraryData()).toEqual({ notes: mockNotes });
+        expect(dispatchSpy).toHaveBeenCalledTimes(1);
     });
 });

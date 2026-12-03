@@ -14,17 +14,20 @@ describe('SEO Architecture & Indexing Test Suite', () => {
         'terms.html'
     ];
 
-    const privateOrObsoletePages = [
+    const privatePages = [
         'notas.html',
         'login.html',
-        'course.html',
-        'resource.html',
         'admin.html',
-        'dashboard.html',
-        'deck-editor.html',
         'profile.html',
         'flashcards.html',
         'quiz.html'
+    ];
+
+    const retiredHtmlPages = [
+        'course.html',
+        'resource.html',
+        'dashboard.html',
+        'deck-editor.html'
     ];
 
     describe('1. Public Pages SEO Meta Tags & Schema Validation', () => {
@@ -87,13 +90,19 @@ describe('SEO Architecture & Indexing Test Suite', () => {
         });
     });
 
-    describe('2. Obsolete and Private Pages Noindex Enforcement', () => {
-        privateOrObsoletePages.forEach(page => {
+    describe('2. Private Pages Noindex Enforcement & Retired Pages Removal', () => {
+        privatePages.forEach(page => {
             test(`${page} MUST have noindex robots directive`, () => {
                 const filePath = path.join(publicDir, page);
                 expect(fs.existsSync(filePath)).toBe(true);
                 const content = fs.readFileSync(filePath, 'utf8');
                 expect(content).toMatch(/<meta\s+name="robots"\s+content="noindex/i);
+            });
+        });
+
+        retiredHtmlPages.forEach(page => {
+            test(`retired page ${page} MUST be deleted from public directory`, () => {
+                expect(fs.existsSync(path.join(publicDir, page))).toBe(false);
             });
         });
     });
@@ -105,18 +114,18 @@ describe('SEO Architecture & Indexing Test Suite', () => {
             const content = fs.readFileSync(robotsPath, 'utf8');
 
             expect(content).toMatch(/Disallow:\s*\/admin/);
-            expect(content).toMatch(/Disallow:\s*\/dashboard/);
+            expect(content).not.toMatch(/Disallow:\s*\/dashboard/);
             expect(content).toMatch(/Disallow:\s*\/api\//);
             expect(content).toMatch(/Sitemap:\s*https:\/\/www\.hubacademia\.com\/sitemap\.xml/);
 
             // Routes carrying noindex or 301 redirects must remain crawlable so Googlebot reads the directive
-            ['/quiz', '/profile', '/notas', '/login', '/simulators', '/course', '/resource', '/flashcards', '/deck-editor']
+            ['/quiz', '/profile', '/notas', '/login', '/simulators', '/flashcards', '/deck-editor']
                 .forEach(route => {
                     expect(content).not.toMatch(new RegExp(`^Disallow:\\s*${route}\\b`, 'm'));
                 });
         });
 
-        test('vercel.json sends X-Robots-Tag noindex on private/obsolete routes and 301 redirects retired routes', () => {
+        test('vercel.json sends X-Robots-Tag noindex on active private routes and 301 redirects retired routes', () => {
             const vercelPath = path.join(__dirname, '../../vercel.json');
             const vercelConfig = JSON.parse(fs.readFileSync(vercelPath, 'utf8'));
 
@@ -125,7 +134,7 @@ describe('SEO Architecture & Indexing Test Suite', () => {
                 .map(rule => rule.source)
                 .join(' ');
             expect(noindexSources.length).toBeGreaterThan(0);
-            ['admin', 'dashboard', 'login', 'course', 'resource', 'deck-editor', 'profile', 'flashcards', 'quiz', 'notas']
+            ['admin', 'login', 'profile', 'flashcards', 'quiz', 'notas']
                 .forEach(segment => {
                     expect(noindexSources).toContain(segment);
                 });

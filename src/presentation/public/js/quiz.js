@@ -1250,12 +1250,6 @@ async function fetchNextBatch() {
 function renderQuestion() {
     cancelCurrentScroll();
     window.scrollTo({ top: 0, behavior: 'instant' });
-    if (window.currentQuizAudio) {
-        try {
-            window.currentQuizAudio.pause();
-        } catch (e) {}
-        window.currentQuizAudio = null;
-    }
 
     // Check if we are done
     if (state.currentQuestionIndex >= state.maxQuestions) {
@@ -2258,8 +2252,8 @@ function initLightbox() {
     const reviewFeed = document.getElementById('reviewFeed');
     if (reviewFeed) {
         reviewFeed.addEventListener('click', (e) => {
-            // Ignorar clicks en botones, controles interactivos o avatares de acción (Tutor IA, audio, etc.)
-            if (e.target.closest('button, .btn-review-tutor-trigger, .quiz-audio-btn, a, .no-lightbox')) {
+            // Ignorar clicks en botones, controles interactivos o enlaces de acción (Tutor IA, etc.)
+            if (e.target.closest('button, .btn-review-tutor-trigger, a, .no-lightbox')) {
                 return;
             }
 

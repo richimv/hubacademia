@@ -348,4 +348,39 @@ describe('Quiz Modals Flow & Anti-Repetition Lifecycle Verification', () => {
             );
         });
     });
+
+    describe('4. QuizReviewRenderer (extracted from components.js)', () => {
+        it('getQuestionExplanation treats blank HTML markup as empty and preserves real text/media', () => {
+            const { getQuestionExplanation } = require('../../src/presentation/public/js/ui/quizReviewRenderer');
+            expect(getQuestionExplanation({ explanation: '<p>&nbsp;  </p>' }).hasContent).toBe(false);
+            expect(getQuestionExplanation({ explanation: '<p>Sustento clínico real</p>' }).hasContent).toBe(true);
+            expect(getQuestionExplanation({ explanation: '', explanation_image_url: '/img/exp.png' }).hasContent).toBe(true);
+        });
+
+        it('createReviewCardHTML renders review card, options, case scenario, and Hubi tutor trigger', () => {
+            setupQuizModalDom({ search: '?context=EDUCACION', isAuthenticated: true });
+            const { createReviewCardHTML } = require('../../src/presentation/public/js/ui/quizReviewRenderer');
+            const html = createReviewCardHTML({
+                index: 0,
+                career: 'EBR - Primaria',
+                isDemo: false,
+                answer: { userAnswer: 1 },
+                question: {
+                    question_text: 'Pregunta de prueba',
+                    options: ['Opción A', 'Opción B'],
+                    correct_option_index: 0,
+                    explanation: 'Explicación oficial',
+                    case_description: 'Casuística del aula'
+                }
+            });
+
+            expect(html).toContain('review-card');
+            expect(html).toContain('Casuística Anidada');
+            expect(html).toContain('r-correct');
+            expect(html).toContain('r-wrong');
+            expect(html).toContain('Explicación oficial');
+            expect(html).toContain('/assets/hubifrente.png');
+            expect(html).toContain('openTutorForReviewQuestion(0)');
+        });
+    });
 });
