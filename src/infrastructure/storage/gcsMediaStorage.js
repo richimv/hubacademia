@@ -1,12 +1,12 @@
 const { Storage } = require('@google-cloud/storage');
 const path = require('path');
-const { resolveGoogleAuthOptions } = require('../config/googleCredentials');
+const { resolveStorageAuthOptions } = require('../config/googleCredentials');
 
 let storageInstance = null;
 
 function getStorageInstance() {
     if (!storageInstance) {
-        storageInstance = new Storage(resolveGoogleAuthOptions('GcsMediaStorage'));
+        storageInstance = new Storage(resolveStorageAuthOptions('GcsMediaStorage'));
     }
     return storageInstance;
 }

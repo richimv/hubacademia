@@ -119,8 +119,8 @@ function validateDiagnosticStats(stats) {
 /**
  * Valida nombres de tabla y columnas en la exportación a CSV contra una lista blanca (White-list).
  */
-const ALLOWED_EXPORT_TABLES = ['search_history', 'courses', 'resources'];
-const ALLOWED_EXPORT_COLUMNS = ['query, created_at', 'id, name', 'id, title', '*'];
+const ALLOWED_EXPORT_TABLES = ['resources', 'question_bank', 'case_scenarios'];
+const ALLOWED_EXPORT_COLUMNS = ['id, title', 'id, topic', '*'];
 
 function validateCSVExportParams(tableName, columns = '*') {
     if (!ALLOWED_EXPORT_TABLES.includes(tableName)) {

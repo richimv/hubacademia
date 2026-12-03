@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -5,6 +6,7 @@ const { JWT } = require('google-auth-library');
 const { Storage } = require('@google-cloud/storage');
 const {
     resolveGoogleAuthOptions,
+    resolveStorageAuthOptions,
     parseInlineServiceAccount
 } = require('../../src/infrastructure/config/googleCredentials');
 const { resolvePublicBaseUrl } = require('../../src/infrastructure/config/publicUrl');
@@ -96,6 +98,9 @@ describe('Fase 1: Vercel Serverless Architecture & Zero-Warning Infra Verificati
         const ciYml = fs.readFileSync(path.join(rootDir, '.github/workflows/ci.yml'), 'utf8');
         expect(ciYml).not.toContain('setup-python');
         expect(ciYml).not.toContain('ml_service');
+
+        const vertexAiConfig = fs.readFileSync(path.join(rootDir, 'src/infrastructure/config/vertexAiConfig.js'), 'utf8');
+        expect(vertexAiConfig).not.toContain('@google-cloud/vertexai');
     });
 
     test('server.js serves only active pages, redirects /deck-editor to /repaso, and removes fondo_simulador.png', () => {
@@ -176,6 +181,74 @@ describe('Fase 1: Vercel Serverless Architecture & Zero-Warning Infra Verificati
         const base64Payload = Buffer.from(JSON.stringify(fakeSa), 'utf8').toString('base64');
         const b64Opts = parseInlineServiceAccount(base64Payload, 'UnitTestBase64');
         expect(b64Opts.credentials.client_email).toBe(fakeSa.client_email);
+    });
+
+    test('resolveStorageAuthOptions signs GCS V4 URLs locally with RSA and zero warnings (inline & key file)', async () => {
+        const { privateKey } = crypto.generateKeyPairSync('rsa', {
+            modulusLength: 2048,
+            privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+            publicKeyEncoding: { type: 'spki', format: 'pem' }
+        });
+
+        const fakeSa = {
+            type: 'service_account',
+            project_id: 'hub-storage-sign-test',
+            client_email: 'gcs-signer@hub-storage-sign-test.iam.gserviceaccount.com',
+            private_key: privateKey
+        };
+
+        const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+        const emitWarningSpy = jest.spyOn(process, 'emitWarning').mockImplementation(() => {});
+
+        process.env.GOOGLE_SERVICE_ACCOUNT_JSON = JSON.stringify(fakeSa);
+        delete process.env.GOOGLE_CREDENTIALS_JSON;
+        delete process.env.GOOGLE_APPLICATION_CREDENTIALS;
+
+        const storageOpts = resolveStorageAuthOptions('UnitTestSignedUrl');
+        expect(storageOpts.projectId).toBe('hub-storage-sign-test');
+        expect(storageOpts.keyFilename).toBeUndefined();
+        expect(storageOpts.credentials).toBeUndefined();
+        expect(storageOpts.authClient).toBeDefined();
+
+        const storage = new Storage(storageOpts);
+        const [signedUrl] = await storage
+            .bucket('test-bucket')
+            .file('cases/sample.webp')
+            .getSignedUrl({
+                version: 'v4',
+                action: 'read',
+                expires: Date.now() + 60 * 1000
+            });
+
+        expect(signedUrl).toMatch(/^https:\/\/storage\.googleapis\.com\/test-bucket\/cases\/sample\.webp\?/);
+        expect(signedUrl).toContain('X-Goog-Algorithm=GOOG4-RSA-SHA256');
+        expect(signedUrl).toContain('X-Goog-Signature=');
+        expect(warnSpy).not.toHaveBeenCalled();
+        expect(emitWarningSpy).not.toHaveBeenCalled();
+
+        // Also verify file-based key resolution signs locally with 0 warnings
+        delete process.env.GOOGLE_SERVICE_ACCOUNT_JSON;
+        const tmpKeyFile = path.join(os.tmpdir(), `hub-sa-sign-${Date.now()}.json`);
+        fs.writeFileSync(tmpKeyFile, JSON.stringify(fakeSa), 'utf8');
+        try {
+            process.env.GOOGLE_APPLICATION_CREDENTIALS = tmpKeyFile;
+            const fileStorageOpts = resolveStorageAuthOptions('UnitTestSignedUrlFile');
+            const fileStorage = new Storage(fileStorageOpts);
+            const [fileSignedUrl] = await fileStorage
+                .bucket('test-bucket')
+                .file('recursos/thumb.webp')
+                .getSignedUrl({
+                    version: 'v4',
+                    action: 'read',
+                    expires: Date.now() + 60 * 1000
+                });
+
+            expect(fileSignedUrl).toContain('X-Goog-Signature=');
+            expect(warnSpy).not.toHaveBeenCalled();
+            expect(emitWarningSpy).not.toHaveBeenCalled();
+        } finally {
+            if (fs.existsSync(tmpKeyFile)) fs.unlinkSync(tmpKeyFile);
+        }
     });
 
     test('gcsMediaStorage initializes Storage lazily with zero startup instantiation or warnings', () => {

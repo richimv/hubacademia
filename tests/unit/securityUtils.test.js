@@ -69,13 +69,15 @@ describe('Security Utils - Input Sanitization and Validation', () => {
 
     describe('validateCSVExportParams', () => {
         it('should return true for allowed tables and columns', () => {
-            expect(securityUtils.validateCSVExportParams('search_history', 'query, created_at')).toBe(true);
-            expect(securityUtils.validateCSVExportParams('courses', 'id, name')).toBe(true);
+            expect(securityUtils.validateCSVExportParams('resources', 'id, title')).toBe(true);
+            expect(securityUtils.validateCSVExportParams('question_bank', 'id, topic')).toBe(true);
         });
 
-        it('should throw error for unauthorized tables or columns', () => {
+        it('should throw error for unauthorized or retired tables and columns', () => {
             expect(() => securityUtils.validateCSVExportParams('users', '*')).toThrow('Unauthorized export table');
-            expect(() => securityUtils.validateCSVExportParams('courses', 'id, name, password_hash')).toThrow('Unauthorized export columns');
+            expect(() => securityUtils.validateCSVExportParams('courses', 'id, name')).toThrow('Unauthorized export table');
+            expect(() => securityUtils.validateCSVExportParams('search_history', 'query, created_at')).toThrow('Unauthorized export table');
+            expect(() => securityUtils.validateCSVExportParams('resources', 'id, title, password_hash')).toThrow('Unauthorized export columns');
         });
     });
 

@@ -5,6 +5,21 @@ const { JWT } = require('google-auth-library');
 const LOCAL_KEY_PATH = path.resolve(__dirname, '../../../service-account-key.json');
 const DEFAULT_GOOGLE_CLOUD_SCOPES = ['https://www.googleapis.com/auth/cloud-platform'];
 
+let cachedStorageAuthLib = null;
+
+function getStorageAuthLibrary() {
+    if (!cachedStorageAuthLib) {
+        try {
+            const storagePkgDir = path.dirname(require.resolve('@google-cloud/storage'));
+            const storageAuthLibPath = require.resolve('google-auth-library', { paths: [storagePkgDir] });
+            cachedStorageAuthLib = require(storageAuthLibPath);
+        } catch (_) {
+            cachedStorageAuthLib = require('google-auth-library');
+        }
+    }
+    return cachedStorageAuthLib;
+}
+
 function isLocalRuntime() {
     if (process.env.VERCEL || process.env.VERCEL_ENV) return false;
     return !process.env.NODE_ENV || ['development', 'test'].includes(process.env.NODE_ENV);
@@ -56,8 +71,7 @@ function parseInlineServiceAccount(rawValue, serviceName = 'GoogleCloud') {
 
 /**
  * Convierte credenciales parseadas en `{ authClient: JWT, projectId }` compatible con
- * `@google-cloud/storage` v8 (`google-auth-library@11`), `@google/genai` y `GoogleAuth`
- * sin emitir warnings de deprecación por `keyFilename` ni `credentials`.
+ * `@google/genai` y `GoogleAuth` (raíz) sin emitir warnings de deprecación.
  */
 function toAuthClientOptions(parsedOptions) {
     if (!parsedOptions || !parsedOptions.credentials) {
@@ -83,6 +97,42 @@ function toAuthClientOptions(parsedOptions) {
         options.projectId = projectId;
     }
     return options;
+}
+
+/**
+ * Convierte credenciales parseadas en `{ authClient: StorageGoogleAuth, projectId }`
+ * usando la instancia exacta de `google-auth-library` (v11+) anidada en `@google-cloud/storage` v8.
+ * Habilita firmado RSA local V4 (`file.getSignedUrl()`) y `getCredentials()` con 0 warnings.
+ */
+function toStorageAuthClientOptions(parsedOptions) {
+    if (!parsedOptions || !parsedOptions.credentials) {
+        return parsedOptions || {};
+    }
+
+    const { credentials, projectId } = parsedOptions;
+    if (credentials.client_email && credentials.private_key) {
+        const { GoogleAuth: StorageGoogleAuth, JWT: StorageJWT } = getStorageAuthLibrary();
+        const jwt = new StorageJWT({
+            email: credentials.client_email,
+            key: credentials.private_key,
+            scopes: DEFAULT_GOOGLE_CLOUD_SCOPES
+        });
+        const ga = new StorageGoogleAuth({
+            authClient: jwt,
+            ...(projectId ? { projectId } : {})
+        });
+        // Asignación posterior al constructor: evita deprecation warning y provee
+        // credenciales locales para firmado RSA V4 sin consultar GCE metadata.
+        ga.jsonContent = credentials;
+
+        const options = { authClient: ga };
+        if (projectId) {
+            options.projectId = projectId;
+        }
+        return options;
+    }
+
+    return toAuthClientOptions(parsedOptions);
 }
 
 /**
@@ -121,16 +171,9 @@ function loadCredentialsFromFile(filePath, serviceName = 'GoogleCloud') {
 }
 
 /**
- * Resuelve credenciales de Google Cloud de forma compatible con:
- * 1. Vercel Serverless (GOOGLE_SERVICE_ACCOUNT_JSON / GOOGLE_CREDENTIALS_JSON / GOOGLE_CREDENTIALS_BASE64)
- * 2. Ruta de archivo explícita válida (GOOGLE_APPLICATION_CREDENTIALS) parseada en memoria
- * 3. Archivo local de desarrollo (service-account-key.json) parseado en memoria
- * 4. Application Default Credentials (ADC)
- *
- * Retorna `{ authClient, projectId }` (JWT) sin pasar `keyFilename` ni `credentials`
- * deprecados en google-auth-library v11+ / @google-cloud/storage v8+.
+ * Resuelve el DTO crudo `{ credentials, projectId }` desde variables de entorno o disco.
  */
-function resolveGoogleAuthOptions(serviceName = 'GoogleCloud') {
+function resolveRawCredentials(serviceName = 'GoogleCloud') {
     const inlineRaw =
         process.env.GOOGLE_SERVICE_ACCOUNT_JSON ||
         process.env.GOOGLE_CREDENTIALS_JSON ||
@@ -143,7 +186,7 @@ function resolveGoogleAuthOptions(serviceName = 'GoogleCloud') {
         if (process.env.GOOGLE_APPLICATION_CREDENTIALS && !fs.existsSync(process.env.GOOGLE_APPLICATION_CREDENTIALS)) {
             delete process.env.GOOGLE_APPLICATION_CREDENTIALS;
         }
-        return toAuthClientOptions(inlineOptions);
+        return inlineOptions;
     }
 
     const configuredPath = String(process.env.GOOGLE_APPLICATION_CREDENTIALS || '').trim();
@@ -152,13 +195,11 @@ function resolveGoogleAuthOptions(serviceName = 'GoogleCloud') {
         if (configuredPath.startsWith('{')) {
             const embeddedOptions = parseInlineServiceAccount(configuredPath, serviceName);
             delete process.env.GOOGLE_APPLICATION_CREDENTIALS;
-            if (embeddedOptions) return toAuthClientOptions(embeddedOptions);
+            if (embeddedOptions) return embeddedOptions;
         }
 
         if (fs.existsSync(configuredPath)) {
-            const fileOptions = loadCredentialsFromFile(configuredPath, serviceName);
-            if (fileOptions) return toAuthClientOptions(fileOptions);
-            return {};
+            return loadCredentialsFromFile(configuredPath, serviceName);
         }
 
         console.warn(`⚠️ [${serviceName}] GOOGLE_APPLICATION_CREDENTIALS apunta a una ruta inexistente; se usará ADC.`);
@@ -166,17 +207,40 @@ function resolveGoogleAuthOptions(serviceName = 'GoogleCloud') {
     }
 
     if (isLocalRuntime() && fs.existsSync(LOCAL_KEY_PATH)) {
-        const localOptions = loadCredentialsFromFile(LOCAL_KEY_PATH, serviceName);
-        if (localOptions) return toAuthClientOptions(localOptions);
+        return loadCredentialsFromFile(LOCAL_KEY_PATH, serviceName);
     }
 
-    return {};
+    return null;
+}
+
+/**
+ * Resuelve credenciales de Google Cloud para `@google/genai` y `GoogleAuth` (raíz):
+ * 1. Vercel Serverless (GOOGLE_SERVICE_ACCOUNT_JSON / GOOGLE_CREDENTIALS_JSON / GOOGLE_CREDENTIALS_BASE64)
+ * 2. Ruta de archivo explícita válida (GOOGLE_APPLICATION_CREDENTIALS) parseada en memoria
+ * 3. Archivo local de desarrollo (service-account-key.json) parseado en memoria
+ * 4. Application Default Credentials (ADC)
+ */
+function resolveGoogleAuthOptions(serviceName = 'GoogleCloud') {
+    const rawOptions = resolveRawCredentials(serviceName);
+    return rawOptions ? toAuthClientOptions(rawOptions) : {};
+}
+
+/**
+ * Resuelve credenciales específicamente para `@google-cloud/storage` v8+ usando su propia
+ * instancia de `google-auth-library` (v11+), garantizando firmado RSA local (`getSignedUrl`)
+ * y cero warnings de deprecación o metadata lookup.
+ */
+function resolveStorageAuthOptions(serviceName = 'GoogleCloudStorage') {
+    const rawOptions = resolveRawCredentials(serviceName);
+    return rawOptions ? toStorageAuthClientOptions(rawOptions) : {};
 }
 
 module.exports = {
     resolveGoogleAuthOptions,
+    resolveStorageAuthOptions,
     parseInlineServiceAccount,
     loadCredentialsFromFile,
     toAuthClientOptions,
+    toStorageAuthClientOptions,
     isLocalRuntime
 };

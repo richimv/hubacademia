@@ -1,6 +1,6 @@
 /**
  * Gobernanza Centralizada de Modelos y Parámetros en Google Cloud Vertex AI
- * - Plataforma exclusiva: Google Enterprise AI (@google-cloud/vertexai).
+ * - Plataforma exclusiva: Google Enterprise AI (@google/genai en modo Vertex AI).
  * - Modelos y endpoint configurables; generación global separada de embeddings regionales.
  * - Higiene de parámetros (ACT-01): adopción exclusiva de thinking_level ("minimal" | "low" | "medium" | "high")
  *   y omisión estricta de parámetros de muestreo depreciados.
