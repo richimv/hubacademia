@@ -42,7 +42,7 @@ describe('Vertex AI model configuration, Sniper-RAG Eradication & Supabase Expli
         delete process.env.VERTEX_MODEL_FALLBACK;
         delete process.env.VERTEX_THINKING_LEVEL;
 
-        expect(getVertexCandidateModels()).toEqual(['gemini-3.5-flash-lite', 'gemini-3.8-flash']);
+        expect(getVertexCandidateModels()).toEqual(['gemini-3.5-flash-lite', 'gemini-3.6-flash']);
 
         const defaultConfig = buildVertexGenerationConfig({ maxOutputTokens: 2048, responseMimeType: 'application/json' });
         expect(defaultConfig).toEqual({
@@ -115,8 +115,13 @@ describe('Vertex AI model configuration, Sniper-RAG Eradication & Supabase Expli
         for (const rel of aiFiles) {
             const source = readProjectFile(rel);
             expect(source).not.toMatch(/generativelanguage\.googleapis\.com/i);
-            expect(source).not.toMatch(/thinking_budget/i);
+            expect(source).not.toMatch(/thinking_budget|thinkingBudget/i);
+            expect(source).not.toMatch(/\b(temperature|topP|top_p|top_k)\s*:/);
         }
+        const hubiGateway = readProjectFile('src/infrastructure/services/platformSupportGateway.js');
+        expect(hubiGateway).not.toMatch(/thinking_budget|thinkingBudget|\b(temperature|topP|top_p|topK|top_k)\s*:/);
+        expect(hubiGateway).toContain("thinkingLevel: 'minimal'");
+        expect(require('../../src/domain/services/tutorAiService').generateConversationTitle).toBeUndefined();
         for (const genaiFile of [
             'src/domain/services/tutorAiService.js',
             'src/domain/services/ragService.js',

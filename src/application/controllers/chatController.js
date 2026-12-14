@@ -17,7 +17,7 @@ class ChatController {
      */
     async processMessage(req, res) {
         try {
-            const { message, context, resourceContext = null } = req.body;
+            const { message, context } = req.body;
             let { conversationId } = req.body;
             const userId = req.user ? req.user.id : null;
 
@@ -124,7 +124,6 @@ ${message}`;
                     category: (context && context.deckCategory) || null,
                     userTier: req.userTier,
                     namespace: (finalSpecialization === 'medicine' || finalSpecialization === 'education') ? finalSpecialization : 'general',
-                    resourceContext,
                     context,
                     useRag: hasRAGAccess
                 });

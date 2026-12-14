@@ -50,7 +50,7 @@ Todas estas variables están limitadas a **Production**. No es necesario volver 
 | `GOOGLE_CLOUD_LOCATION` | `us-central1` para embeddings regionales |
 | `VERTEX_GENERATIVE_LOCATION` | `global` para generación Gemini |
 | `VERTEX_MODEL_PRIMARY` | `gemini-3.5-flash-lite` |
-| `VERTEX_MODEL_FALLBACK` | `gemini-3.8-flash` |
+| `VERTEX_MODEL_FALLBACK` | `gemini-3.6-flash` *(actualizado el 13 dic 2026; reemplazar en Vercel si sigue en `gemini-3.8-flash`)* |
 | `BACKEND_PUBLIC_URL` | `https://www.hubacademia.com` |
 | `FRONTEND_URL` | `https://www.hubacademia.com` |
 | `APP_URL` | `https://www.hubacademia.com` |

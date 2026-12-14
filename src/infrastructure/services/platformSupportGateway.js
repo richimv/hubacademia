@@ -13,7 +13,7 @@ async function generatePlatformSupportText({ systemInstruction, contents }) {
     if (!/^gemini-[a-z0-9.-]+$/.test(model)) throw providerError('INVALID_MODEL');
 
     const generationConfig = { maxOutputTokens: 512 };
-    if (/^gemini-3[.-]/.test(model)) generationConfig.thinkingConfig = { thinkingLevel: 'MINIMAL' };
+    if (/^gemini-3[.-]/.test(model)) generationConfig.thinkingConfig = { thinkingLevel: 'minimal' };
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), REQUEST_TIMEOUT_MS);
     try {

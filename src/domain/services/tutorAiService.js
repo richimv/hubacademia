@@ -272,11 +272,6 @@ class TutorAiService {
         throw (lastError || new Error('GoogleGenAI no está inicializado'));
     }
 
-    async _callModelResilient(contents, systemPrompt, options = {}) {
-        const payload = await this._callModelResilientWithMetadata(contents, systemPrompt, options);
-        return payload.text;
-    }
-
     /**
      * Maneja la conversación del usuario con el Tutor.
      * Optimizado: solo invoca extractSmartTerms() y Pinecone RAG cuando useRag === true en medicine/education.
@@ -294,16 +289,10 @@ class TutorAiService {
         try {
             if (!this._topicCache) this._topicCache = new Map();
 
-            const resourceContext = filters.resourceContext || null;
-            const plainResourceText = resourceContext?.content_html
-                ? resourceContext.content_html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
-                : '';
-            const isShortResource = Boolean(plainResourceText && plainResourceText.length > 0 && plainResourceText.length < 15000);
-
             const shouldRunRag = Boolean(
                 filters.useRag === true &&
                 specialization !== 'flashcard_tutor' &&
-                (['medicine', 'education'].includes(specialization) || (resourceContext && !isShortResource))
+                ['medicine', 'education'].includes(specialization)
             );
 
             let smartTopics = [];
@@ -334,35 +323,7 @@ class TutorAiService {
             let context = '';
             let retrievedRagData = null;
 
-            if (resourceContext) {
-                if (isShortResource) {
-                    context = `--- CONTEXTO OFICIAL DEL RECURSO: "${resourceContext.title}" ---\n${plainResourceText}\n\n[INSTRUCCIONES DE RESPUESTA]:\nResponde a la pregunta del usuario utilizando este material como tu base de verdad técnica primaria. Si la pregunta requiere profundizar o no está explícita aquí, usa tu experiencia clínica/pedagógica para dar una respuesta rica y veraz.`;
-                } else if (filters.useRag === true) {
-                    retrievedRagData = await RagService.searchContextSmart(
-                        `${resourceContext.title} ${mainSearchQuery}`,
-                        8,
-                        {
-                            mode: 'SEMANTIC',
-                            target,
-                            namespace,
-                            predefinedTerms: smartTopics
-                        }
-                    );
-                    context = (retrievedRagData && typeof retrievedRagData === 'object' && retrievedRagData.contextText !== undefined)
-                        ? retrievedRagData.contextText
-                        : (retrievedRagData ? String(retrievedRagData) : '');
-
-                    if (!context || context.trim() === '') {
-                        if (plainResourceText && plainResourceText.length > 0) {
-                            context = `--- CONTEXTO OFICIAL DEL RECURSO (Fragmento Contingencia): "${resourceContext.title}" ---\n${plainResourceText.substring(0, 20000)}\n\n[INSTRUCCIONES DE RESPUESTA]:\nResponde a la pregunta utilizando este fragmento del material como tu base primaria de verdad.`;
-                        } else {
-                            context = `[MODO ASISTENTE DE RECURSO - FALLBACK GENERATIVO EXPERTO]\nTema principal de estudio: "${resourceContext.title}".\nResponde directamente con una explicación experta y estructurada sobre el tema del título.`;
-                        }
-                    }
-                } else {
-                    context = `[MODO ASISTENTE DE RECURSO - FALLBACK GENERATIVO EXPERTO]\nTema principal de estudio: "${resourceContext.title}".\nResponde directamente con una explicación experta y estructurada sobre el tema del título.`;
-                }
-            } else if (shouldRunRag) {
+            if (shouldRunRag) {
                 retrievedRagData = await RagService.searchContextSmart(mainSearchQuery, 20, {
                     mode: 'SEMANTIC',
                     target,
@@ -614,37 +575,6 @@ class TutorAiService {
             .replace(/"\s*\}\s*$/i, '');
 
         return cleaned.trim();
-    }
-
-    async generateConversationTitle(userMessage, botResponse) {
-        try {
-            const prompt = `Analiza el primer intercambio de un chat y genera un título corto, elegante y descriptivo de máximo 5 palabras.
-            Usuario: ${userMessage}
-            IA: ${botResponse.substring(0, 150)}...
-            
-            Devuelve un JSON con el campo "titulo".`;
-
-            const contents = [{ role: 'user', parts: [{ text: prompt }] }];
-            const systemInstruction = 'Eres un experto en síntesis de contenido. Generas títulos para chats de medicina y educación.';
-            const rawText = await this._callModelResilient(contents, systemInstruction);
-
-            let parsed;
-            try {
-                parsed = JSON.parse(rawText);
-            } catch (e) {
-                const cleaned = rawText.replace(/```json\s*/gi, '').replace(/```\s*/gi, '').trim();
-                try {
-                    parsed = JSON.parse(cleaned);
-                } catch (e2) {
-                    parsed = { titulo: userMessage.substring(0, 30) };
-                }
-            }
-
-            return parsed.titulo || userMessage.substring(0, 30);
-        } catch (error) {
-            console.error('⚠️ Error generando título:', error.message);
-            return userMessage.substring(0, 30) + '...';
-        }
     }
 }
 

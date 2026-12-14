@@ -1,4 +1,10 @@
-# 🤖 Specs Técnicas: Chat Tutor IA (V6.2 - Gemini 3.1 Flash Lite & Pinecone)
+# 🤖 Specs Técnicas: Chat Tutor IA (V8.0 - Gemini 3.5 Flash-Lite / 3.6 Flash & Pinecone)
+
+## Higiene de Parámetros Gemini, Modelos Únicos y Limpieza de Código Muerto — 13 de diciembre de 2026
+
+- **Modelos únicos activos por defecto:** `vertexAiConfig.js` y `.env.example` fijan la cascada exclusivamente en `['gemini-3.5-flash-lite', 'gemini-3.6-flash']` (`VERTEX_MODEL_PRIMARY` / `VERTEX_MODEL_FALLBACK`), y Hubi (`platformSupportGateway.js`) usa `gemini-3.5-flash-lite`.
+- **Cumplimiento estricto del aviso de deprecación de Google:** Cero parámetros de muestreo depreciados (`temperature`, `top_p`/`topP`, `top_k`/`topK`) y cero `thinking_budget`/`thinkingBudget` en todos los servicios de IA; el razonamiento se controla exclusivamente mediante `thinkingConfig: { thinkingLevel }` (`minimal | low | medium | high`), con `thinkingLevel: 'minimal'` en `RagService.extractSmartTerms()` y `platformSupportGateway.js`.
+- **Limpieza de código muerto:** Se eliminaron `TutorAiService.generateConversationTitle()`, `_callModelResilient()`, la rama obsoleta `resourceContext` en `chatController.js` / `tutorAiService.js`, la constante sin uso `VERTEX_INTERACTIONS_API_ROADMAP` en `vertexAiConfig.js` y variables legacy (`PYTHON_DATABASE_URL`, `ML_SERVICE_TOKEN`, `INTERNAL_API_TOKEN`) en `.env.example`.
 
 ## Migración a `@google/genai`, Optimización RAG y Limpieza de 4 Capas — 3 de diciembre de 2026
 

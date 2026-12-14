@@ -26,15 +26,9 @@ const VERTEX_DURABLE_CACHE_POLICY = Object.freeze({
     }
 });
 
-const VERTEX_INTERACTIONS_API_ROADMAP = Object.freeze({
-    currentTransport: 'vertexai.generateContent',
-    targetTransport: 'vertexai.interactions',
-    requiresThoughtSignatureCirculation: true
-});
-
 function getVertexCandidateModels() {
     const primary = String(process.env.VERTEX_MODEL_PRIMARY || 'gemini-3.5-flash-lite').trim();
-    const fallback = String(process.env.VERTEX_MODEL_FALLBACK || 'gemini-3.8-flash').trim();
+    const fallback = String(process.env.VERTEX_MODEL_FALLBACK || 'gemini-3.6-flash').trim();
     return Array.from(new Set([primary, fallback].filter(Boolean)));
 }
 
@@ -116,7 +110,6 @@ function extractModelResponsePayload(result) {
 module.exports = {
     ALLOWED_THINKING_LEVELS,
     VERTEX_DURABLE_CACHE_POLICY,
-    VERTEX_INTERACTIONS_API_ROADMAP,
     getVertexCandidateModels,
     getVertexGenerativeEndpoint,
     normalizeThinkingLevel,
