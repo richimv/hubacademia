@@ -47,15 +47,13 @@ class NetworkService {
             headers
         };
 
-        // Detectar si es un endpoint que consume vidas para free/pending
+        // Detectar si es un endpoint que consume créditos mensuales (Tutor IA o Flashcards) para free/pending
         const isStudyEndpoint = url.includes('/cards/due') || url.includes('/flashcard/due') || (url.includes('/cards/') && url.includes('/study')) || url.includes('/study-public');
         const isDeckWriteEndpoint = (url.includes('/api/decks') || url.includes('/api/cards')) && (options.method === 'POST' || options.method === 'PUT') && !url.includes('/visibility') && !url.includes('/reorder') && !url.includes('/tree');
         const isDeckClone = url.includes('/clone') && (options.method === 'POST' || !options.method);
-        const isSimulatorStart = (url.includes('/api/medico/start') || url.includes('/api/docente/start')) && (options.method === 'POST' || !options.method);
         const isTutorOrAIChat = url.includes('/api/chat') && !(options.headers && (options.headers['X-General-Chat'] || options.headers['x-general-chat'])) && (options.method === 'POST' || !options.method);
-        const isDiagnostic = url.includes('/api/analytics/diagnostic') && options.method === 'POST';
 
-        const isConsumptionEndpoint = isStudyEndpoint || isDeckWriteEndpoint || isDeckClone || isSimulatorStart || isTutorOrAIChat || isDiagnostic;
+        const isConsumptionEndpoint = isStudyEndpoint || isDeckWriteEndpoint || isDeckClone || isTutorOrAIChat;
 
         let optimisticallyDecremented = false;
 
