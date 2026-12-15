@@ -135,22 +135,42 @@ describe('Profile Usage Rendering', () => {
         expect(mockContainer.innerHTML).toContain('Acceso Ilimitado de Administrador');
     });
 
-    test('renderUsageDetails debe renderizar creditos de vidas mensuales para usuario Plan Gratuito', () => {
+    test('renderUsageDetails debe renderizar simulacros diarios (X/5) y creditos IA y Flashcards (X/10) para Plan Gratuito', () => {
         const userFree = {
             subscriptionTier: 'free',
             subscriptionStatus: 'pending',
+            dailySimulatorUsage: 2,
             usageCount: 4,
             maxFreeLimit: 10
         };
 
         profileModule.renderUsageDetails(userFree);
-        expect(mockTitle.textContent).toContain('Vidas Mensuales');
+        expect(mockTitle.textContent).toBe('Cuotas del Plan Gratuito');
         expect(mockPlanTag.textContent).toBe('PLAN GRATUITO');
-        expect(mockContainer.innerHTML).toContain('Disponibles');
+        expect(mockContainer.innerHTML).toContain('Simulacros rápidos hoy');
+        expect(mockContainer.innerHTML).toContain('2 / 5');
+        expect(mockContainer.innerHTML).toContain('Disponibles: 3');
+        expect(mockContainer.innerHTML).toContain('Créditos IA y Flashcards');
         expect(mockContainer.innerHTML).toContain('6 / 10');
-        expect(mockSubtitle.textContent).toContain('30 días');
-        expect(mockContainer.innerHTML).toContain('Recarga cada 30 días');
+        expect(mockContainer.innerHTML).toContain('Mensual (30 días)');
         expect(mockContainer.innerHTML).toContain('Consumidos: 4');
+        expect(mockContainer.innerHTML).toContain('Disponibles: 6');
+    });
+
+    test('renderSubscriptionDetails muestra resumen conciso del nuevo modelo para Plan Gratuito', () => {
+        const subContainer = { innerHTML: '' };
+        global.document.getElementById.mockImplementation((id) => (
+            id === 'subscription-status-container' ? subContainer : null
+        ));
+
+        profileModule.renderSubscriptionDetails({
+            subscriptionTier: 'free',
+            subscriptionStatus: 'pending'
+        });
+
+        expect(subContainer.innerHTML).toContain('Hasta 5 simulacros rápidos (10 preg.) al día sin historial');
+        expect(subContainer.innerHTML).toContain('10 créditos/mes para Tutor IA y Flashcards');
+        expect(subContainer.innerHTML).toContain('/pricing');
     });
 
     test('getNextFreeRenewalInfo debe calcular fecha de renovacion cada 30 dias', () => {
@@ -170,20 +190,22 @@ describe('Profile Usage Rendering', () => {
         expect(defaultInfo.daysLeft).toBe(30);
     });
 
-    test('renderUsageDetails debe reflejar vidas bloqueadas (0 / 10) si la cuenta no esta verificada', () => {
+    test('renderUsageDetails debe reflejar cuotas bloqueadas (0 / 5 y 0 / 10) si la cuenta no esta verificada', () => {
         const userUnverified = {
             subscriptionTier: 'free',
             subscriptionStatus: 'pending',
+            dailySimulatorUsage: 0,
             usageCount: 0,
             maxFreeLimit: 10,
             emailVerified: false
         };
 
         profileModule.renderUsageDetails(userUnverified);
+        expect(mockContainer.innerHTML).toContain('0 / 5');
         expect(mockContainer.innerHTML).toContain('0 / 10');
         expect(mockContainer.innerHTML).toContain('Confirma tu correo');
         expect(mockContainer.innerHTML).toContain('data-tone="warning"');
-        expect(mockContainer.innerHTML).toContain('Bloqueadas: Confirma tu correo');
+        expect(mockContainer.innerHTML).toContain('Bloqueados: Confirma tu correo');
     });
 
     test('maskEmailForDisplay debe enmascarar correos manteniendo privacidad', () => {

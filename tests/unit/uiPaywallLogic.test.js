@@ -74,14 +74,13 @@ function createDomEnvironment(pathname = '/repaso') {
             countSpan.closest = jest.fn((sel) => (sel === '.usage-pill' ? pill : null));
             countSpan._pill = pill;
             byId.set('free-usage-count', countSpan);
-            byId.set('freemium-toast', createDomEl('freemium-toast'));
-            byId.set('freemium-toast-msg', createDomEl('freemium-toast-msg'));
+            byId.set('free-sim-usage-count', createDomEl('free-sim-usage-count'));
         }
         if (html.includes('id="paywall-modal"') && !byId.has('paywall-modal')) {
             const modal = createDomEl('paywall-modal');
             modal.innerHTML = html;
             byId.set('paywall-modal', modal);
-            for (const suffix of ['title', 'text', 'badge-text', 'badge-icon', 'btn', 'btn-text', 'secondary-btn', 'features']) {
+            for (const suffix of ['title', 'text', 'badge-text', 'badge-icon', 'btn', 'btn-text', 'btn-icon', 'secondary-btn', 'features']) {
                 const subId = `paywall-modal-${suffix}`;
                 if (!byId.has(subId)) byId.set(subId, createDomEl(subId));
             }
@@ -151,10 +150,45 @@ describe('UIManager Paywall, Freemium Status & Welcome Modal (Real Class)', () =
     });
 
     describe('validateFreemiumAction & showPaywallModal', () => {
-        test('blocks FREE user with 0 lives on Extraer Insights (diagnostic) and opens paywall modal', () => {
+        test('allows FREE user to run quick simulator up to 5/day even when monthly credits (usageCount) are exhausted', () => {
             global.window.sessionManager.getUser.mockReturnValue({
                 subscriptionTier: 'free',
+                subscriptionStatus: 'pending',
                 usageCount: 10,
+                maxFreeLimit: 10,
+                dailySimulatorUsage: 4
+            });
+
+            expect(uiManager.validateFreemiumAction(null, 'simulator')).toBe(true);
+            expect(uiManager.validateFreemiumAction('simulator')).toBe(true);
+            expect(uiManager.openModals.has('paywall-modal')).toBe(false);
+        });
+
+        test('blocks FREE user at 5/day quick simulator cap with simulator_daily modal', () => {
+            global.window.sessionManager.getUser.mockReturnValue({
+                subscriptionTier: 'free',
+                subscriptionStatus: 'pending',
+                usageCount: 0,
+                maxFreeLimit: 10,
+                dailySimulatorUsage: 5
+            });
+            const event = { preventDefault: jest.fn(), stopPropagation: jest.fn() };
+
+            expect(uiManager.validateFreemiumAction(event, 'simulator')).toBe(false);
+            expect(event.preventDefault).toHaveBeenCalled();
+            expect(uiManager.openModals.has('paywall-modal')).toBe(true);
+
+            const modalHtml = domEnv.byId.get('paywall-modal').innerHTML;
+            expect(modalHtml).toContain('Límite de 5 simulacros hoy');
+            expect(modalHtml).toContain('5 simulacros rápidos gratuitos de hoy');
+            expect(modalHtml).toContain('Ver pases de estudio');
+        });
+
+        test('blocks FREE user on diagnostic with diagnostic_locked modal regardless of monthly credits', () => {
+            global.window.sessionManager.getUser.mockReturnValue({
+                subscriptionTier: 'free',
+                subscriptionStatus: 'pending',
+                usageCount: 0,
                 maxFreeLimit: 10
             });
             const event = { preventDefault: jest.fn(), stopPropagation: jest.fn() };
@@ -165,12 +199,12 @@ describe('UIManager Paywall, Freemium Status & Welcome Modal (Real Class)', () =
             expect(event.preventDefault).toHaveBeenCalled();
             expect(uiManager.openModals.has('paywall-modal')).toBe(true);
             const modalHtml = domEnv.byId.get('paywall-modal').innerHTML;
-            expect(modalHtml).toContain('Desbloquea');
-            expect(modalHtml).toContain('Has consumido tus 10 vidas de prueba gratuitas');
-            expect(modalHtml).toContain('Ver Planes Premium');
+            expect(modalHtml).toContain('Diagnóstico cognitivo con pase activo');
+            expect(modalHtml).toContain('pase activo con historial guardado');
+            expect(modalHtml).toContain('Ver pases de estudio');
         });
 
-        test('allows FREE user with remaining lives (4/10 and last life 9/10, including numeric strings)', () => {
+        test('allows FREE user with remaining monthly credits (4/10 and last credit 9/10, including numeric strings) for chat/flashcards/clone', () => {
             for (const user of [
                 { subscriptionTier: 'free', usageCount: 4, maxFreeLimit: 10 },
                 { subscriptionTier: 'free', usageCount: 9, maxFreeLimit: 10 },
@@ -178,11 +212,13 @@ describe('UIManager Paywall, Freemium Status & Welcome Modal (Real Class)', () =
             ]) {
                 global.window.sessionManager.getUser.mockReturnValue(user);
                 expect(uiManager.validateFreemiumAction(null, 'flashcards')).toBe(true);
+                expect(uiManager.validateFreemiumAction(null, 'chat_standard')).toBe(true);
+                expect(uiManager.validateFreemiumAction(null, 'clone')).toBe(true);
                 expect(uiManager.openModals.has('paywall-modal')).toBe(false);
             }
         });
 
-        test('allows PENDING user with 1 life remaining and blocks PENDING/EXPIRED user with 0 lives', () => {
+        test('treats PENDING/EXPIRED users as FREE: allows 9/10 and blocks 10/10 with free_lives copy (not Basic copy)', () => {
             global.window.sessionManager.getUser.mockReturnValue({
                 subscriptionTier: 'basic',
                 subscriptionStatus: 'pending',
@@ -199,9 +235,12 @@ describe('UIManager Paywall, Freemium Status & Welcome Modal (Real Class)', () =
             });
             expect(uiManager.validateFreemiumAction(null, 'flashcards')).toBe(false);
             expect(uiManager.openModals.has('paywall-modal')).toBe(true);
+            const modalHtml = domEnv.byId.get('paywall-modal').innerHTML;
+            expect(modalHtml).toContain('Créditos de prueba agotados');
+            expect(modalHtml).toContain('Ver pases de estudio');
         });
 
-        test('blocks BASIC and ADVANCED users at daily AI limit on Quiz Tutor with tier-specific modal copy', () => {
+        test('blocks BASIC and ADVANCED users at daily AI limit on Quiz Tutor with crisp tier-specific modal copy', () => {
             global.window.sessionManager.getUser.mockReturnValue({
                 subscriptionTier: 'basic',
                 subscriptionStatus: 'active',
@@ -209,7 +248,7 @@ describe('UIManager Paywall, Freemium Status & Welcome Modal (Real Class)', () =
             });
             expect(uiManager.validateFreemiumAction(null, 'quiz_tutor')).toBe(false);
             let modalHtml = domEnv.byId.get('paywall-modal').innerHTML;
-            expect(modalHtml).toContain('Límite de Consultas');
+            expect(modalHtml).toContain('Límite diario del Tutor IA');
             expect(modalHtml).toContain('Mejorar a Avanzado');
 
             domEnv = createDomEnvironment('/repaso');
@@ -221,12 +260,11 @@ describe('UIManager Paywall, Freemium Status & Welcome Modal (Real Class)', () =
             });
             expect(uiManager.validateFreemiumAction(null, 'quiz_tutor')).toBe(false);
             modalHtml = domEnv.byId.get('paywall-modal').innerHTML;
-            expect(modalHtml).toContain('Meta Diaria');
-            expect(modalHtml).toContain('Has completado tus consultas diarias al Tutor IA');
-            expect(modalHtml).toContain('Volver al Inicio');
+            expect(modalHtml).toContain('Cuota diaria del Tutor IA completada');
+            expect(modalHtml).toContain('Entendido');
         });
 
-        test('blocks FREE user with 0 lives on Quiz Tutor', () => {
+        test('blocks FREE user with 0 monthly credits on Quiz Tutor', () => {
             global.window.sessionManager.getUser.mockReturnValue({
                 subscriptionTier: 'free',
                 usageCount: 10,
@@ -235,8 +273,39 @@ describe('UIManager Paywall, Freemium Status & Welcome Modal (Real Class)', () =
 
             expect(uiManager.validateFreemiumAction(null, 'quiz_tutor')).toBe(false);
             const modalHtml = domEnv.byId.get('paywall-modal').innerHTML;
-            expect(modalHtml).toContain('Prueba Gratuita');
-            expect(modalHtml).toContain('Has consumido tus 10 vidas de prueba gratuitas');
+            expect(modalHtml).toContain('Créditos de prueba agotados');
+            expect(modalHtml).toContain('10 créditos mensuales para Tutor IA y Flashcards');
+        });
+
+        test('centralizes crisp copy and /pricing CTA across all required reason keys', () => {
+            const reasonsForFree = [
+                ['simulator_daily', 'Límite de 5 simulacros hoy'],
+                ['simulator_mode', 'Modos Estudio y Simulacro Real'],
+                ['history_locked', 'Guarda tu historial y evolución'],
+                ['diagnostic_locked', 'Diagnóstico cognitivo con pase activo'],
+                ['free_lives', 'Créditos de prueba agotados'],
+                ['credits', 'Créditos de prueba agotados'],
+                ['chat_standard', 'Créditos de prueba agotados'],
+                ['chat_rag', 'Consultas RAG en Pase Avanzado'],
+                ['flashcards_image', 'Imágenes en flashcards'],
+                ['batch_import', 'Importación masiva desde Excel'],
+                ['daily_limit', 'Límite diario alcanzado']
+            ];
+
+            for (const [reason, expectedTitle] of reasonsForFree) {
+                const cfg = uiManager._resolvePaywallConfig(reason, 'free', null);
+                expect(cfg.title).toBe(expectedTitle);
+                expect(cfg.btnUrl).toBe('/pricing');
+                expect(cfg.message.length).toBeGreaterThan(20);
+            }
+
+            // Basic upgrades to Advanced; Advanced daily caps dismiss cleanly
+            expect(uiManager._resolvePaywallConfig('simulator_daily', 'basic').btnText).toBe('Mejorar a Avanzado');
+            expect(uiManager._resolvePaywallConfig('chat_rag', 'basic').btnText).toBe('Mejorar a Avanzado');
+            expect(uiManager._resolvePaywallConfig('batch_import', 'basic').btnText).toBe('Mejorar a Avanzado');
+            expect(uiManager._resolvePaywallConfig('daily_limit', 'advanced').btnUrl).toBeNull();
+            expect(uiManager._resolvePaywallConfig('simulator_daily', 'advanced').btnUrl).toBeNull();
+            expect(uiManager._resolvePaywallConfig('chat_rag', 'admin').btnUrl).toBeNull();
         });
     });
 
@@ -266,7 +335,7 @@ describe('UIManager Paywall, Freemium Status & Welcome Modal (Real Class)', () =
             uiManager.showLifeDecrementToast(0, 10);
             expect(paywallSpy).not.toHaveBeenCalled();
             expect(toastSpy).toHaveBeenCalledWith(
-                expect.stringContaining('Has consumido tu última vida de prueba mensual'),
+                expect.stringContaining('último crédito mensual de IA y Flashcards'),
                 'warning',
                 4000
             );
@@ -274,7 +343,7 @@ describe('UIManager Paywall, Freemium Status & Welcome Modal (Real Class)', () =
             uiManager.showLifeDecrementToast(1, 10);
             expect(paywallSpy).not.toHaveBeenCalled();
             expect(toastSpy).toHaveBeenCalledWith(
-                expect.stringContaining('solo 1/10 vidas de prueba'),
+                expect.stringContaining('1/10 créditos mensuales de IA y Flashcards'),
                 'warning',
                 3500
             );
@@ -307,12 +376,15 @@ describe('UIManager Paywall, Freemium Status & Welcome Modal (Real Class)', () =
                 subscriptionStatus: 'pending',
                 _isOptimistic: false,
                 usageCount: 2,
-                maxFreeLimit: 10
+                maxFreeLimit: 10,
+                dailySimulatorUsage: 3
             });
             expect(bar.hidden).toBe(false);
             expect(bar.classList.add).toHaveBeenCalledWith('visible');
             expect(domEnv.body.classList.add).toHaveBeenCalledWith('has-trial-mode');
             expect(domEnv.byId.get('free-usage-count').textContent).toBe('8/10');
+            expect(domEnv.byId.get('free-sim-usage-count').textContent).toBe('3/5');
+            expect(bar._labelSpan.textContent).toBe('IA y Flashcards');
         });
 
         test('checkAndShowWelcomeModal blocks paid users, study pages, optimistic users, and first-time registration; shows on real monthly renewal', () => {

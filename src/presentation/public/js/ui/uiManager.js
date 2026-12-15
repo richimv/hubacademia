@@ -770,19 +770,23 @@ class UIManager {
     }
 
     /**
-     * Valida límites para acciones (Simulador, Arena, o Asistente IA).
+     * Valida límites para acciones (Simulador, Tutor IA, Flashcards, Diagnóstico).
+     * Soporta validateFreemiumAction(event, actionType) y validateFreemiumAction(actionType).
      * Retorna FALSE si el usuario está bloqueado, TRUE si puede proceder.
      */
     validateFreemiumAction(event, type = 'arena') {
+        if (typeof event === 'string') {
+            type = event;
+            event = null;
+        }
         if (!window.sessionManager) return true;
         const user = window.sessionManager.getUser();
 
         // Si no hay usuario, dejamos pasar (el checkAuth posterior lo atrapará)
         if (!user) return true;
 
-        // 🛡️ DETECCIÓN DE TIER Y PROPIEDADES (Robusto: camelCase o snake_case)
-        const userTier = String(user.subscriptionTier || user.subscription_tier || 'free').toLowerCase();
-        const userStatus = String(user.subscriptionStatus || user.subscription_status || 'pending').toLowerCase();
+        const userTier = String(user.subscriptionTier || user.subscription_tier || 'free').toLowerCase().trim();
+        const userStatus = String(user.subscriptionStatus || user.subscription_status || 'pending').toLowerCase().trim();
         const isAdmin = user.role === 'admin' || userTier === 'admin';
         if (isAdmin) return true;
 
@@ -790,268 +794,438 @@ class UIManager {
         const usageCount = Number(user.usageCount !== undefined ? user.usageCount : (user.usage_count || 0));
         const maxFreeLimit = Number(user.maxFreeLimit !== undefined ? user.maxFreeLimit : (user.max_free_limit || 10));
         const dailySimUsage = Number(user.dailySimulatorUsage !== undefined ? user.dailySimulatorUsage : (user.daily_simulator_usage || 0));
+        const limits = user.limits || {};
+        const action = String(type || 'arena').toLowerCase().trim();
 
-        // 1. Lógica para Usuarios FREE / PENDING / EXPIRED (Vidas Globales)
+        const blockWithReason = (reason) => {
+            if (event && typeof event.preventDefault === 'function') {
+                event.preventDefault();
+                event.stopPropagation();
+            }
+            this.showPaywallModal(null, reason);
+            return false;
+        };
+
+        // 1. Usuarios FREE / PENDING / EXPIRED
         if (!isPaidActive) {
-            if (usageCount >= maxFreeLimit) {
-                if (event && typeof event.preventDefault === 'function') {
-                    event.preventDefault();
-                    event.stopPropagation();
+            // Simulacro rápido (10 preguntas): cuota diaria independiente (5/día), NO consume créditos mensuales
+            if (action === 'simulator' || action === 'simulator_daily') {
+                const freeSimLimit = Number(limits.simulator !== undefined ? limits.simulator : 5);
+                if (dailySimUsage >= freeSimLimit) {
+                    return blockWithReason('simulator_daily');
                 }
-                this.showPaywallModal(null, type);
-                return false;
+                return true;
+            }
+
+            // Funcionalidades exclusivas de pase activo
+            if (action === 'simulator_mode') return blockWithReason('simulator_mode');
+            if (action === 'history_locked') return blockWithReason('history_locked');
+            if (action === 'diagnostic' || action === 'diagnostic_locked') return blockWithReason('diagnostic_locked');
+            if (action === 'chat_rag' || action === 'flashcards_image' || action === 'batch_import') {
+                return blockWithReason(action);
+            }
+
+            // Tutor IA, Flashcards y Clonación: consumen los 10 créditos mensuales (usage_count)
+            if (usageCount >= maxFreeLimit) {
+                return blockWithReason('free_lives');
             }
             return true;
         }
 
-        // 2. Lógica para Usuarios PREMIUM (Límites Diarios)
-        if (type === 'simulator' || type === 'diagnostic') {
-            const limits = user.limits || {};
-            const limit = Number(limits.simulator !== undefined ? limits.simulator : (userTier === 'basic' ? 15 : 50));
-            if (dailySimUsage >= limit) {
-                if (event && typeof event.preventDefault === 'function') {
-                    event.preventDefault();
-                    event.stopPropagation();
-                }
-                // Disparar modal con contexto simulator/diagnostic para que use los textos correctos
-                this.showPaywallModal(null, type);
-                return false;
+        // 2. Usuarios con PASE ACTIVO (Básico / Avanzado)
+        if (action === 'simulator' || action === 'simulator_daily' || action === 'diagnostic') {
+            const simLimit = Number(limits.simulator !== undefined ? limits.simulator : (userTier === 'basic' ? 15 : 50));
+            if (dailySimUsage >= simLimit) {
+                return blockWithReason('simulator_daily');
             }
-        } else if (type === 'chat_standard' || type === 'chat' || type === 'flashcard_tutor' || type === 'quiz_tutor') {
+        } else if (action === 'chat_standard' || action === 'chat' || action === 'flashcard_tutor' || action === 'quiz_tutor') {
             const dailyAiUsage = Number(user.dailyAiUsage !== undefined ? user.dailyAiUsage : (user.daily_ai_usage || 0));
-            const limits = user.limits || {};
-            const limit = Number(limits.chat_standard !== undefined ? limits.chat_standard : (userTier === 'basic' ? 50 : 100));
-            if (dailyAiUsage >= limit) {
-                if (event && typeof event.preventDefault === 'function') {
-                    event.preventDefault();
-                    event.stopPropagation();
-                }
-                this.showPaywallModal(null, 'quiz_tutor');
-                return false;
+            const aiLimit = Number(limits.chat_standard !== undefined ? limits.chat_standard : (userTier === 'basic' ? 50 : 100));
+            if (dailyAiUsage >= aiLimit) {
+                return blockWithReason('chat_standard');
             }
+        } else if ((action === 'chat_rag' || action === 'flashcards_image') && userTier === 'basic') {
+            return blockWithReason(action);
         }
 
         return true;
     }
 
-    showPaywallModal(customMsg = null, context = 'arena') {
+    /**
+     * Resuelve de forma centralizada la configuración de copia y CTA del modal de paywall/cuota.
+     * @param {string} reason - Clave de motivo (simulator_daily, simulator_mode, history_locked, diagnostic_locked, free_lives, credits, chat_standard, chat_rag, flashcards_image, batch_import, daily_limit, etc.)
+     * @param {string} effectiveTier - Tier efectivo ('free' | 'basic' | 'advanced' | 'admin')
+     * @param {string|null} customMsg - Mensaje opcional específico del backend/caller
+     */
+    _resolvePaywallConfig(reason = 'free_lives', effectiveTier = 'free', customMsg = null) {
+        const tier = String(effectiveTier || 'free').toLowerCase().trim();
+        const isAdvancedOrAdmin = tier === 'advanced' || tier === 'admin';
+        const isBasic = tier === 'basic';
+        const key = String(reason || 'free_lives').toLowerCase().trim();
+
+        const upgradeCta = isBasic ? 'Mejorar a Avanzado' : 'Ver pases de estudio';
+
+        const freeLivesConfig = () => ({
+            badgeIcon: 'fa-bolt',
+            badgeText: 'Créditos mensuales',
+            title: 'Créditos de prueba agotados',
+            message: customMsg || 'Usaste tus 10 créditos mensuales para Tutor IA y Flashcards; se renuevan cada 30 días o puedes activar un pase.',
+            features: [
+                '50 a 100 consultas diarias al Tutor IA',
+                'Flashcards ilimitadas, Modo Estudio y Simulacro Real'
+            ],
+            btnText: 'Ver pases de estudio',
+            btnUrl: '/pricing'
+        });
+
+        // 1. Límite diario de simulacros
+        if (key === 'simulator_daily' || key === 'simulator') {
+            if (isBasic) {
+                return {
+                    badgeIcon: 'fa-rocket',
+                    badgeText: 'Pase Avanzado',
+                    title: 'Límite diario de simulacros',
+                    message: customMsg || 'Completaste tus 15 simulacros de hoy en el Pase Básico. Mejora a Avanzado para subir a 50 diarios.',
+                    features: [
+                        'Hasta 50 simulacros diarios',
+                        'Diagnóstico IA y 25 consultas RAG al día'
+                    ],
+                    btnText: 'Mejorar a Avanzado',
+                    btnUrl: '/pricing'
+                };
+            }
+            if (isAdvancedOrAdmin) {
+                return {
+                    badgeIcon: 'fa-check-circle',
+                    badgeText: 'Cuota diaria',
+                    title: 'Cuota diaria de simulacros completada',
+                    message: customMsg || 'Alcanzaste los 50 simulacros de hoy en tu Pase Avanzado. Tu cuota se restablece mañana.',
+                    features: [],
+                    btnText: 'Entendido',
+                    btnUrl: null
+                };
+            }
+            return {
+                badgeIcon: 'fa-stopwatch',
+                badgeText: 'Simulacros rápidos',
+                title: 'Límite de 5 simulacros hoy',
+                message: customMsg || 'Completaste tus 5 simulacros rápidos gratuitos de hoy. Vuelve mañana o activa un pase para practicar 15 a 50 diarios y guardar tu historial.',
+                features: [
+                    '15 a 50 simulacros diarios en todos los modos',
+                    'Historial de puntajes y evolución guardados'
+                ],
+                btnText: 'Ver pases de estudio',
+                btnUrl: '/pricing'
+            };
+        }
+
+        // 2. Modos Estudio (20q) y Simulacro Real (60q)
+        if (key === 'simulator_mode') {
+            return {
+                badgeIcon: 'fa-lock',
+                badgeText: 'Pase de estudio',
+                title: 'Modos Estudio y Simulacro Real',
+                message: customMsg || 'El Modo Estudio (20 preguntas) y el Simulacro Real (60 preguntas) requieren un pase activo.',
+                features: [
+                    'Modo Estudio con retroalimentación guiada',
+                    'Simulacro Real cronometrado con historial guardado'
+                ],
+                btnText: 'Ver pases de estudio',
+                btnUrl: '/pricing'
+            };
+        }
+
+        // 3. Historial y curvas de evolución
+        if (key === 'history_locked') {
+            return {
+                badgeIcon: 'fa-chart-line',
+                badgeText: 'Historial en la nube',
+                title: 'Guarda tu historial y evolución',
+                message: customMsg || 'Guardar tus puntajes, historial de intentos y curvas de evolución requiere un pase activo.',
+                features: [
+                    'Registro permanente de todos tus simulacros',
+                    'Evolución de puntaje y dominio por área'
+                ],
+                btnText: 'Ver pases de estudio',
+                btnUrl: '/pricing'
+            };
+        }
+
+        // 4. Diagnóstico cognitivo IA
+        if (key === 'diagnostic_locked' || key === 'diagnostic') {
+            if (isAdvancedOrAdmin) {
+                return {
+                    badgeIcon: 'fa-check-circle',
+                    badgeText: 'Cuota diaria',
+                    title: 'Cuota diaria de diagnóstico completada',
+                    message: customMsg || 'Completaste tu cuota diaria de consultas IA. Se restablecerá automáticamente mañana.',
+                    features: [],
+                    btnText: 'Entendido',
+                    btnUrl: null
+                };
+            }
+            if (isBasic) {
+                return {
+                    badgeIcon: 'fa-brain',
+                    badgeText: 'Pase Avanzado',
+                    title: 'Diagnóstico IA en Pase Avanzado',
+                    message: customMsg || 'El diagnóstico cognitivo con IA está incluido en el Pase Avanzado.',
+                    features: [
+                        'Análisis IA de tus patrones de error',
+                        '25 consultas RAG diarias y 50 simulacros al día'
+                    ],
+                    btnText: 'Mejorar a Avanzado',
+                    btnUrl: '/pricing'
+                };
+            }
+            return {
+                badgeIcon: 'fa-brain',
+                badgeText: 'Diagnóstico IA',
+                title: 'Diagnóstico cognitivo con pase activo',
+                message: customMsg || 'El Diagnóstico IA requiere un pase activo con historial guardado.',
+                features: [
+                    'Historial guardado de tus simulacros',
+                    'Detección IA de temas prioritarios a reforzar'
+                ],
+                btnText: 'Ver pases de estudio',
+                btnUrl: '/pricing'
+            };
+        }
+
+        // 5. Créditos mensuales gratuitos agotados (Tutor IA & Flashcards)
+        if (key === 'free_lives' || key === 'credits') {
+            return freeLivesConfig();
+        }
+
+        // 6. Tutor IA estándar
+        if (key === 'chat_standard' || key === 'chat' || key === 'quiz_tutor' || key === 'flashcard_tutor') {
+            if (isBasic) {
+                return {
+                    badgeIcon: 'fa-rocket',
+                    badgeText: 'Pase Avanzado',
+                    title: 'Límite diario del Tutor IA',
+                    message: customMsg || 'Completaste tus 50 consultas diarias del Pase Básico. Mejora a Avanzado para tener 100 consultas y contexto RAG.',
+                    features: [
+                        '100 consultas diarias al Tutor IA',
+                        'Hasta 25 consultas diarias con normativa oficial (RAG)'
+                    ],
+                    btnText: 'Mejorar a Avanzado',
+                    btnUrl: '/pricing'
+                };
+            }
+            if (isAdvancedOrAdmin) {
+                return {
+                    badgeIcon: 'fa-check-circle',
+                    badgeText: 'Cuota diaria',
+                    title: 'Cuota diaria del Tutor IA completada',
+                    message: customMsg || 'Completaste tus 100 consultas diarias al Tutor IA. Tu cuota se restablece mañana.',
+                    features: [],
+                    btnText: 'Entendido',
+                    btnUrl: null
+                };
+            }
+            return freeLivesConfig();
+        }
+
+        // 7. Consultas RAG especializadas
+        if (key === 'chat_rag') {
+            if (isAdvancedOrAdmin) {
+                return {
+                    badgeIcon: 'fa-check-circle',
+                    badgeText: 'Cuota RAG diaria',
+                    title: 'Cuota diaria RAG completada',
+                    message: customMsg || 'Usaste tus 25 consultas RAG de hoy; puedes continuar con el Tutor IA estándar hasta tu cuota diaria.',
+                    features: [],
+                    btnText: 'Entendido',
+                    btnUrl: null
+                };
+            }
+            return {
+                badgeIcon: 'fa-book-open',
+                badgeText: 'Pase Avanzado',
+                title: 'Consultas RAG en Pase Avanzado',
+                message: customMsg || 'Las consultas con contexto normativo oficial (25/día) son exclusivas del Pase Avanzado.',
+                features: [
+                    '25 consultas RAG diarias sobre normativa oficial',
+                    '100 consultas diarias al Tutor IA'
+                ],
+                btnText: upgradeCta,
+                btnUrl: '/pricing'
+            };
+        }
+
+        // 8. Imágenes en flashcards
+        if (key === 'flashcards_image') {
+            return {
+                badgeIcon: 'fa-image',
+                badgeText: 'Pase Avanzado',
+                title: 'Imágenes en flashcards',
+                message: customMsg || 'Adjuntar imágenes a tus flashcards es exclusivo del Pase Avanzado.',
+                features: [
+                    'Imágenes en anverso y reverso',
+                    'Hasta 10 importaciones Excel al día'
+                ],
+                btnText: upgradeCta,
+                btnUrl: '/pricing'
+            };
+        }
+
+        // 9. Carga masiva Excel
+        if (key === 'batch_import') {
+            if (isAdvancedOrAdmin) {
+                return {
+                    badgeIcon: 'fa-check-circle',
+                    badgeText: 'Cuota diaria',
+                    title: 'Límite diario de importaciones',
+                    message: customMsg || 'Completaste tus 10 importaciones Excel de hoy. Tu cuota se restablece mañana.',
+                    features: [],
+                    btnText: 'Entendido',
+                    btnUrl: null
+                };
+            }
+            if (isBasic) {
+                return {
+                    badgeIcon: 'fa-file-excel',
+                    badgeText: 'Pase Avanzado',
+                    title: 'Límite diario de importaciones',
+                    message: customMsg || 'Completaste tus 3 importaciones Excel de hoy en el Pase Básico. Mejora a Avanzado para subir hasta 10 al día.',
+                    features: [
+                        'Hasta 10 importaciones Excel diarias',
+                        'Imágenes en flashcards incluidas'
+                    ],
+                    btnText: 'Mejorar a Avanzado',
+                    btnUrl: '/pricing'
+                };
+            }
+            return {
+                badgeIcon: 'fa-file-excel',
+                badgeText: 'Pase de estudio',
+                title: 'Importación masiva desde Excel',
+                message: customMsg || 'La carga masiva de flashcards desde Excel requiere un pase activo.',
+                features: [
+                    '3 a 10 importaciones Excel diarias',
+                    'Hasta 100 tarjetas por archivo'
+                ],
+                btnText: 'Ver pases de estudio',
+                btnUrl: '/pricing'
+            };
+        }
+
+        // 10. Límite diario genérico
+        if (key === 'daily_limit') {
+            if (isBasic) {
+                return {
+                    badgeIcon: 'fa-rocket',
+                    badgeText: 'Pase Avanzado',
+                    title: 'Límite diario alcanzado',
+                    message: customMsg || 'Completaste tu cuota diaria del Pase Básico. Mejora a Avanzado para ampliar tus límites.',
+                    features: [
+                        '50 simulacros y 100 consultas IA al día',
+                        '25 consultas RAG y 10 importaciones Excel diarias'
+                    ],
+                    btnText: 'Mejorar a Avanzado',
+                    btnUrl: '/pricing'
+                };
+            }
+            if (isAdvancedOrAdmin) {
+                return {
+                    badgeIcon: 'fa-check-circle',
+                    badgeText: 'Cuota diaria',
+                    title: 'Cuota diaria completada',
+                    message: customMsg || 'Completaste tu cuota diaria del Pase Avanzado. Se restablecerá mañana.',
+                    features: [],
+                    btnText: 'Entendido',
+                    btnUrl: null
+                };
+            }
+            return {
+                badgeIcon: 'fa-clock',
+                badgeText: 'Cuota diaria',
+                title: 'Límite diario alcanzado',
+                message: customMsg || 'Alcanzaste el límite diario de tu cuenta gratuita. Vuelve mañana o activa un pase para ampliar tu cuota.',
+                features: [
+                    'Cuotas diarias ampliadas en toda la suite',
+                    'Historial y modos completos desbloqueados'
+                ],
+                btnText: 'Ver pases de estudio',
+                btnUrl: '/pricing'
+            };
+        }
+
+        // 11. Flashcards / clonación / estudio (alias retrocompatibles)
+        if (key === 'flashcards' || key === 'monthly_flashcards' || key === 'study' || key === 'clone') {
+            if (isBasic) {
+                return this._resolvePaywallConfig('flashcards_image', tier, customMsg);
+            }
+            if (isAdvancedOrAdmin) {
+                return this._resolvePaywallConfig('daily_limit', tier, customMsg);
+            }
+            return freeLivesConfig();
+        }
+
+        // Fallback genérico según tier efectivo
+        if (isBasic) return this._resolvePaywallConfig('daily_limit', tier, customMsg);
+        if (isAdvancedOrAdmin) return this._resolvePaywallConfig('daily_limit', tier, customMsg);
+        return freeLivesConfig();
+    }
+
+    showPaywallModal(customMsg = null, reason = 'free_lives') {
         const modalId = 'paywall-modal';
         let modal = document.getElementById(modalId);
 
-        // 🛡️ DETECCIÓN DE TIER DINÁMICA
-        let userTier = 'free';
+        // Detección segura de tier efectivo (solo active cuenta como Basic/Advanced)
+        let effectiveTier = 'free';
         try {
             const user = window.sessionManager?.getUser();
-            if (user) userTier = String(user.subscriptionTier || user.subscription_tier || 'free').toLowerCase().trim();
+            if (user) {
+                const rawTier = String(user.subscriptionTier || user.subscription_tier || 'free').toLowerCase().trim();
+                const rawStatus = String(user.subscriptionStatus || user.subscription_status || 'pending').toLowerCase().trim();
+                if (user.role === 'admin' || rawTier === 'admin') {
+                    effectiveTier = 'admin';
+                } else if (rawStatus === 'active' && (rawTier === 'basic' || rawTier === 'advanced')) {
+                    effectiveTier = rawTier;
+                }
+            }
         } catch (e) { }
 
-        // CONFIGURACIÓN BASE
-        let config = {
-            title: '¡Desbloquea el Acceso Premium! 💎',
-            message: customMsg || 'Suscríbete hoy y accede a todos los beneficios y herramientas ilimitadas de Hub Academia.',
-            btnText: 'Ver Planes Premium',
-            btnUrl: '/pricing',
-            icon: 'fa-crown',
-            badgeText: 'Acceso Premium',
-            badgeIcon: 'fa-crown'
-        };
-
-        let features = [];
-
-        // BIFURCACIÓN POR CONTEXTO Y TIER
-        if (context === 'chat_standard' || context === 'chat' || context === 'flashcard_tutor' || context === 'quiz_tutor') {
-            config.icon = 'fa-comments';
-            if (userTier === 'basic') {
-                config.title = '¡Límite de Consultas Alcanzado! 🚀';
-                config.message = customMsg || 'Has alcanzado tu límite de consultas diarias al Tutor IA para el Plan Básico (50 consultas/día). Mejora tu plan a Avanzado para obtener 100 consultas diarias y soporte pedagógico/médico profundo.';
-                config.btnText = 'Mejorar a Avanzado';
-                config.btnUrl = '/pricing';
-                config.icon = 'fa-rocket';
-                config.badgeText = 'Plan Avanzado';
-                config.badgeIcon = 'fa-rocket';
-                features = [
-                    { icon: 'fa-check-circle', text: '100 consultas diarias al Tutor IA' },
-                    { icon: 'fa-check-circle', text: 'Tutoría especializada en Salud y Educación' }
-                ];
-            } else if (userTier === 'advanced' || userTier === 'admin') {
-                config.title = '¡Meta Diaria Alcanzada! 🏆';
-                config.message = customMsg || 'Has completado tus consultas diarias al Tutor IA para el Plan Avanzado (100 consultas/día). ¡Mañana se renovará automáticamente tu cuota!';
-                config.btnText = 'Volver al Inicio';
-                config.btnUrl = '/';
-                config.icon = 'fa-medal';
-                config.badgeText = 'Meta Diaria';
-                config.badgeIcon = 'fa-medal';
-                features = [
-                    { icon: 'fa-check-circle', text: 'Cuota diaria de consultas completada al 100%' },
-                    { icon: 'fa-check-circle', text: 'Tus notas y flashcards continúan disponibles' }
-                ];
-            } else {
-                // Tier FREE o EXPIRED
-                config.title = '¡Prueba Gratuita Finalizada! 💎';
-                config.message = customMsg || 'Has consumido tus 10 vidas de prueba gratuitas. Activa un plan premium para continuar practicando con el Tutor IA sin interrupciones.';
-                config.btnText = 'Ver Planes Premium';
-                config.btnUrl = '/pricing';
-                config.icon = 'fa-crown';
-                config.badgeText = 'Acceso Ilimitado';
-                config.badgeIcon = 'fa-crown';
-                features = [
-                    { icon: 'fa-check-circle', text: 'Consultas continuas sin esperas mensuales' },
-                    { icon: 'fa-check-circle', text: 'Retroalimentación detallada y resolución de dudas 24/7' }
-                ];
-            }
-        } else if (context === 'simulator' || context === 'diagnostic') {
-            config.icon = 'fa-chart-pie';
-            if (userTier === 'basic') {
-                config.title = '¡Límite Diario Alcanzado! 🚀';
-                config.message = customMsg || 'Has alcanzado tu límite diario para este recurso. Mejora tu plan a Avanzado para acceder a diagnósticos IA en tiempo real y mayor capacidad.';
-                config.btnText = 'Mejorar a Avanzado';
-                config.btnUrl = '/pricing';
-                config.icon = 'fa-rocket';
-                config.badgeText = 'Plan Avanzado';
-                config.badgeIcon = 'fa-rocket';
-                features = [
-                    { icon: 'fa-check-circle', text: 'Hasta 50 simulacros diarios con cronómetro' },
-                    { icon: 'fa-check-circle', text: 'Diagnósticos inteligentes de preguntas falladas' }
-                ];
-            } else if (userTier === 'advanced' || userTier === 'admin') {
-                config.title = '¡Meta Diaria Alcanzada! 🏆';
-                config.message = customMsg || 'Has completado tus diagnósticos y simulacros de hoy. ¡Mañana se renovará automáticamente tu cuota!';
-                config.btnText = 'Volver al Inicio';
-                config.btnUrl = '/';
-                config.icon = 'fa-medal';
-                config.badgeText = 'Meta Diaria';
-                config.badgeIcon = 'fa-medal';
-                features = [
-                    { icon: 'fa-check-circle', text: 'Simulacros del día completados con éxito' },
-                    { icon: 'fa-check-circle', text: 'Historial y estadísticas guardados en tu perfil' }
-                ];
-            } else {
-                // Tier FREE o EXPIRED
-                config.title = '¡Desbloquea el Acceso Premium! 💎';
-                config.message = customMsg || 'Has consumido tus 10 vidas de prueba gratuitas. Elige un pase para ampliar tus consultas al Tutor IA y tus simulacros diarios.';
-                config.btnText = 'Ver Planes Premium';
-                config.btnUrl = '/pricing';
-                config.icon = 'fa-crown';
-                config.badgeText = 'Acceso Premium';
-                config.badgeIcon = 'fa-crown';
-                features = [
-                    { icon: 'fa-check-circle', text: 'Más simulacros diarios según tu pase' },
-                    { icon: 'fa-check-circle', text: 'Diagnósticos inteligentes y retroalimentación IA' }
-                ];
-            }
-        } else if (context === 'flashcards' || context === 'monthly_flashcards' || context === 'study') {
-            if (userTier === 'basic') {
-                config.title = '¡Función Exclusiva Plan Avanzado! 🚀';
-                config.message = customMsg || 'La asignación de imágenes a tarjetas y la carga masiva extendida son exclusivas del Plan Avanzado. ¡Mejora tu plan para activarlas!';
-                config.btnText = 'Mejorar a Avanzado';
-                config.btnUrl = '/pricing';
-                config.icon = 'fa-rocket';
-                config.badgeText = 'Plan Avanzado';
-                config.badgeIcon = 'fa-rocket';
-                features = [
-                    { icon: 'fa-check-circle', text: 'Flashcards ilustradas con imágenes (anverso y reverso)' },
-                    { icon: 'fa-check-circle', text: 'Carga masiva Excel extendida (10 archivos/día)' }
-                ];
-            } else if (userTier === 'advanced' || userTier === 'admin') {
-                config.title = '¡Cuota Mensual Completada! 🏆';
-                config.message = customMsg || 'Has alcanzado tu límite mensual de generación de flashcards con IA. Tu cuota se renovará automáticamente el próximo mes.';
-                config.btnText = 'Entendido';
-                config.btnUrl = '/repaso';
-                config.icon = 'fa-medal';
-                config.badgeText = 'Cuota Completada';
-                config.badgeIcon = 'fa-medal';
-                features = [
-                    { icon: 'fa-check-circle', text: 'Repaso espaciado inteligente siempre disponible' },
-                    { icon: 'fa-check-circle', text: 'Creación y edición manual ilimitada' }
-                ];
-            } else {
-                config.title = '¡Desbloquea el Acceso Premium! 💎';
-                config.message = customMsg || 'Has consumido tus vidas de prueba gratuitas. Suscríbete hoy a un plan premium para repasar tus flashcards sin interrupciones.';
-                config.btnText = 'Ver Planes Premium';
-                config.btnUrl = '/pricing';
-                config.icon = 'fa-crown';
-                config.badgeText = 'Acceso Premium';
-                config.badgeIcon = 'fa-crown';
-                features = [
-                    { icon: 'fa-check-circle', text: 'Sesiones de repaso espaciado ilimitadas' },
-                    { icon: 'fa-check-circle', text: 'Sincronización en la nube multidispositivo' }
-                ];
-            }
-        } else {
-            // Contexto Autoevaluación / Default
-            if (userTier === 'basic') {
-                config.title = '¡Límite Diario Alcanzado! 🚀';
-                config.message = customMsg || 'Has alcanzado tu límite de uso diario. Mejora tu plan para continuar entrenando.';
-                config.btnText = 'Mejorar Plan';
-                config.btnUrl = '/pricing';
-                config.icon = 'fa-rocket';
-                config.badgeText = 'Plan Avanzado';
-                config.badgeIcon = 'fa-rocket';
-                features = [
-                    { icon: 'fa-check-circle', text: 'Capacidad ampliada en todas las herramientas del Hub' },
-                    { icon: 'fa-check-circle', text: 'Tutoría pedagógica y médica profunda' }
-                ];
-            } else if (userTier === 'advanced' || userTier === 'admin') {
-                config.title = '¡Meta Diaria Alcanzada! 🏆';
-                config.message = customMsg || 'Has completado tus autoevaluaciones de hoy. ¡Mañana volvemos con más desafíos!';
-                config.btnText = 'Volver al Inicio';
-                config.btnUrl = '/';
-                config.icon = 'fa-medal';
-                config.badgeText = 'Meta Diaria';
-                config.badgeIcon = 'fa-medal';
-                features = [
-                    { icon: 'fa-check-circle', text: 'Meta de práctica diaria completada al 100%' },
-                    { icon: 'fa-check-circle', text: 'Tus mazos y notas se conservan' }
-                ];
-            } else {
-                config.badgeText = 'Acceso Premium';
-                config.badgeIcon = 'fa-crown';
-                features = [
-                    { icon: 'fa-check-circle', text: 'Más capacidad de práctica según el pase elegido' },
-                    { icon: 'fa-check-circle', text: 'Tutoría IA disponible para resolver tus dudas' }
-                ];
-            }
-        }
-
-        const featuresHTML = features.map(f => `
+        const config = this._resolvePaywallConfig(reason, effectiveTier, customMsg);
+        const features = Array.isArray(config.features) ? config.features : [];
+        const featuresHTML = features.map(text => `
             <div class="paywall-feature-item">
-                <i class="fas ${f.icon} paywall-feature-icon"></i>
-                <span>${this._escapeHtml(f.text)}</span>
+                <i class="fas fa-check-circle paywall-feature-icon" aria-hidden="true"></i>
+                <span>${this._escapeHtml(text)}</span>
             </div>
         `).join('');
 
-        const isDismissible = userTier !== 'advanced' && userTier !== 'admin';
-        const secondaryBtnText = isDismissible ? 'Quizás más tarde' : 'Cerrar';
+        const hasUpgradeCta = Boolean(config.btnUrl);
+        const secondaryBtnText = 'Ahora no';
 
         if (!modal) {
             const modalHTML = `
-            <div id="${modalId}" class="auth-prompt-modal paywall-overlay" style="display:flex;">
+            <div id="${modalId}" class="auth-prompt-modal paywall-overlay" role="dialog" aria-modal="true" aria-labelledby="${modalId}-title" style="display:flex;">
                 <div class="modal-content paywall-modal-content">
                     <div class="paywall-header">
                         <div class="paywall-header-top">
                             <span class="paywall-badge">
-                                <i id="${modalId}-badge-icon" class="fas ${config.badgeIcon}"></i>
-                                <span id="${modalId}-badge-text">${config.badgeText}</span>
+                                <i id="${modalId}-badge-icon" class="fas ${config.badgeIcon}" aria-hidden="true"></i>
+                                <span id="${modalId}-badge-text">${this._escapeHtml(config.badgeText)}</span>
                             </span>
-                            <button class="modal-close-btn" onclick="window.uiManager.closePaywallModal('${modalId}')" aria-label="Cerrar modal">&times;</button>
+                            <button type="button" class="modal-close-btn" onclick="window.uiManager.closePaywallModal('${modalId}')" aria-label="Cerrar modal">&times;</button>
                         </div>
-                        <h2 id="${modalId}-title" class="paywall-title">${config.title}</h2>
+                        <h2 id="${modalId}-title" class="paywall-title">${this._escapeHtml(config.title)}</h2>
                     </div>
                     <div class="paywall-body">
-                        <p id="${modalId}-text" class="paywall-description">
-                            ${this._escapeHtml(config.message)}
-                        </p>
-                        <div id="${modalId}-features" class="paywall-features-list">
+                        <p id="${modalId}-text" class="paywall-description">${this._escapeHtml(config.message)}</p>
+                        <div id="${modalId}-features" class="paywall-features-list"${features.length ? '' : ' style="display:none;"'}>
                             ${featuresHTML}
                         </div>
                     </div>
                     <div class="paywall-footer">
-                        <p class="paywall-reassurance">Tu progreso y tus notas se conservan.</p>
-                        <button id="${modalId}-btn" class="btn-paywall-primary" onclick="window.location.href='${config.btnUrl}'">
-                            <span id="${modalId}-btn-text">${config.btnText}</span>
-                            <i class="fas fa-arrow-right"></i>
+                        <button type="button" id="${modalId}-btn" class="btn-paywall-primary">
+                            <span id="${modalId}-btn-text">${this._escapeHtml(config.btnText)}</span>
+                            <i id="${modalId}-btn-icon" class="fas fa-arrow-right" aria-hidden="true"${hasUpgradeCta ? '' : ' style="display:none;"'}></i>
                         </button>
-                        <button id="${modalId}-secondary-btn" class="btn-paywall-secondary" onclick="window.uiManager.closePaywallModal('${modalId}')">
+                        <button type="button" id="${modalId}-secondary-btn" class="btn-paywall-secondary" style="${hasUpgradeCta ? '' : 'display:none;'}" onclick="window.uiManager.closePaywallModal('${modalId}')">
                             ${secondaryBtnText}
                         </button>
                     </div>
@@ -1066,27 +1240,40 @@ class UIManager {
                 });
             }
         } else {
-            // Actualizar contenido si ya existe
             const titleEl = document.getElementById(`${modalId}-title`);
             const textEl = document.getElementById(`${modalId}-text`);
             const badgeTextEl = document.getElementById(`${modalId}-badge-text`);
             const badgeIconEl = document.getElementById(`${modalId}-badge-icon`);
-            const btnEl = document.getElementById(`${modalId}-btn`);
             const btnTextEl = document.getElementById(`${modalId}-btn-text`);
+            const btnIconEl = document.getElementById(`${modalId}-btn-icon`);
             const secondaryBtnEl = document.getElementById(`${modalId}-secondary-btn`);
             const featuresEl = document.getElementById(`${modalId}-features`);
 
-            if (titleEl) titleEl.innerText = config.title;
+            if (titleEl) titleEl.textContent = config.title;
             if (textEl) textEl.textContent = config.message;
-            if (badgeTextEl) badgeTextEl.innerText = config.badgeText;
+            if (badgeTextEl) badgeTextEl.textContent = config.badgeText;
             if (badgeIconEl) badgeIconEl.className = `fas ${config.badgeIcon}`;
-            if (btnEl) btnEl.onclick = () => window.location.href = config.btnUrl;
-            if (btnTextEl) btnTextEl.innerText = config.btnText;
-            if (secondaryBtnEl) secondaryBtnEl.innerText = secondaryBtnText;
-            if (featuresEl) featuresEl.innerHTML = featuresHTML;
+            if (btnTextEl) btnTextEl.textContent = config.btnText;
+            if (btnIconEl) btnIconEl.style.display = hasUpgradeCta ? '' : 'none';
+            if (secondaryBtnEl) {
+                secondaryBtnEl.textContent = secondaryBtnText;
+                secondaryBtnEl.style.display = hasUpgradeCta ? '' : 'none';
+            }
+            if (featuresEl) {
+                featuresEl.innerHTML = featuresHTML;
+                featuresEl.style.display = features.length ? '' : 'none';
+            }
 
             modal.style.display = 'flex';
         }
+
+        const btnEl = document.getElementById(`${modalId}-btn`);
+        if (btnEl) {
+            btnEl.onclick = hasUpgradeCta
+                ? () => { window.location.href = config.btnUrl; }
+                : () => this.closePaywallModal(modalId);
+        }
+
         this.pushModalState(modalId);
     }
 
@@ -1129,7 +1316,7 @@ class UIManager {
             diagnostic: {
                 eyebrow: 'Diagnóstico Inteligente por IA',
                 title: 'Descubre qué temas frenan tu puntaje.',
-                desc: 'Crea tu cuenta gratis para guardar tus simulacros y analizar tus patrones de error en tiempo real.'
+                desc: 'Inicia sesión y activa un pase para guardar tus simulacros y analizar tus patrones de error con IA.'
             }
         };
         const selected = copyMap[context] || copyMap.default;
@@ -1228,19 +1415,15 @@ class UIManager {
         if (document.getElementById('freemium-status-bar')) return;
 
         const barHTML = `
-<div id="freemium-status-bar" class="freemium-status-bar" hidden aria-label="Créditos de acceso gratuito" title="Tus créditos se renuevan cada 30 días">
+<div id="freemium-status-bar" class="freemium-status-bar" hidden aria-label="Cuotas del plan gratuito" title="Créditos mensuales para Tutor IA y Flashcards · Hasta 5 simulacros rápidos gratis al día">
                 <div class="status-content">
-                    <span class="probation-text">Acceso gratuito</span>
+                    <span class="probation-text">Simulacros<span class="hide-mobile"> rápidos</span>: <span id="free-sim-usage-count">0/5</span> hoy</span>
                     <div class="usage-pill" role="status" aria-live="polite" aria-atomic="true">
+                        <span class="usage-label-text">IA y Flashcards</span>
                         <span id="free-usage-count">--/--</span>
-                        <span class="usage-label-text">créditos</span>
                     </div>
                     <a class="upgrade-btn-small" href="/pricing">Ver pases <span aria-hidden="true">↗</span></a>
                 </div>
-            </div>
-            <div id="freemium-toast" class="freemium-toast">
-                <i class="fas fa-unlock"></i>
-                <span id="freemium-toast-msg">Mensaje</span>
             </div>
         `;
 
@@ -1267,6 +1450,7 @@ class UIManager {
         this.injectFreemiumStatusBar();
         const bar = document.getElementById('freemium-status-bar');
         const countSpan = document.getElementById('free-usage-count');
+        const simCountSpan = document.getElementById('free-sim-usage-count');
 
         const tier = user ? String(user.subscriptionTier || user.subscription_tier || 'free').toLowerCase().trim() : 'free';
         const status = user ? String(user.subscriptionStatus || user.subscription_status || 'pending').toLowerCase().trim() : 'pending';
@@ -1275,7 +1459,7 @@ class UIManager {
 
         if (isExcludedPage || document.body.classList.contains('auth-page') || !user || isPaidActive || user.role === 'admin' || isOptimistic || tier === 'unknown') {
             if (bar) { bar.hidden = true; bar.classList.remove('visible'); }
-            document.body.classList.remove('has-trial-mode'); // ✅ Remove class
+            document.body.classList.remove('has-trial-mode');
             return;
         }
 
@@ -1283,25 +1467,30 @@ class UIManager {
         if (bar) {
             bar.classList.add('visible');
             bar.hidden = false;
-            document.body.classList.add('has-trial-mode'); // ✅ Add class
+            document.body.classList.add('has-trial-mode');
         }
 
         const isEmailVerified = user.emailVerified !== false;
-        const usage = user.usageCount !== undefined ? user.usageCount : (user.usage_count || 0);
-        const limit = user.maxFreeLimit !== undefined ? user.maxFreeLimit : (user.max_free_limit || 10);
+        const usage = Number(user.usageCount !== undefined ? user.usageCount : (user.usage_count || 0));
+        const limit = Number(user.maxFreeLimit !== undefined ? user.maxFreeLimit : (user.max_free_limit || 10));
         const remaining = isEmailVerified ? Math.max(0, limit - usage) : 0;
+
+        const simUsed = Number(user.dailySimulatorUsage !== undefined ? user.dailySimulatorUsage : (user.daily_simulator_usage || 0));
+        const simLimit = Number(user.limits?.simulator !== undefined ? user.limits.simulator : 5);
 
         const upgradeBtn = bar ? bar.querySelector('.upgrade-btn-small') : null;
         const labelSpan = bar ? bar.querySelector('.usage-label-text') : null;
 
         if (!isEmailVerified) {
             if (labelSpan) labelSpan.textContent = 'sin activar';
+            if (simCountSpan) simCountSpan.textContent = `0/${simLimit}`;
             if (upgradeBtn) {
                 upgradeBtn.textContent = 'Verificar correo';
                 upgradeBtn.href = '/profile';
             }
         } else {
-            if (labelSpan) labelSpan.textContent = 'créditos';
+            if (labelSpan) labelSpan.textContent = 'IA y Flashcards';
+            if (simCountSpan) simCountSpan.textContent = `${Math.min(simUsed, simLimit)}/${simLimit}`;
             if (upgradeBtn) {
                 upgradeBtn.textContent = 'Ver pases ↗';
                 upgradeBtn.href = '/pricing';
@@ -1311,19 +1500,18 @@ class UIManager {
         if (countSpan) {
             const newText = isEmailVerified ? `${remaining}/${limit}` : `0/${limit}`;
             const pill = countSpan.closest('.usage-pill');
-            
+
             countSpan.textContent = newText;
-            // Estado semántico reactivo según vidas restantes o verificación
             if (pill) {
                 if (!isEmailVerified) {
                     pill.classList.add('low-lives');
-                    pill.title = 'Correo electrónico no confirmado. Verifica tu correo para activar tus 10 vidas mensuales.';
+                    pill.title = 'Confirma tu correo para activar tus 10 créditos mensuales de IA y Flashcards.';
                 } else if (remaining <= 2) {
                     pill.classList.add('low-lives');
-                    pill.title = 'Tus créditos de vidas se restablecen a 10 cada 30 días';
+                    pill.title = 'Créditos de IA y Flashcards (se renuevan cada 30 días). Simulacros rápidos gratis: 5/día.';
                 } else {
                     pill.classList.remove('low-lives');
-                    pill.title = 'Tus créditos de vidas se restablecen a 10 cada 30 días';
+                    pill.title = 'Créditos de IA y Flashcards (se renuevan cada 30 días). Simulacros rápidos gratis: 5/día.';
                 }
             }
         }
@@ -1397,8 +1585,8 @@ class UIManager {
     }
 
     /**
-     * Muestra una notificación en tiempo real cuando se consume una vida en cuenta Free.
-     * @param {number} remaining - Vidas restantes
+     * Muestra una notificación en tiempo real cuando se consume un crédito mensual en cuenta Free.
+     * @param {number} remaining - Créditos restantes
      * @param {number} limit - Límite total (10)
      */
     showLifeDecrementToast(remaining, limit = 10) {
@@ -1406,16 +1594,15 @@ class UIManager {
         const numLimit = Number(limit) || 10;
 
         if (numRemaining <= 0) {
-            // Informar que consumió la última vida sin bloquear ni mostrar modal prematuramente.
-            // El modal solo aparecerá cuando intente una NUEVA acción con 0 vidas.
-            this.showToast('Has consumido tu última vida de prueba mensual. Te quedan 0 vidas.', 'warning', 4000);
+            // Informar que consumió el último crédito sin mostrar modal prematuramente.
+            this.showToast(`Usaste tu último crédito mensual de IA y Flashcards (0/${numLimit}).`, 'warning', 4000);
             return;
         }
 
         if (numRemaining === 1 || numRemaining === 2) {
-            this.showToast(`¡Atención! Te quedan solo ${numRemaining}/${numLimit} vidas de prueba.`, 'warning', 3500);
+            this.showToast(`Te quedan ${numRemaining}/${numLimit} créditos mensuales de IA y Flashcards.`, 'warning', 3500);
         } else {
-            this.showToast(`1 crédito utilizado. Te quedan ${numRemaining}/${numLimit} vidas de prueba.`, 'life', 2800);
+            this.showToast(`1 crédito usado. Te quedan ${numRemaining}/${numLimit} para IA y Flashcards.`, 'life', 2800);
         }
     }
 
@@ -1506,7 +1693,7 @@ class UIManager {
         modal.setAttribute('role', 'dialog');
         modal.setAttribute('aria-modal', 'true');
         modal.setAttribute('aria-labelledby', 'renewal-modal-title');
-        modal.innerHTML = '<div class="modal-content"><div class="modal-header"><h2 id="renewal-modal-title">Tus créditos están listos</h2></div><div class="modal-body"><p>Se han renovado tus 10 créditos de acceso gratuito. Puedes usarlos en simuladores y consultas al Tutor IA durante los próximos 30 días.</p></div><div class="modal-footer"><button type="button" class="btn-primary">Continuar</button></div></div>';
+        modal.innerHTML = '<div class="modal-content"><div class="modal-header"><h2 id="renewal-modal-title">Tus créditos están listos</h2></div><div class="modal-body"><p>Se renovaron tus 10 créditos mensuales para Tutor IA y Flashcards. Además, cuentas con hasta 5 simulacros rápidos gratis al día.</p></div><div class="modal-footer"><button type="button" class="btn-primary">Continuar</button></div></div>';
         document.body.append(modal);
         modal.querySelector('button').addEventListener('click', () => this.closeWelcomeModal(modalId, lastRenewalDate, userId));
         this.pushModalState(modalId);

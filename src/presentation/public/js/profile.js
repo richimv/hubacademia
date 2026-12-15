@@ -135,12 +135,14 @@ function renderSubscriptionDetails(user) {
         const expiry = user.subscriptionExpiresAt || user.subscription_expires_at;
         const date = expiry ? new Date(expiry) : null;
         const dateLabel = date && Number.isFinite(date.getTime()) ? date.toLocaleDateString('es-PE', {day:'numeric',month:'long',year:'numeric'}) : 'Sin fecha disponible';
-        const features = tier === 'basic' ? ['50 consultas diarias al Tutor IA','15 simulacros al día','Tarjetas manuales y notas personales'] : ['100 consultas diarias al Tutor IA','25 consultas diarias con contexto de especialidad','50 simulacros al día','Tarjetas manuales y notas personales'];
+        const features = tier === 'basic'
+            ? ['Modo Estudio (20q) y Simulacro Real (15/día)', 'Historial y evolución guardados', '50 consultas diarias al Tutor IA', 'Flashcards, notas y 3 importaciones Excel/día']
+            : ['Modo Estudio (20q) y Simulacro Real (50/día)', 'Historial, evolución y Diagnóstico IA', '100 consultas diarias al Tutor IA (25 RAG)', 'Flashcards con imágenes y 10 importaciones Excel/día'];
         container.innerHTML = `<div class="profile-plan-summary"><strong>Pase ${tier === 'basic' ? 'Básico' : 'Avanzado'}</strong><span class="badge-status-active">Activo</span></div><ul class="profile-plan-perks">${features.map(item=>'<li>'+item+'</li>').join('')}</ul><p>Vence el <strong>${dateLabel}</strong></p><a href="/pricing" class="btn-action btn-secondary">Ver pases de acceso</a>`;
         return;
     }
     const renewal = getNextFreeRenewalInfo(user);
-    container.innerHTML = `<div class="profile-plan-summary"><strong>Acceso gratuito</strong><span class="badge-free">10 créditos / 30 días</span></div><ul class="profile-plan-perks"><li>Créditos compartidos para simuladores y Tutor IA</li><li>Recarga automática cada 30 días</li></ul><div class="renewal-banner"><i class="far fa-calendar-check" aria-hidden="true"></i><div>Próxima recarga: <strong>${renewal.formattedDate}</strong></div></div><a href="/pricing" class="btn-action btn-primary">Elegir un pase</a>`;
+    container.innerHTML = `<div class="profile-plan-summary"><strong>Plan gratuito</strong><span class="badge-free">Activo</span></div><ul class="profile-plan-perks"><li>Hasta 5 simulacros rápidos (10 preg.) al día sin historial</li><li>10 créditos/mes para Tutor IA y Flashcards</li></ul><div class="renewal-banner"><i class="far fa-calendar-check" aria-hidden="true"></i><div>Recarga de créditos: <strong>${renewal.formattedDate}</strong></div></div><a href="/pricing" class="btn-action btn-primary">Ver pases de estudio</a>`;
 }
 
 /**
@@ -505,24 +507,49 @@ function renderUsageDetails(user) {
 
         container.innerHTML = cardsHTML;
     } else {
-        // Plan Free / Pending
-        if (titleEl) titleEl.textContent = 'Créditos de Vidas Mensuales';
-        if (subtitleEl) subtitleEl.textContent = 'Tus créditos se recargan automáticamente a 10 cada 30 días para practicar en simulacros y consultar al Tutor IA.';
+        // Plan Free / Pending: dos contadores concisos (Simulacros rápidos hoy + Créditos IA y Flashcards mensuales)
+        if (titleEl) titleEl.textContent = 'Cuotas del Plan Gratuito';
+        if (subtitleEl) subtitleEl.textContent = 'Simulacros rápidos diarios y créditos mensuales de IA y Flashcards.';
 
         const isVerified = user.emailVerified !== false;
-        const usageCount = user.usageCount !== undefined ? user.usageCount : (user.usage_count || 0);
-        const maxFreeLimit = user.maxFreeLimit !== undefined ? user.maxFreeLimit : (user.max_free_limit || 10);
+
+        // 1. Simulacros rápidos hoy (X / 5)
+        const simLimit = Number(limits.simulator !== undefined ? limits.simulator : 5);
+        const simUsed = Number(user.dailySimulatorUsage !== undefined ? user.dailySimulatorUsage : (user.daily_simulator_usage || 0));
+        const simRemaining = isVerified ? Math.max(0, simLimit - simUsed) : 0;
+        const simPct = isVerified && simLimit > 0 ? Math.min(100, (simUsed / simLimit) * 100) : 0;
+        const simTone = !isVerified
+            ? 'warning'
+            : (simUsed >= simLimit ? 'danger' : (simRemaining <= 1 ? 'warning' : 'normal'));
+
+        const simCardHTML = createUsageCardHTML({
+            title: 'Simulacros rápidos hoy',
+            badge: isVerified ? 'Diario · 10 preg.' : 'Confirma tu correo',
+            countVal: isVerified ? `${simUsed} / ${simLimit}` : `0 / ${simLimit}`,
+            percentage: simPct,
+            labelLeft: 'Sin historial guardado',
+            labelRight: isVerified ? `Disponibles: ${simRemaining}` : 'Bloqueado: Confirma tu correo',
+            tone: simTone
+        });
+
+        // 2. Créditos IA y Flashcards (X / 10 mensuales)
+        const usageCount = Number(user.usageCount !== undefined ? user.usageCount : (user.usage_count || 0));
+        const maxFreeLimit = Number(user.maxFreeLimit !== undefined ? user.maxFreeLimit : (user.max_free_limit || 10));
         const remaining = isVerified ? Math.max(0, maxFreeLimit - usageCount) : 0;
-        const pct = isVerified ? Math.min(100, (remaining / maxFreeLimit) * 100) : 0;
-        
-        const tone = !isVerified || (remaining > 0 && remaining <= 2) ? 'warning' : remaining === 0 ? 'danger' : 'normal';
+        const pct = isVerified && maxFreeLimit > 0 ? Math.min(100, (remaining / maxFreeLimit) * 100) : 0;
+        const tone = !isVerified || (remaining > 0 && remaining <= 2) ? 'warning' : (remaining === 0 ? 'danger' : 'normal');
 
-        const countText = isVerified ? `${remaining} / ${maxFreeLimit}` : `0 / ${maxFreeLimit}`;
-        const rightFooter = isVerified
-            ? `Disponibles: ${remaining} vidas`
-            : `Bloqueadas: Confirma tu correo`;
+        const creditsCardHTML = createUsageCardHTML({
+            title: 'Créditos IA y Flashcards',
+            badge: isVerified ? 'Mensual (30 días)' : 'Confirma tu correo',
+            countVal: isVerified ? `${remaining} / ${maxFreeLimit}` : `0 / ${maxFreeLimit}`,
+            percentage: pct,
+            labelLeft: `Consumidos: ${usageCount}`,
+            labelRight: isVerified ? `Disponibles: ${remaining}` : 'Bloqueados: Confirma tu correo',
+            tone
+        });
 
-        container.innerHTML = createUsageCardHTML({ title: 'Créditos disponibles', badge: isVerified ? 'Recarga cada 30 días' : 'Confirma tu correo', countVal: countText, percentage: pct, labelLeft: 'Consumidos: ' + usageCount, labelRight: rightFooter, tone });
+        container.innerHTML = simCardHTML + creditsCardHTML;
     }
 }
 
@@ -806,7 +833,7 @@ async function handleProfileOtpVerification() {
         updateEmailVerificationUI(true, profileOtpUserEmail);
 
         if (typeof window !== 'undefined' && window.uiManager && typeof window.uiManager.showToast === 'function') {
-            window.uiManager.showToast('¡Correo verificado con éxito! Tus vidas y servicios han sido activados.', 'success');
+            window.uiManager.showToast('Correo verificado. Tus cuotas gratuitas ya están activas.', 'success');
         }
 
         setTimeout(() => {
@@ -1100,6 +1127,7 @@ if (typeof window !== 'undefined') {
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
         createUsageCardHTML,
+        renderSubscriptionDetails,
         renderUsageDetails,
         getNextFreeRenewalInfo,
         getSafeProfileImageUrl,
