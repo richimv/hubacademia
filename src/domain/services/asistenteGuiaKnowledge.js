@@ -59,18 +59,18 @@ class AsistenteGuiaKnowledge {
 Todos nuestros pases corresponden a la **Suite de Estudio** (Simuladores, Flashcards, Mis Notas y Tutor IA), son de **pago único**, sin renovaciones automáticas y con activación inmediata vía **Mercado Pago** (Educación Inicial tiene su propia plataforma y los futuros cursos tendrán inscripción independiente):
 
 * **Plan Gratuito (Inicio)**:
-  - **10 vidas mensuales** renovadas automáticamente cada 30 días para explorar simulacros oficiales.
+  - Hasta **5 simulacros rápidos diarios (10 preguntas)** con resultados por sesión (sin historial guardado).
+  - **10 créditos de prueba mensuales** (renovados cada 30 días) para probar el Tutor IA y Flashcards.
 
 * **Plan Básico — S/ 9.90 (Acceso por 2 meses)**:
-  - **15 Simulacros Oficiales Curados/Día**.
-  - Flashcards ilimitadas, Mis Notas y carga Excel (3 archivos/día).
-  - Tutor Académico Estándar y diagnóstico estadístico.
+  - **15 Simulacros Oficiales/Día**, desbloqueando **Modo Estudio (20 preguntas)** y **Simulacro Real** (60q docente / 100q salud).
+  - **Historial guardado y evolución** estadística + diagnóstico estadístico.
+  - Flashcards ilimitadas, Mis Notas, carga Excel (3 archivos/día) y **50 consultas diarias** al Tutor Académico Estándar.
 
 * **Plan Avanzado — S/ 24.90 (Acceso por 4 meses)**:
-  - **50 Simulacros Oficiales Curados/Día**.
-  - Flashcards ilimitadas personalizadas y carga masiva Excel (10 archivos/día).
-  - **Tutor Académico Inteligente** con razonamiento profundo sobre normativa oficial en cada pregunta y tarjeta.
-  - Diagnóstico estadístico avanzado por áreas.
+  - **50 Simulacros Oficiales/Día** en todos los modos (Rápido, Estudio 20q y Real) con **historial guardado y evolución**.
+  - Flashcards ilimitadas con imágenes y carga masiva Excel (10 archivos/día).
+  - **Tutor Académico Inteligente** (100 consultas/día, hasta 25 con sustento normativo profundo) y diagnóstico IA avanzado.
 
 [Ver Pases de Estudio y Activar con Mercado Pago](/pricing)`,
                 sugerencias: this.pills.visitor
@@ -84,7 +84,7 @@ El registro es **instantáneo y gratuito**:
 
 1. Haz clic en el botón **Acceder** ubicado en la barra superior.
 2. Ingresa en **1 clic con tu cuenta de Google** (o mediante tu correo electrónico).
-3. Tu cuenta quedará activa al instante con **10 vidas gratuitas** para probar nuestras herramientas y simuladores oficiales.`,
+3. Tu cuenta quedará activa al instante con hasta **5 simulacros rápidos diarios (10 preguntas)** y **10 créditos de prueba mensuales** para Tutor IA y Flashcards.`,
                 sugerencias: this.pills.visitor
             },
 

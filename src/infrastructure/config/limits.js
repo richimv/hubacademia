@@ -6,7 +6,9 @@
 
 const FREE_PLAN_CONFIG = Object.freeze({
     RENEWAL_INTERVAL_DAYS: 30, // Renovación mensual (cada 30 días) para maximizar conversión a planes pagos
-    MAX_LIVES: 10
+    MAX_LIVES: 10,
+    DAILY_QUICK_SIMULATORS: 5,
+    MAX_QUICK_QUESTIONS: 10
 });
 
 const CLONE_CONFIG = Object.freeze({
@@ -18,7 +20,7 @@ const LIMITS = {
         chat_standard: 5,
         daily_rag_limit: 0,
         monthly_flashcards: 0,
-        simulator: 0,
+        simulator: FREE_PLAN_CONFIG.DAILY_QUICK_SIMULATORS,
         batch_import: 0,
         daily_clones: CLONE_CONFIG.DAILY_LIMIT,
         max_free_limit: FREE_PLAN_CONFIG.MAX_LIVES,

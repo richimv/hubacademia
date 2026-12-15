@@ -3,15 +3,17 @@ const quizSessionService = require('../../domain/services/quizSessionService');
 const {
     secureQuizSessionsEnabled,
     sendQuizSessionError,
+    resolveUserPlanAccess,
+    validateSimulatorStartAccess,
+    resolveSubmissionGrade,
+    buildLockedFreeStats,
+    buildLockedFreeEvolution,
     buildQuizEvolutionChartData,
     buildSafeTimeFilter,
     extractSeenIds,
     parseDemoExcludeIds,
     handleStartQuizError
 } = require('./quizSessionControllerSupport');
-const UsageService = require('../../domain/services/usageService');
-const usageService = new UsageService();
-const { LIMITS } = require('../../infrastructure/config/limits');
 const mineduScoringService = require('../../domain/services/mineduScoringService');
 
 class DocenteController {
@@ -26,41 +28,12 @@ class DocenteController {
             const finalAreas = []; // Legacy thematic filters are intentionally ignored in education.
 
 
-            const tier = String(user.subscriptionTier || 'free').toLowerCase();
-            const status = (user.subscriptionStatus || 'pending').toLowerCase();
-            const isPremium = (['basic', 'advanced'].includes(tier) && status === 'active') || user.role === 'admin';
-
-            if (round === 1 && !isPremium) {
-                const usageCheck = await usageService.checkAndIncrementUsage(user.id);
-                if (!usageCheck.allowed) {
-                    return res.status(403).json({
-                        error: 'Has alcanzado tu límite de acciones gratuitas.',
-                        limitReached: true,
-                        usage: usageCheck.usage,
-                        limit: usageCheck.limit
-                    });
-                }
+            const accessCheck = validateSimulatorStartAccess({ user, limit, mode, round });
+            if (!accessCheck.allowed) {
+                return res.status(accessCheck.status).json(accessCheck.payload);
             }
 
-            if (isPremium && user.role !== 'admin' && round === 1) {
-                const userLimits = LIMITS[tier] || LIMITS.basic;
-                const simCap = userLimits.simulator || 15;
-                const dailySimUsage = user.dailySimulatorUsage || user.daily_simulator_usage || 0;
-                if (dailySimUsage >= simCap) {
-                    return res.status(403).json({
-                        error: `Has alcanzado tu límite diario de simulacros (${simCap}/día). Vuelve mañana o mejora tu plan para continuar practicando.`,
-                        limitReached: true,
-                        paywall: tier === 'basic'
-                    });
-                }
-            }
-
-            if (round > 2 && !isPremium) {
-                return res.status(403).json({
-                    error: 'Los niveles Profesional y Experto son exclusivos de usuarios Premium.',
-                    premiumLock: true
-                });
-            }
+            const { access, shouldIncrementFreeSimulatorUsage, dailySimulatorLimit } = accessCheck;
 
             console.log(`🎮 Generando Ronda ${round} de ${finalTarget} para ${user.name}. Limit: ${limit}`);
 
@@ -70,6 +43,10 @@ class DocenteController {
             const secureSession = secureQuizSessionsEnabled()
                 ? await quizSessionService.createSession({ userId: user.id, domain: 'education', questions: quizData.questions })
                 : null;
+
+            if (shouldIncrementFreeSimulatorUsage) {
+                await docenteService.incrementUserSimulatorUsage(user.id);
+            }
 
             const returnedTopic = quizData.topic || finalAreas[0];
             const logTopic = finalAreas.length > 1 ? `Multi-Área (${finalAreas.length} áreas)` : returnedTopic;
@@ -83,7 +60,9 @@ class DocenteController {
                 quizSessionId: secureSession?.quizSessionId || null,
                 quizSessionExpiresAt: secureSession?.expiresAt || null,
                 questions: secureSession?.questions || quizData.questions,
-                isPremium: isPremium,
+                isPremium: access.isPremium,
+                ephemeral: !access.isPremium,
+                ...(access.isPremium ? {} : { dailySimulatorLimit }),
                 source: quizData.source
             });
 
@@ -105,19 +84,33 @@ class DocenteController {
                 return res.status(409).json({ error: 'El flujo seguro del simulador aún no está habilitado.' });
             }
 
-            const grading = quizSessionId
-                ? await quizSessionService.gradeForSubmission({ sessionId: quizSessionId, userId, domain: 'education', clientAnswers: questions })
-                : null;
+            const access = resolveUserPlanAccess(req.user);
+            const { grading, finalQuestions, finalScore, finalTotal } = await resolveSubmissionGrade({
+                quizSessionService,
+                quizSessionId,
+                userId,
+                domain: 'education',
+                score,
+                totalQuestions: total_questions,
+                questions
+            });
 
-            const finalQuestions = (grading && grading.questions && grading.questions.length > 0)
-                ? grading.questions
-                : (questions || []);
+            if (!access.isPremium) {
+                if (grading) {
+                    await quizSessionService.markSubmitted(grading.sessionId, null);
+                }
 
-            const finalScore = grading?.score !== undefined
-                ? grading.score
-                : (score !== undefined ? score : finalQuestions.filter(q => q.isCorrect === true || (q.userAnswer !== undefined && q.correct_option_index !== undefined && Number(q.userAnswer) === Number(q.correct_option_index))).length);
-
-            const finalTotal = grading?.totalQuestions || total_questions || finalQuestions.length || 10;
+                return res.json({
+                    success: true,
+                    persisted: false,
+                    historyLocked: true,
+                    message: 'Resultado calculado para esta sesión.',
+                    attemptId: null,
+                    flashcardsCreated: 0,
+                    score: finalScore,
+                    totalQuestions: finalTotal
+                });
+            }
 
             const result = await docenteService.submitQuizResult(userId, {
                 topic,
@@ -136,10 +129,7 @@ class DocenteController {
                 await quizSessionService.markSubmitted(grading.sessionId, result.attemptId);
             }
 
-            const tier = String(req.user.subscriptionTier || 'free').toLowerCase();
-            const isActiveAccount = req.user.subscriptionStatus === 'active';
-
-            if (result.wasCreated !== false && isActiveAccount && ['basic', 'advanced'].includes(tier)) {
+            if (result.wasCreated !== false && access.isActivePaid) {
                 try {
                     await docenteService.incrementUserSimulatorUsage(userId);
                     console.log(`📉 [Simulator Limit] +1 Simulator Usage (Culminación) para Premium: ${req.user.email}`);
@@ -150,6 +140,7 @@ class DocenteController {
 
             res.json({
                 success: true,
+                persisted: true,
                 message: 'Puntaje registrado exitosamente.',
                 attemptId: result.attemptId,
                 flashcardsCreated: result.flashcardsCreated,
@@ -189,6 +180,17 @@ class DocenteController {
                 return res.json({ success: true, kpis: exampleKpis });
             }
 
+            const access = resolveUserPlanAccess(req.user);
+            if (!access.isPremium) {
+                const lockedKpis = buildLockedFreeStats({ isDocente: true, scaleCutoff });
+                return res.json({
+                    success: true,
+                    historyLocked: true,
+                    isPremium: false,
+                    kpis: lockedKpis
+                });
+            }
+
             const kpis = await docenteService.getUserQuizStats(req.user.id, context || 'EDUCACION', target, limit, days, null, career);
             if (kpis && kpis.avg_score) {
                 const numericAvg = parseFloat(kpis.avg_score) || 0;
@@ -224,6 +226,17 @@ class DocenteController {
                     approvalLabel: `Aprobatorio ${scaleInfo.name} ≥ ${scaleInfo.vigesimalEquivalent.toFixed(1)} (${scaleInfo.minPoints} pts)`
                 };
                 return res.json({ success: true, chart: exampleChart });
+            }
+
+            const access = resolveUserPlanAccess(req.user);
+            if (!access.isPremium) {
+                const lockedChart = buildLockedFreeEvolution({ isDocente: true, scaleInfo });
+                return res.json({
+                    success: true,
+                    historyLocked: true,
+                    isPremium: false,
+                    chart: lockedChart
+                });
             }
 
             const userId = req.user.id;

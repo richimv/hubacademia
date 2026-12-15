@@ -222,7 +222,7 @@ describe('Check Limits Middleware', () => {
     });
 
     describe('AI Diagnostic Routing & Quotas (/api/analytics/diagnostic)', () => {
-        it('should charge 1 life (usage_count) for Free users with remaining lives requesting diagnostic', async () => {
+        it('should block Free users requesting diagnostic with 403 PREMIUM_ONLY_FEATURE without consuming usage_count', async () => {
             mockReq.path = '/api/analytics/diagnostic';
             dbUser.subscription_tier = 'free';
             dbUser.subscription_status = 'pending';
@@ -231,13 +231,18 @@ describe('Check Limits Middleware', () => {
             const middleware = checkAILimits('chat_standard');
             await middleware(mockReq, mockRes, mockNext);
 
-            expect(mockReq.usageType).toBe('usage_count');
-            expect(mockReq.cost).toBe(1);
-            expect(mockReq.fallbackToStatic).toBe(true);
-            expect(mockNext).toHaveBeenCalled();
+            expect(mockRes.status).toHaveBeenCalledWith(403);
+            expect(mockRes.json).toHaveBeenCalledWith(expect.objectContaining({
+                error: 'El diagnóstico cognitivo requiere un pase activo con historial guardado.',
+                reason: 'PREMIUM_ONLY_FEATURE',
+                code: 'PREMIUM_ONLY_FEATURE',
+                paywall: true
+            }));
+            expect(mockReq.usageType).toBeUndefined();
+            expect(mockNext).not.toHaveBeenCalled();
         });
 
-        it('should block Free users requesting diagnostic when all 10 lives are exhausted', async () => {
+        it('should also block Free users with exhausted lives requesting diagnostic with 403 PREMIUM_ONLY_FEATURE', async () => {
             mockReq.path = '/api/analytics/diagnostic';
             dbUser.subscription_tier = 'free';
             dbUser.subscription_status = 'pending';
@@ -247,6 +252,11 @@ describe('Check Limits Middleware', () => {
             await middleware(mockReq, mockRes, mockNext);
 
             expect(mockRes.status).toHaveBeenCalledWith(403);
+            expect(mockRes.json).toHaveBeenCalledWith(expect.objectContaining({
+                reason: 'PREMIUM_ONLY_FEATURE',
+                code: 'PREMIUM_ONLY_FEATURE',
+                paywall: true
+            }));
             expect(mockNext).not.toHaveBeenCalled();
         });
 
@@ -292,6 +302,72 @@ describe('Check Limits Middleware', () => {
             expect(mockReq.usageType).toBeNull();
             expect(mockReq.cost).toBe(0);
             expect(mockReq.fallbackToStatic).toBe(true);
+            expect(mockNext).toHaveBeenCalled();
+        });
+    });
+
+    describe('Simulator Daily Quota Gating (Free 5/day vs Paid 15/50)', () => {
+        it('should allow registered Free user under 5 daily quick simulators even with 0 monthly trial credits left and NEVER consume usage_count', async () => {
+            mockReq.path = '/docente/start';
+            dbUser.subscription_tier = 'free';
+            dbUser.subscription_status = 'pending';
+            dbUser.usage_count = 10; // All monthly AI/Flashcard credits exhausted
+            dbUser.max_free_limit = 10;
+            dbUser.daily_simulator_usage = 4;
+
+            const middleware = checkAILimits('simulator');
+            await middleware(mockReq, mockRes, mockNext);
+
+            expect(mockReq.usageType).toBe('daily_simulator_usage');
+            expect(mockReq.cost).toBe(1);
+            expect(mockReq.user.dailySimulatorUsage).toBe(4);
+            expect(mockNext).toHaveBeenCalled();
+            expect(mockRes.status).not.toHaveBeenCalledWith(403);
+        });
+
+        it('should block registered Free user when daily_simulator_usage reaches 5 with DAILY_SIMULATOR_LIMIT_REACHED', async () => {
+            mockReq.path = '/medico/start';
+            dbUser.subscription_tier = 'free';
+            dbUser.subscription_status = 'pending';
+            dbUser.usage_count = 0; // Still has 10 monthly credits, but hit 5/day simulator cap
+            dbUser.daily_simulator_usage = 5;
+
+            const middleware = checkAILimits('simulator');
+            await middleware(mockReq, mockRes, mockNext);
+
+            expect(mockRes.status).toHaveBeenCalledWith(403);
+            expect(mockRes.json).toHaveBeenCalledWith(expect.objectContaining({
+                error: 'Has alcanzado el límite de 5 simulacros rápidos por hoy. Vuelve mañana o activa un pase para practicar más y guardar tu historial.',
+                reason: 'DAILY_SIMULATOR_LIMIT_REACHED',
+                code: 'DAILY_SIMULATOR_LIMIT_REACHED',
+                limit: 5,
+                paywall: true
+            }));
+            expect(mockNext).not.toHaveBeenCalled();
+        });
+
+        it('should enforce Basic (15/day) and Advanced (50/day) simulator daily caps', async () => {
+            dbUser.subscription_tier = 'basic';
+            dbUser.subscription_status = 'active';
+            dbUser.daily_simulator_usage = 15;
+
+            const middleware = checkAILimits('simulator');
+            await middleware(mockReq, mockRes, mockNext);
+
+            expect(mockRes.status).toHaveBeenCalledWith(403);
+            expect(mockRes.json).toHaveBeenCalledWith(expect.objectContaining({
+                reason: 'DAILY_LIMIT_EXHAUSTED'
+            }));
+            expect(mockNext).not.toHaveBeenCalled();
+
+            jest.clearAllMocks();
+            dbUser.subscription_tier = 'advanced';
+            dbUser.subscription_status = 'active';
+            dbUser.daily_simulator_usage = 49;
+
+            await middleware(mockReq, mockRes, mockNext);
+            expect(mockReq.usageType).toBe('daily_simulator_usage');
+            expect(mockReq.cost).toBe(1);
             expect(mockNext).toHaveBeenCalled();
         });
     });

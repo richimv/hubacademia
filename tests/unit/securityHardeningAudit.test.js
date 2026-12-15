@@ -20,8 +20,14 @@ jest.mock('../../src/application/controllers/mediaController', () => ({
     deleteFile: jest.fn()
 }));
 
-jest.mock('../../src/domain/services/docenteService', () => ({}));
-jest.mock('../../src/domain/services/medicoService', () => ({}));
+jest.mock('../../src/domain/services/docenteService', () => ({
+    generateQuiz: jest.fn(),
+    incrementUserSimulatorUsage: jest.fn()
+}));
+jest.mock('../../src/domain/services/medicoService', () => ({
+    generateQuiz: jest.fn(),
+    incrementUserSimulatorUsage: jest.fn()
+}));
 jest.mock('../../src/domain/services/quizSessionService', () => ({
     createSession: jest.fn(),
     submitAnswer: jest.fn()
@@ -38,7 +44,8 @@ const adminController = require('../../src/application/controllers/adminControll
 const BulletinController = require('../../src/application/controllers/bulletinController');
 const docenteController = require('../../src/application/controllers/docenteController');
 const medicoController = require('../../src/application/controllers/medicoController');
-const UsageService = require('../../src/domain/services/usageService');
+const docenteService = require('../../src/domain/services/docenteService');
+const medicoService = require('../../src/domain/services/medicoService');
 
 function createMockRes() {
     const res = {
@@ -138,12 +145,12 @@ describe('Security Hardening & Cleanup Verification', () => {
         it('does not leak raw error.message in docenteController and medicoController startQuiz 500 fallback', async () => {
             const consoleSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
             try {
-                const usageInstance = new UsageService();
-                usageInstance.checkAndIncrementUsage.mockRejectedValue(new Error('SECRET_INTERNAL_STACK_TRACE'));
+                docenteService.generateQuiz.mockRejectedValueOnce(new Error('SECRET_INTERNAL_STACK_TRACE'));
+                medicoService.generateQuiz.mockRejectedValueOnce(new Error('SECRET_INTERNAL_STACK_TRACE'));
 
                 const req = {
-                    user: { id: 'user-1', role: 'student', subscriptionTier: 'free' },
-                    body: { target: 'SERUMS', areas: ['Salud Pública'], round: 1 }
+                    user: { id: 'user-1', role: 'student', subscriptionTier: 'free', dailySimulatorUsage: 0 },
+                    body: { target: 'SERUMS', areas: ['Salud Pública'], round: 1, limit: 10 }
                 };
 
                 const resDoc = createMockRes();

@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const asistenteGuiaKnowledge = require('../../src/domain/services/asistenteGuiaKnowledge');
+const { PLATFORM_SUPPORT_CONTEXT } = require('../../src/domain/prompts/platformSupportContext');
 
 describe('Fase 5: Asistente Guía Corporativo, Portada Hub Academia y Health CSS', () => {
     const publicDir = path.join(__dirname, '../../src/presentation/public');
@@ -26,13 +27,24 @@ describe('Fase 5: Asistente Guía Corporativo, Portada Hub Academia y Health CSS
             expect(servicios.respuesta).not.toMatch(/wa\.me|whatsapp|yape|plin/i);
         });
 
-        test('informa planes S/ 9.90 y S/ 24.90 con pago único exclusivo vía Mercado Pago', () => {
+        test('informa planes S/ 9.90 y S/ 24.90 con pago único exclusivo vía Mercado Pago y nuevo modelo freemium', () => {
             const precios = asistenteGuiaKnowledge.matchIntent('cuanto cuesta mercado pago');
             expect(precios.intencion).toBe('informacion_precios');
             expect(precios.respuesta).toContain('S/ 9.90');
             expect(precios.respuesta).toContain('S/ 24.90');
             expect(precios.respuesta).toContain('Mercado Pago');
+            expect(precios.respuesta).toContain('5 simulacros rápidos diarios');
+            expect(precios.respuesta).toContain('sin historial guardado');
+            expect(precios.respuesta).toContain('10 créditos de prueba mensuales');
+            expect(precios.respuesta).toContain('Modo Estudio (20 preguntas)');
+            expect(precios.respuesta).toContain('Simulacro Real');
             expect(precios.respuesta).not.toMatch(/wa\.me|whatsapp|yape|plin|993869166/i);
+
+            expect(PLATFORM_SUPPORT_CONTEXT).toContain('5 simulacros rápidos diarios');
+            expect(PLATFORM_SUPPORT_CONTEXT).toContain('sin historial guardado');
+            expect(PLATFORM_SUPPORT_CONTEXT).toContain('10 créditos de prueba mensuales');
+            expect(PLATFORM_SUPPORT_CONTEXT).toContain('Modo Estudio (20q)');
+            expect(PLATFORM_SUPPORT_CONTEXT).toContain('Simulacro Real');
         });
 
         test('reconoce consultas sobre Educación Inicial, Notas, ventajas e ingresos inválidos', () => {

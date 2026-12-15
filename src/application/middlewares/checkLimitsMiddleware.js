@@ -82,6 +82,10 @@ const checkAILimits = (type) => {
             }
 
             req.userTier = isAdmin ? 'admin' : (user.subscription_tier || 'free');
+            if (req.user) {
+                req.user.subscriptionTier = req.userTier;
+                req.user.subscriptionStatus = user.subscription_status || 'pending';
+            }
 
             // 2. REINICIO DE CONTADORES (DIARIOS Y MENSUALES)
             if (!user.last_usage_reset || lastResetDateStr !== todayDate) {
@@ -104,6 +108,12 @@ const checkAILimits = (type) => {
                 user.daily_rag_usage = 0;
                 user.daily_simulator_usage = 0;
                 user.last_usage_reset = todayDate;
+            }
+
+            if (req.user) {
+                const syncedDailySimulatorUsage = Number(user.daily_simulator_usage || 0);
+                req.user.dailySimulatorUsage = syncedDailySimulatorUsage;
+                req.user.daily_simulator_usage = syncedDailySimulatorUsage;
             }
 
             // 3. MATRIZ DE LÍMITES POR TIER (Calculado en base a matemática del doc MD)
@@ -144,7 +154,7 @@ const checkAILimits = (type) => {
                             req.fallbackToStatic = true;
                         } else {
                             // 🚀 Plan Avanzado / Admin Activo: Diagnóstico Dinámico Gemini (1 token daily_ai_usage si hay saldo, Admin siempre saldo)
-                            if (!isAdmin && (user.daily_ai_usage || 0) >= userLimits.chat_standard) {
+                            if (!isAdmin && Number(user.daily_ai_usage || 0) >= Number(userLimits.chat_standard)) {
                                 req.usageType = null;
                                 req.cost = 0;
                                 req.fallbackToStatic = true;
@@ -154,17 +164,13 @@ const checkAILimits = (type) => {
                             }
                         }
                     } else {
-                        // 🪙 Cuenta Gratuita / Pending / Expired: Consume 1 vida de prueba mensual (10 max)
-                        if ((user.usage_count || 0) >= (user.max_free_limit || 10)) {
-                            return res.status(403).json({
-                                error: 'Se han agotado tus 10 vidas de prueba mensual. Mejora tu plan a Basic o Advanced para continuar usando los diagnósticos con IA.',
-                                reason: 'FREE_LIVES_EXHAUSTED',
-                                paywall: true
-                            });
-                        }
-                        req.usageType = 'usage_count';
-                        req.cost = 1;
-                        req.fallbackToStatic = true;
+                        // 🔒 Cuenta Gratuita / Pending / Expired: Sin historial guardado, no consume créditos en heurística vacía
+                        return res.status(403).json({
+                            error: 'El diagnóstico cognitivo requiere un pase activo con historial guardado.',
+                            reason: 'PREMIUM_ONLY_FEATURE',
+                            code: 'PREMIUM_ONLY_FEATURE',
+                            paywall: true
+                        });
                     }
                 } else {
                     const context = req.body && req.body.context;
@@ -292,17 +298,27 @@ const checkAILimits = (type) => {
                     });
                 }
 
+                const currentDailySimulatorUsage = Number(user.daily_simulator_usage || 0);
+
                 if (!isActiveAccount) {
-                    if (hasGlobalLives) {
-                        req.usageType = 'usage_count';
-                    } else {
-                        return res.status(403).json({ error: 'Límite de simulacros de Prueba agotado. Mejora tu plan para continuar.', reason: 'FREE_LIVES_EXHAUSTED' });
+                    const freeSimulatorLimit = Number(LIMITS.free.simulator) || 5;
+                    if (currentDailySimulatorUsage >= freeSimulatorLimit) {
+                        return res.status(403).json({
+                            error: 'Has alcanzado el límite de 5 simulacros rápidos por hoy. Vuelve mañana o activa un pase para practicar más y guardar tu historial.',
+                            reason: 'DAILY_SIMULATOR_LIMIT_REACHED',
+                            code: 'DAILY_SIMULATOR_LIMIT_REACHED',
+                            limit: freeSimulatorLimit,
+                            paywall: true
+                        });
                     }
+                    req.usageType = 'daily_simulator_usage';
+                    req.cost = 1;
                 } else {
-                    if (!isAdmin && (user.daily_simulator_usage || 0) >= userLimits.simulator) {
+                    if (!isAdmin && currentDailySimulatorUsage >= Number(userLimits.simulator)) {
                         return res.status(403).json({ error: 'Límite diario de simulacros alcanzado. Vuelve mañana.', reason: 'DAILY_LIMIT_EXHAUSTED' });
                     }
                     req.usageType = isAdmin ? null : 'daily_simulator_usage';
+                    req.cost = isAdmin ? 0 : 1;
                 }
             }
             // Todo Ok. Se le pasa el control a la ruta. Luego el controlador DEBE sumar +1 al req.usageType
