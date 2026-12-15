@@ -221,7 +221,7 @@ const checkAILimits = (type) => {
                             // 🪙 CONTROL DE VIDAS DE PRUEBA PARA USUARIOS FREE PENDING
                             if ((user.usage_count || 0) >= (user.max_free_limit || 10)) {
                                 return res.status(403).json({
-                                    error: 'Se han agotado tus 10 vidas de prueba gratis. Mejora tu plan a Basic o Advanced para continuar usando los simuladores y tutores IA.',
+                                    error: 'Se han agotado tus 10 créditos de prueba mensuales. Mejora tu plan a Basic o Advanced para continuar usando el Tutor IA.',
                                     reason: 'FREE_LIVES_EXHAUSTED',
                                     paywall: true
                                 });

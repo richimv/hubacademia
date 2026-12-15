@@ -4,6 +4,7 @@ const {
     secureQuizSessionsEnabled,
     sendQuizSessionError,
     resolveUserPlanAccess,
+    validateNextBatchAccess,
     validateSimulatorStartAccess,
     resolveSubmissionGrade,
     buildLockedFreeStats,
@@ -243,6 +244,11 @@ class MedicoController {
 
     async getNextBatch(req, res) {
         try {
+            const accessCheck = validateNextBatchAccess(req.user);
+            if (!accessCheck.allowed) {
+                return res.status(accessCheck.status).json(accessCheck.payload);
+            }
+
             const { quizSessionId, target, areas, difficulty, topic, career, seenIds, mode } = req.body;
             const userId = req.user.id;
 

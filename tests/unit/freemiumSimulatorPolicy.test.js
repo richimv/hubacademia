@@ -286,6 +286,40 @@ describe('Freemium Simulator Policy, Controller Gating & Zero DB Persistence for
                 paywall: true
             });
         });
+
+        it('blocks Free users calling getNextBatch directly on Docente and Medico with 403 PREMIUM_ONLY_MODE', async () => {
+            const resDoc = createRes();
+            await docenteController.getNextBatch({
+                user: freeUser,
+                body: { target: 'ASCENSO', limit: 60, mode: 'real', seenIds: [] }
+            }, resDoc);
+
+            expect(resDoc.statusCode).toBe(403);
+            expect(resDoc.body).toMatchObject({
+                error: 'Modo Estudio (20 preguntas) y Simulacro Real están disponibles con un pase activo.',
+                reason: 'PREMIUM_ONLY_MODE',
+                code: 'PREMIUM_ONLY_MODE',
+                premiumLock: true,
+                paywall: true
+            });
+            expect(docenteService.generateQuiz).not.toHaveBeenCalled();
+
+            const resMed = createRes();
+            await medicoController.getNextBatch({
+                user: freeUser,
+                body: { target: 'SERUMS', areas: ['Salud Pública'], limit: 20, mode: 'study', seenIds: [] }
+            }, resMed);
+
+            expect(resMed.statusCode).toBe(403);
+            expect(resMed.body).toMatchObject({
+                error: 'Modo Estudio (20 preguntas) y Simulacro Real están disponibles con un pase activo.',
+                reason: 'PREMIUM_ONLY_MODE',
+                code: 'PREMIUM_ONLY_MODE',
+                premiumLock: true,
+                paywall: true
+            });
+            expect(medicoService.generateQuiz).not.toHaveBeenCalled();
+        });
     });
 
     describe('4. submitScore zero DB persistence for Free vs full persistence for Premium', () => {

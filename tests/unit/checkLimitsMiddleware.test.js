@@ -208,7 +208,7 @@ describe('Check Limits Middleware', () => {
         expect(mockNext).toHaveBeenCalled();
     });
 
-    it('should block Free Pending user in Quiz/Repaso tutor when lives are exhausted', async () => {
+    it('should block Free Pending user in Quiz/Repaso tutor when lives are exhausted with accurate Tutor IA & Flashcards copy', async () => {
         mockReq.body = { context: { type: 'quiz_tutor' } };
         dbUser.subscription_tier = 'free';
         dbUser.subscription_status = 'pending';
@@ -218,6 +218,12 @@ describe('Check Limits Middleware', () => {
         await middleware(mockReq, mockRes, mockNext);
 
         expect(mockRes.status).toHaveBeenCalledWith(403);
+        expect(mockRes.json).toHaveBeenCalledWith(expect.objectContaining({
+            reason: 'FREE_LIVES_EXHAUSTED',
+            paywall: true,
+            error: expect.stringContaining('Tutor IA')
+        }));
+        expect(mockRes.json.mock.calls[0][0].error).not.toMatch(/simuladores/i);
         expect(mockNext).not.toHaveBeenCalled();
     });
 

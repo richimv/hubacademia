@@ -51,6 +51,31 @@ function resolveUserPlanAccess(user = {}) {
     };
 }
 
+const PREMIUM_ONLY_MODE_PAYLOAD = Object.freeze({
+    error: 'Modo Estudio (20 preguntas) y Simulacro Real están disponibles con un pase activo.',
+    reason: 'PREMIUM_ONLY_MODE',
+    code: 'PREMIUM_ONLY_MODE',
+    premiumLock: true,
+    paywall: true
+});
+
+function buildPremiumOnlyModePayload() {
+    return { ...PREMIUM_ONLY_MODE_PAYLOAD };
+}
+
+function validateNextBatchAccess(user) {
+    const access = resolveUserPlanAccess(user);
+    if (!access.isPremium) {
+        return {
+            allowed: false,
+            status: 403,
+            payload: buildPremiumOnlyModePayload(),
+            access
+        };
+    }
+    return { allowed: true, access };
+}
+
 /**
  * Valida las reglas de acceso al iniciar un simulador (modos, límite de preguntas y tope diario).
  */
@@ -72,13 +97,7 @@ function validateSimulatorStartAccess({ user, limit = 5, mode = '', round = 1 })
             return {
                 allowed: false,
                 status: 403,
-                payload: {
-                    error: 'Modo Estudio (20 preguntas) y Simulacro Real están disponibles con un pase activo.',
-                    reason: 'PREMIUM_ONLY_MODE',
-                    code: 'PREMIUM_ONLY_MODE',
-                    premiumLock: true,
-                    paywall: true
-                },
+                payload: buildPremiumOnlyModePayload(),
                 access
             };
         }
@@ -289,6 +308,8 @@ module.exports = {
     secureQuizSessionsEnabled,
     sendQuizSessionError,
     resolveUserPlanAccess,
+    buildPremiumOnlyModePayload,
+    validateNextBatchAccess,
     validateSimulatorStartAccess,
     resolveSubmissionGrade,
     buildLockedFreeStats,
