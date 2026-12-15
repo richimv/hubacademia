@@ -3,10 +3,10 @@
  * Content: index.html / bulletin preview: landing/bulletin-preview.js / particles: landing/world.js.
  * Global session, account menu and Hubi remain owned by app.js.
  */
-import { initBulletinPreview } from './landing/bulletin-preview.js?v=27aadb4d0973';
-import { initMobileMenu, initGuide, initNavigation } from './landing/navigation.js?v=27aadb4d0973';
-import { initReveals, initScrollMotion } from './landing/motion.js?v=27aadb4d0973';
-import { initLandingWorld } from './landing/world.js?v=27aadb4d0973';
+import { initBulletinPreview } from './landing/bulletin-preview.js?v=bc431bb027f9';
+import { initMobileMenu, initGuide, initNavigation } from './landing/navigation.js?v=bc431bb027f9';
+import { initReveals, initScrollMotion } from './landing/motion.js?v=bc431bb027f9';
+import { initLandingWorld } from './landing/world.js?v=bc431bb027f9';
 
 function initLanding() {
     if (!document.body.classList.contains('landing-page')) return;

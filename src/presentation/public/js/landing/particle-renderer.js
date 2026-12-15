@@ -1,5 +1,5 @@
-import { buildDispersedPoints, buildShape, PARTICLE_SCENES } from './particle-shapes.js?v=27aadb4d0973';
-import { lerp, particleDensity } from './world-math.js?v=27aadb4d0973';
+import { buildDispersedPoints, buildShape, PARTICLE_SCENES } from './particle-shapes.js?v=bc431bb027f9';
+import { lerp, particleDensity } from './world-math.js?v=bc431bb027f9';
 
 const VERTEX_SHADER = `
 attribute vec4 aFrom;

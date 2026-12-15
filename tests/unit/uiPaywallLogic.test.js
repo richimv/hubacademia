@@ -105,15 +105,33 @@ function createDomEnvironment(pathname = '/repaso') {
     });
 
     const head = createDomEl('head');
+    const docListeners = new Map();
 
     global.document = {
         readyState: 'complete',
         head,
         body,
         querySelector: jest.fn(() => null),
-        addEventListener: jest.fn(),
+        addEventListener: jest.fn((evt, cb) => {
+            if (!docListeners.has(evt)) docListeners.set(evt, new Set());
+            docListeners.get(evt).add(cb);
+        }),
+        removeEventListener: jest.fn((evt, cb) => {
+            docListeners.get(evt)?.delete(cb);
+        }),
+        dispatchKeydown(key) {
+            for (const cb of [...(docListeners.get('keydown') || [])]) cb({ key });
+        },
         getElementById: jest.fn((id) => byId.get(id) || null),
-        createElement: jest.fn(() => createDomEl())
+        createElement: jest.fn(() => {
+            const el = createDomEl();
+            const origRemove = el.remove;
+            el.remove = jest.fn(() => {
+                if (el.id) byId.delete(el.id);
+                origRemove();
+            });
+            return el;
+        })
     };
 
     global.navigator = { onLine: true };
@@ -453,6 +471,80 @@ describe('UIManager Paywall, Freemium Status & Welcome Modal (Real Class)', () =
             });
             expect(domEnv.byId.get('welcome-freemium-modal')).toBeDefined();
             expect(uiManager.openModals.has('welcome-freemium-modal')).toBe(true);
+
+            // Closing removes .active (preventing modal.css display:flex !important trap), removes DOM node, cleans Esc listener, and persists date
+            const welcomeModal = domEnv.byId.get('welcome-freemium-modal');
+            expect(welcomeModal.innerHTML).toContain('class="modal-close-btn"');
+            uiManager.closeWelcomeModal('welcome-freemium-modal', '2026-09-05', 'usr_free');
+            expect(welcomeModal.classList.remove).toHaveBeenCalledWith('active', 'visible', 'open');
+            expect(welcomeModal.style.display).toBe('none');
+            expect(welcomeModal.remove).toHaveBeenCalledTimes(1);
+            expect(domEnv.byId.get('welcome-freemium-modal')).toBeUndefined();
+            expect(uiManager.openModals.has('welcome-freemium-modal')).toBe(false);
+            expect(domEnv.body.classList.remove).toHaveBeenCalledWith('modal-open');
+            expect(domEnv.localStore.get('lastSeenFreeRenewal_usr_free')).toBe('2026-09-05');
+
+            // Subsequent check with same renewal date does NOT reopen
+            uiManager.checkAndShowWelcomeModal({
+                id: 'usr_free',
+                subscriptionTier: 'free',
+                subscriptionStatus: 'pending',
+                lastFreeRenewal: '2026-09-05T00:00:00.000Z',
+                createdAt: '2026-08-01T00:00:00.000Z',
+                usageCount: 0,
+                _isOptimistic: false
+            });
+            expect(domEnv.byId.get('welcome-freemium-modal')).toBeUndefined();
+        });
+
+        test('closes welcome renewal modal via Escape key and backdrop click, and strips .active on paywall/auth close', () => {
+            domEnv.localStore.set('lastSeenFreeRenewal_usr_esc', '2026-08-01');
+            uiManager.checkAndShowWelcomeModal({
+                id: 'usr_esc',
+                subscriptionTier: 'free',
+                subscriptionStatus: 'pending',
+                lastFreeRenewal: '2026-09-05T00:00:00.000Z',
+                createdAt: '2026-07-01T00:00:00.000Z',
+                usageCount: 0,
+                _isOptimistic: false
+            });
+            const modalEsc = domEnv.byId.get('welcome-freemium-modal');
+            expect(modalEsc).toBeDefined();
+            global.document.dispatchKeydown('Escape');
+            expect(modalEsc.remove).toHaveBeenCalledTimes(1);
+            expect(global.document.removeEventListener).toHaveBeenCalledWith('keydown', expect.any(Function));
+            expect(domEnv.byId.get('welcome-freemium-modal')).toBeUndefined();
+
+            // Backdrop click dismissal
+            domEnv.localStore.set('lastSeenFreeRenewal_usr_bg', '2026-08-01');
+            uiManager.checkAndShowWelcomeModal({
+                id: 'usr_bg',
+                subscriptionTier: 'free',
+                subscriptionStatus: 'pending',
+                lastFreeRenewal: '2026-09-05T00:00:00.000Z',
+                createdAt: '2026-07-01T00:00:00.000Z',
+                usageCount: 0,
+                _isOptimistic: false
+            });
+            const modalBg = domEnv.byId.get('welcome-freemium-modal');
+            const backdropClickCall = modalBg.addEventListener.mock.calls.find(([evt]) => evt === 'click');
+            expect(backdropClickCall).toBeDefined();
+            backdropClickCall[1]({ target: modalBg });
+            expect(modalBg.remove).toHaveBeenCalledTimes(1);
+            expect(domEnv.byId.get('welcome-freemium-modal')).toBeUndefined();
+
+            // Paywall and Auth Prompt close defensively strip .active/.visible/.open and respond to Escape
+            uiManager.showPaywallModal(null, 'simulator_daily');
+            const paywallModal = domEnv.byId.get('paywall-modal');
+            global.document.dispatchKeydown('Escape');
+            expect(paywallModal.classList.remove).toHaveBeenCalledWith('active', 'visible', 'open');
+            expect(paywallModal.style.display).toBe('none');
+
+            uiManager.showAuthPromptModal();
+            const authModal = domEnv.byId.get('auth-prompt-modal');
+            global.document.dispatchKeydown('Escape');
+            expect(authModal.classList.remove).toHaveBeenCalledWith('active', 'visible', 'open');
+            expect(authModal.style.display).toBe('none');
         });
     });
 

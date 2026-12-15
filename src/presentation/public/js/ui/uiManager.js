@@ -139,10 +139,14 @@ class UIManager {
                             modal.classList.remove('active');
                         }
                     } else if (modal.classList.contains('active')) {
-                        modal.classList.remove('active');
+                        this._unbindModalEscape(modal);
+                        modal.classList.remove('active', 'visible', 'open');
                         // Limpiar posible estilo inline residual para no romper futuras aperturas dependientes de la clase CSS
                         if (modal.style.display === 'none' || modal.style.display === 'flex') {
                             modal.style.display = '';
+                        }
+                        if (modalId === 'welcome-freemium-modal' && typeof modal.remove === 'function') {
+                            modal.remove();
                         }
                     } else if (modalId === 'note-modal-overlay') {
                         if (window.repasoNotesUI && typeof window.repasoNotesUI.closeNoteModal === 'function') {
@@ -1274,7 +1278,33 @@ class UIManager {
                 : () => this.closePaywallModal(modalId);
         }
 
+        this._bindModalEscape(modal, () => this.closePaywallModal(modalId));
         this.pushModalState(modalId);
+    }
+
+    /**
+     * Vincula la tecla Escape a un modal sin acumular listeners duplicados.
+     */
+    _bindModalEscape(modal, onClose) {
+        if (!modal || typeof document === 'undefined' || typeof document.addEventListener !== 'function') return;
+        this._unbindModalEscape(modal);
+        const handler = (e) => {
+            if (e.key === 'Escape') {
+                onClose();
+            }
+        };
+        modal._escHandler = handler;
+        document.addEventListener('keydown', handler);
+    }
+
+    /**
+     * Limpia el listener de tecla Escape asociado a un modal.
+     */
+    _unbindModalEscape(modal) {
+        if (modal && modal._escHandler && typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+            document.removeEventListener('keydown', modal._escHandler);
+            modal._escHandler = null;
+        }
     }
 
     /**
@@ -1284,6 +1314,8 @@ class UIManager {
         this.popModalState(modalId);
         const modal = document.getElementById(modalId);
         if (modal) {
+            this._unbindModalEscape(modal);
+            modal.classList?.remove('active', 'visible', 'open');
             modal.style.display = 'none';
         }
     }
@@ -1347,6 +1379,7 @@ class UIManager {
         const modal = document.getElementById(this.modalId);
         if (modal) {
             modal.style.display = 'flex';
+            this._bindModalEscape(modal, () => this.hideAuthPromptModal());
             this.pushModalState(this.modalId);
         } else {
             console.error('Auth Modal not found in DOM');
@@ -1359,6 +1392,8 @@ class UIManager {
     hideAuthPromptModal() {
         const modal = document.getElementById(this.modalId);
         if (modal) {
+            this._unbindModalEscape(modal);
+            modal.classList?.remove('active', 'visible', 'open');
             modal.style.display = 'none';
             this.popModalState(this.modalId);
         }
@@ -1417,7 +1452,7 @@ class UIManager {
         const barHTML = `
 <div id="freemium-status-bar" class="freemium-status-bar" hidden aria-label="Cuotas del plan gratuito" title="Créditos mensuales para Tutor IA y Flashcards · Hasta 5 simulacros rápidos gratis al día">
                 <div class="status-content">
-                    <span class="probation-text">Simulacros<span class="hide-mobile"> rápidos</span>: <span id="free-sim-usage-count">0/5</span> hoy</span>
+                    <span class="probation-text"><span>Simulacros<span class="hide-mobile"> rápidos</span>:</span><span id="free-sim-usage-count">0/5</span><span>hoy</span></span>
                     <div class="usage-pill" role="status" aria-live="polite" aria-atomic="true">
                         <span class="usage-label-text">IA y Flashcards</span>
                         <span id="free-usage-count">--/--</span>
@@ -1693,25 +1728,41 @@ class UIManager {
         modal.setAttribute('role', 'dialog');
         modal.setAttribute('aria-modal', 'true');
         modal.setAttribute('aria-labelledby', 'renewal-modal-title');
-        modal.innerHTML = '<div class="modal-content"><div class="modal-header"><h2 id="renewal-modal-title">Tus créditos están listos</h2></div><div class="modal-body"><p>Se renovaron tus 10 créditos mensuales para Tutor IA y Flashcards. Además, cuentas con hasta 5 simulacros rápidos gratis al día.</p></div><div class="modal-footer"><button type="button" class="btn-primary">Continuar</button></div></div>';
+        modal.innerHTML = '<div class="modal-content"><div class="modal-header"><h2 id="renewal-modal-title">Tus créditos están listos</h2><button type="button" class="modal-close-btn" aria-label="Cerrar modal">&times;</button></div><div class="modal-body"><p>Se renovaron tus 10 créditos mensuales para Tutor IA y Flashcards. Además, cuentas con hasta 5 simulacros rápidos gratis al día.</p></div><div class="modal-footer"><button type="button" class="btn-primary">Continuar</button></div></div>';
         document.body.append(modal);
-        modal.querySelector('button').addEventListener('click', () => this.closeWelcomeModal(modalId, lastRenewalDate, userId));
+
+        const handleClose = () => this.closeWelcomeModal(modalId, lastRenewalDate, userId);
+        const primaryBtn = modal.querySelector('.btn-primary') || modal.querySelector('button');
+        const closeIconBtn = modal.querySelector('.modal-close-btn');
+        if (primaryBtn) primaryBtn.addEventListener('click', handleClose);
+        if (closeIconBtn && closeIconBtn !== primaryBtn) closeIconBtn.addEventListener('click', handleClose);
+        modal.addEventListener('click', (e) => {
+            if (e.target === modal) handleClose();
+        });
+        this._bindModalEscape(modal, handleClose);
         this.pushModalState(modalId);
-        modal.querySelector('button').focus();
+        if (primaryBtn && typeof primaryBtn.focus === 'function') primaryBtn.focus();
     }
 
     closeWelcomeModal(id, lastRenewalDate, userId) {
         const modal = document.getElementById(id);
         if (modal) {
+            this._unbindModalEscape(modal);
+            modal.classList?.remove('active', 'visible', 'open');
             modal.style.display = 'none';
+            if (typeof modal.remove === 'function') modal.remove();
             this.popModalState(id);
         }
         if (lastRenewalDate) {
-            if (userId) {
-                localStorage.setItem(`lastSeenFreeRenewal_${userId}`, lastRenewalDate);
+            try {
+                if (userId) {
+                    localStorage.setItem(`lastSeenFreeRenewal_${userId}`, lastRenewalDate);
+                }
+                localStorage.setItem('lastSeenFreeRenewal', lastRenewalDate);
+                localStorage.setItem('hasSeenFreemiumWelcome_v2', 'true');
+            } catch (_) {
+                // Ignorar errores de almacenamiento restringido sin bloquear el cierre del modal
             }
-            localStorage.setItem('lastSeenFreeRenewal', lastRenewalDate);
-            localStorage.setItem('hasSeenFreemiumWelcome_v2', 'true');
         }
     }
 }
