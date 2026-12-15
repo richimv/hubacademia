@@ -42,7 +42,7 @@ Arquitectura limpia de **4 capas** (`presentation/`, `application/`, `domain/`, 
 
 - **Frontend (`src/presentation/public/`):** HTML5 semántico, CSS modular (dark/light), Vanilla JS (ES6+), KaTeX, Marked, GSAP + ScrollTrigger, Three.js (landing WebGL) y caché determinista SHA-256 (`npm run build`).
 - **Backend (`src/application/`, `src/domain/`, `src/infrastructure/`):** Node.js + Express 5 desplegado como Serverless Function unificada en **Vercel** (`api/index.js` + `vercel.json`).
-- **Inteligencia Artificial:** `@google/genai` en modo Vertex AI (inicialización lazy, 0 warnings) + **Pinecone** (RAG para simuladores `Advanced`/`Admin`).
+- **Inteligencia Artificial:** `@google/genai` (`>= 3.9.0`) sobre **Vertex AI Interactions API `v1`** (`store: false`, modelos `gemini-3.5-flash-lite` → `gemini-3.6-flash`, `thinking_level` sin parámetros de muestreo depreciados) + **Pinecone** (RAG exclusivo para simuladores `Advanced`/`Admin`). Hubi usa Gemini Interactions API `v1` (`store: false`).
 - **Base de Datos y Autenticación:** **Supabase** (PostgreSQL con 13 tablas activas, RLS + grants explícitos, procedimiento `sp_register_user` de 5 argumentos y OAuth con Google).
 - **Almacenamiento Multimedia:** **Google Cloud Storage (GCS)** con firmado local RSA V4 (`resolveStorageAuthOptions`) para portadas y recursos del editor.
 - **Pagos:** **Mercado Pago** (pases de estudio de pago único sin renovación automática: Básico 2 meses y Avanzado 4 meses, con activación por webhook verificado).

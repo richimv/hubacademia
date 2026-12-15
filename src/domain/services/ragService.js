@@ -1,12 +1,9 @@
 const axios = require('axios');
 const { GoogleAuth } = require('google-auth-library');
-const { GoogleGenAI } = require('@google/genai');
 const { resolveGoogleAuthOptions } = require('../../infrastructure/config/googleCredentials');
 const {
-    getVertexCandidateModels,
-    getVertexGenerativeEndpoint,
-    buildVertexGenerationConfig,
-    extractModelResponsePayload
+    createVertexGenAiClient,
+    createVertexInteractionWithFallback
 } = require('../../infrastructure/config/vertexAiConfig');
 
 const MAX_EMBEDDING_CACHE_SIZE = 200;
@@ -15,9 +12,9 @@ const MAX_SEARCH_CACHE_SIZE = 100;
 const SEARCH_CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutos
 
 /**
- * 🚀 RAG SERVICE V7.0: Motor Vectorial Puro (Pinecone + @google/genai Vertex AI)
+ * 🚀 RAG SERVICE V8.0: Motor Vectorial Puro (Pinecone + Vertex AI Interactions API v1)
  * - Inicialización perezosa de GoogleAuth y GoogleGenAI (cero warnings de arranque).
- * - Agentic Rewriter Multi-Dominio (Medicina / Educación).
+ * - Agentic Rewriter Multi-Dominio (Medicina / Educación) con store: false.
  * - Sincronizado con text-multilingual-embedding-002 (768 dim).
  */
 class RagService {
@@ -43,15 +40,7 @@ class RagService {
 
     _getGenAi() {
         if (!this._genAi) {
-            const googleAuthOptions = resolveGoogleAuthOptions('RagService');
-            const project = process.env.GOOGLE_CLOUD_PROJECT || 'mock-gcp-project';
-            const { location } = getVertexGenerativeEndpoint();
-            this._genAi = new GoogleGenAI({
-                vertexai: true,
-                project,
-                location,
-                ...(Object.keys(googleAuthOptions).length > 0 ? { googleAuthOptions } : {})
-            });
+            this._genAi = createVertexGenAiClient('RagService');
         }
         return this._genAi;
     }
@@ -75,12 +64,6 @@ class RagService {
     async extractSmartTerms(message, specialization, target = '') {
         try {
             const client = this._getGenAi();
-            const candidateModels = getVertexCandidateModels();
-            const config = buildVertexGenerationConfig({
-                maxOutputTokens: 512,
-                responseMimeType: 'application/json',
-                thinkingLevel: 'minimal'
-            });
 
             const role = specialization === 'medicine'
                 ? 'indexador médico experto. Extrae términos clínicos (diagnósticos, síntomas, fármacos, normas NTS/GPC).'
@@ -91,27 +74,13 @@ class RagService {
             CONTEXTO/TARGET: ${target}
             Responde SOLO JSON: {"terms": ["término1", "término2", ...]}`;
 
-            let extractedPayload = null;
-            for (const modelName of candidateModels) {
-                try {
-                    const result = await client.models.generateContent({
-                        model: modelName,
-                        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-                        config
-                    });
-                    const payload = extractModelResponsePayload(result?.response ? result : { response: result });
-                    if (payload && payload.text) {
-                        extractedPayload = payload;
-                        break;
-                    }
-                } catch (err) {
-                    // Continuar al siguiente modelo en cascada
-                }
-            }
-
-            if (!extractedPayload || !extractedPayload.text) {
-                throw new Error('Ningún modelo de la cascada respondió en RagService');
-            }
+            const extractedPayload = await createVertexInteractionWithFallback(client, {
+                input: prompt,
+                maxOutputTokens: 512,
+                responseMimeType: 'application/json',
+                thinkingLevel: 'minimal',
+                store: false
+            }, 'RagService');
 
             const cleanJson = extractedPayload.text.replace(/```json\s*/gi, '').replace(/```\s*/gi, '').trim();
             const parsed = JSON.parse(cleanJson);

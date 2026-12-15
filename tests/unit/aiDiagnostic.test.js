@@ -211,9 +211,9 @@ describe('AI Diagnostic Controller & Heuristic Engine (@google/genai)', () => {
         };
 
         it('returns heuristic diagnostic without calling GoogleGenAI for non-advanced tiers or fallbackToStatic', async () => {
-            const mockGenerateContent = jest.fn();
+            const mockCreateInteraction = jest.fn();
             const service = new DiagnosticService({
-                genAi: { models: { generateContent: mockGenerateContent } }
+                genAi: { interactions: { create: mockCreateInteraction } }
             });
 
             const basicRes = await service.generateDiagnosticInsight({
@@ -223,7 +223,7 @@ describe('AI Diagnostic Controller & Heuristic Engine (@google/genai)', () => {
                 context: 'MEDICINA'
             });
             expect(basicRes.source).toBe('heuristic');
-            expect(mockGenerateContent).not.toHaveBeenCalled();
+            expect(mockCreateInteraction).not.toHaveBeenCalled();
 
             const fallbackRes = await service.generateDiagnosticInsight({
                 user: { id: 'u2', subscriptionTier: 'advanced' },
@@ -233,10 +233,10 @@ describe('AI Diagnostic Controller & Heuristic Engine (@google/genai)', () => {
                 fallbackToStatic: true
             });
             expect(fallbackRes.source).toBe('heuristic');
-            expect(mockGenerateContent).not.toHaveBeenCalled();
+            expect(mockCreateInteraction).not.toHaveBeenCalled();
         });
 
-        it('generates AI diagnostic via @google/genai for advanced/admin users and preserves MINEDU metrics in EDUCACION', async () => {
+        it('generates AI diagnostic via Vertex AI Interactions API (store: false) for advanced/admin users and preserves MINEDU metrics in EDUCACION', async () => {
             const aiPayload = {
                 readinessIndex: 99,
                 readinessLevel: 'AI Level',
@@ -246,11 +246,16 @@ describe('AI Diagnostic Controller & Heuristic Engine (@google/genai)', () => {
                 highYieldTip: 'Revisa criterios de choque séptico.',
                 sprint: [{ step: 1, title: 'Paso 1', desc: 'Repasar guías' }]
             };
-            const mockGenerateContent = jest.fn().mockResolvedValue({
-                candidates: [{ content: { parts: [{ text: JSON.stringify(aiPayload) }] } }]
+            const mockCreateInteraction = jest.fn().mockResolvedValue({
+                status: 'completed',
+                steps: [
+                    { type: 'thought', signature: 'sig-diag-1' },
+                    { type: 'model_output', content: [{ type: 'text', text: JSON.stringify(aiPayload) }] }
+                ],
+                output_text: JSON.stringify(aiPayload)
             });
             const service = new DiagnosticService({
-                genAi: { models: { generateContent: mockGenerateContent } }
+                genAi: { interactions: { create: mockCreateInteraction } }
             });
 
             const medRes = await service.generateDiagnosticInsight({
@@ -261,7 +266,12 @@ describe('AI Diagnostic Controller & Heuristic Engine (@google/genai)', () => {
             });
             expect(medRes.source).toBe('ai');
             expect(medRes.strengths).toContain('Fortaleza clínica');
-            expect(mockGenerateContent).toHaveBeenCalledTimes(1);
+            expect(mockCreateInteraction).toHaveBeenCalledTimes(1);
+            expect(mockCreateInteraction.mock.calls[0][0].store).toBe(false);
+            expect(mockCreateInteraction.mock.calls[0][0].response_format).toEqual({
+                type: 'text',
+                mime_type: 'application/json'
+            });
 
             const eduRes = await service.generateDiagnosticInsight({
                 user: { id: 'adm-1', role: 'admin' },
@@ -277,10 +287,10 @@ describe('AI Diagnostic Controller & Heuristic Engine (@google/genai)', () => {
             expect(eduRes.mineduEvaluation.targetScale).toBe(4);
         });
 
-        it('falls back to heuristic diagnostic if GoogleGenAI throws or returns invalid JSON', async () => {
-            const mockGenerateContent = jest.fn().mockRejectedValue(new Error('Vertex quota exceeded'));
+        it('falls back to heuristic diagnostic if Interactions API throws or returns invalid JSON', async () => {
+            const mockCreateInteraction = jest.fn().mockRejectedValue(new Error('Vertex quota exceeded'));
             const service = new DiagnosticService({
-                genAi: { models: { generateContent: mockGenerateContent } }
+                genAi: { interactions: { create: mockCreateInteraction } }
             });
 
             const res = await service.generateDiagnosticInsight({

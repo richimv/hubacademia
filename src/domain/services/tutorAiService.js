@@ -1,4 +1,3 @@
-const { GoogleGenAI } = require('@google/genai');
 const path = require('path');
 const fs = require('fs');
 const RagService = require('./ragService');
@@ -6,21 +5,19 @@ const chatPrompts = require('../prompts/chatPrompts');
 const securityUtils = require('../utils/securityUtils');
 const gcsMediaStorage = require('../../infrastructure/storage/gcsMediaStorage');
 
-const { resolveGoogleAuthOptions } = require('../../infrastructure/config/googleCredentials');
 const {
-    getVertexCandidateModels,
-    getVertexGenerativeEndpoint,
-    buildVertexGenerationConfig,
-    extractModelResponsePayload
+    createVertexGenAiClient,
+    toInteractionSteps,
+    createVertexInteractionWithFallback
 } = require('../../infrastructure/config/vertexAiConfig');
 
 const MAX_TOPIC_CACHE_SIZE = 200;
 const TOPIC_CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutos
 
 /**
- * 🎓 TUTOR AI SERVICE V8.0: El Cerebro del Chat y Tutoría.
- * - Migrado a @google/genai en modo Vertex AI (lazy-init, cero warnings de arranque).
- * - Circulación obligatoria de Thought Signatures en sesiones multi-turno.
+ * 🎓 TUTOR AI SERVICE V9.0: El Cerebro del Chat y Tutoría.
+ * - Migrado a Vertex AI Interactions API v1 (@google/genai >= 3.9.0, store: false).
+ * - Separación nativa thought vs model_output y circulación de Thought Signatures multi-turno.
  * - RAG Semántico (Pinecone) exclusivo para Quiz Tutor (Advanced/Admin).
  */
 class TutorAiService {
@@ -37,21 +34,7 @@ class TutorAiService {
         if (this.genAi) return this.genAi;
         if (this._genAiInitialized) return null;
         this._genAiInitialized = true;
-
-        try {
-            const googleAuthOptions = resolveGoogleAuthOptions('TutorAiService');
-            const project = process.env.GOOGLE_CLOUD_PROJECT || 'mock-gcp-project';
-            const { location } = getVertexGenerativeEndpoint();
-            this.genAi = new GoogleGenAI({
-                vertexai: true,
-                project,
-                location,
-                ...(Object.keys(googleAuthOptions).length > 0 ? { googleAuthOptions } : {})
-            });
-        } catch (err) {
-            console.warn('⚠️ TutorAiService: GoogleGenAI no inicializado:', err.message);
-            this.genAi = null;
-        }
+        this.genAi = createVertexGenAiClient('TutorAiService');
         return this.genAi;
     }
 
@@ -229,47 +212,26 @@ class TutorAiService {
     }
 
     /**
-     * Ejecuta una llamada resiliente hacia Vertex AI vía @google/genai
+     * Ejecuta una llamada resiliente hacia Vertex AI Interactions API (v1, store: false)
      * preservando Thought Signatures y sin parámetros de muestreo depreciados.
      */
     async _callModelResilientWithMetadata(contents, systemPrompt, options = {}) {
-        let lastError = null;
         const client = this._getGenAi();
+        const input = toInteractionSteps(contents);
 
-        if (client && client.models && typeof client.models.generateContent === 'function') {
-            const candidateModels = getVertexCandidateModels();
-            const generationConfig = buildVertexGenerationConfig({
+        try {
+            return await createVertexInteractionWithFallback(client, {
+                input,
+                systemInstruction: systemPrompt || null,
                 maxOutputTokens: options.maxOutputTokens || 8192,
                 responseMimeType: options.responseMimeType || 'application/json',
-                thinkingLevel: options.thinkingLevel || process.env.VERTEX_TUTOR_THINKING_LEVEL || null
-            });
-
-            const config = {
-                ...generationConfig,
-                ...(systemPrompt ? { systemInstruction: systemPrompt } : {})
-            };
-
-            for (const modelName of candidateModels) {
-                try {
-                    const result = await client.models.generateContent({
-                        model: modelName,
-                        contents,
-                        config
-                    });
-
-                    const payload = extractModelResponsePayload(result?.response ? result : { response: result });
-                    if (payload && payload.text) {
-                        return payload;
-                    }
-                } catch (err) {
-                    lastError = err;
-                    console.warn(`⚠️ [TutorAiService Fallo - ${modelName}]:`, err.message);
-                }
-            }
+                thinkingLevel: options.thinkingLevel || process.env.VERTEX_TUTOR_THINKING_LEVEL || null,
+                store: false
+            }, 'TutorAiService');
+        } catch (err) {
+            console.error('❌ [TutorAiService] La llamada a Vertex AI Interactions API falló con todos los modelos de la cascada.');
+            throw err;
         }
-
-        console.error('❌ [TutorAiService] La llamada a Vertex AI falló con todos los modelos de la cascada.');
-        throw (lastError || new Error('GoogleGenAI no está inicializado'));
     }
 
     /**

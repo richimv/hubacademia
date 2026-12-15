@@ -1,6 +1,6 @@
 # Hubi: atención de plataforma, marca y barra de créditos
 
-Actualización: 4 de noviembre de 2026. Implementado localmente; no se ejecutaron pruebas, build, consultas de inferencia ni despliegues por indicación del usuario.
+Actualización: 14 de diciembre de 2026. `platformSupportGateway.js` migrado a Gemini Developer **Interactions API v1** (`POST https://generativelanguage.googleapis.com/v1/interactions`, cabecera `Api-Revision: 2026-05-20`, `store: false`, `generation_config: { max_output_tokens: 512, thinking_level: 'minimal' }`, modelo por defecto `gemini-3.5-flash-lite`), eliminando el endpoint legacy `:generateContent`.
 
 ## Separación de servicios
 

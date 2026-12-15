@@ -1,13 +1,9 @@
-const { GoogleGenAI } = require('@google/genai');
 const { generateEducationDiagnostic } = require('./educationDiagnosticService');
 const mineduScoringService = require('./mineduScoringService');
 const securityUtils = require('../utils/securityUtils');
-const { resolveGoogleAuthOptions } = require('../../infrastructure/config/googleCredentials');
 const {
-    getVertexCandidateModels,
-    getVertexGenerativeEndpoint,
-    buildVertexGenerationConfig,
-    extractModelResponsePayload
+    createVertexGenAiClient,
+    createVertexInteractionWithFallback
 } = require('../../infrastructure/config/vertexAiConfig');
 
 class DiagnosticService {
@@ -189,59 +185,23 @@ class DiagnosticService {
         if (this.genAi) return this.genAi;
         if (this._genAiInitialized) return null;
         this._genAiInitialized = true;
-
-        try {
-            const googleAuthOptions = resolveGoogleAuthOptions('DiagnosticService');
-            const project = process.env.GOOGLE_CLOUD_PROJECT || 'mock-gcp-project';
-            const { location } = getVertexGenerativeEndpoint();
-            this.genAi = new GoogleGenAI({
-                vertexai: true,
-                project,
-                location,
-                ...(Object.keys(googleAuthOptions).length > 0 ? { googleAuthOptions } : {})
-            });
-        } catch (err) {
-            console.warn('⚠️ DiagnosticService: GoogleGenAI no inicializado:', err.message);
-            this.genAi = null;
-        }
+        this.genAi = createVertexGenAiClient('DiagnosticService');
         return this.genAi;
     }
 
     /**
-     * Invoca la cascada de modelos Gemini vía @google/genai (Vertex AI) para generar el diagnóstico cognitivo.
+     * Invoca la cascada de modelos Gemini vía Vertex AI Interactions API (v1, store: false) para el diagnóstico cognitivo.
      */
     async _callGeminiDiagnostic(prompt) {
         const client = this._getGenAi();
-        if (!client || !client.models || typeof client.models.generateContent !== 'function') {
-            throw new Error('GoogleGenAI no está inicializado en DiagnosticService');
-        }
-
-        const candidateModels = getVertexCandidateModels();
-        const config = buildVertexGenerationConfig({
+        const payload = await createVertexInteractionWithFallback(client, {
+            input: prompt,
             maxOutputTokens: 2048,
             responseMimeType: 'application/json',
-            thinkingLevel: process.env.VERTEX_DIAGNOSTIC_THINKING_LEVEL || null
-        });
-        let lastError = null;
-
-        for (const modelName of candidateModels) {
-            try {
-                const result = await client.models.generateContent({
-                    model: modelName,
-                    contents: prompt,
-                    config
-                });
-                const payload = extractModelResponsePayload(result?.response ? result : { response: result });
-                if (payload && payload.text) {
-                    return payload.text;
-                }
-            } catch (err) {
-                lastError = err;
-                console.warn(`⚠️ [DiagnosticService Fallo - ${modelName}]:`, err.message);
-            }
-        }
-
-        throw (lastError || new Error('No se pudo conectar con Vertex AI en ningún modelo de la cascada.'));
+            thinkingLevel: process.env.VERTEX_DIAGNOSTIC_THINKING_LEVEL || null,
+            store: false
+        }, 'DiagnosticService');
+        return payload.text;
     }
 
     /**

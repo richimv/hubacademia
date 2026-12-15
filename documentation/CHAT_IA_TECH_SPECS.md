@@ -1,4 +1,10 @@
-# 🤖 Specs Técnicas: Chat Tutor IA (V8.0 - Gemini 3.5 Flash-Lite / 3.6 Flash & Pinecone)
+# 🤖 Specs Técnicas: Chat Tutor IA (V9.0 - Vertex AI Interactions API v1 & Pinecone)
+
+## Migración a Interactions API v1 (`store: false`) y Consolidación de Infraestructura IA — 14 de diciembre de 2026
+
+- **SDK `@google/genai@^3.9.0` + Interactions API `v1`:** Los 3 servicios de Vertex AI (`tutorAiService.js`, `diagnosticService.js`, `ragService.js`) y el adaptador público de Hubi (`platformSupportGateway.js`) migraron completamente desde `:generateContent` hacia `client.interactions.create()` / `POST /v1/interactions` (`Api-Revision: 2026-05-20`), con **`store: false`** explícito (Zero Data Retention en servidor).
+- **Separación nativa `thought` vs `model_output`:** `vertexAiConfig.js` centraliza la fábrica lazy (`createVertexGenAiClient`), la construcción de payloads (`buildInteractionRequest` con `response_format: { type: 'text', mime_type: 'application/json' }` y `generation_config: { max_output_tokens, thinking_level }`), el mapeo multi-turno/multimodal (`toInteractionSteps`), la extracción limpia (`extractInteractionPayload`) y la cascada resiliente (`createVertexInteractionWithFallback`) sobre `['gemini-3.5-flash-lite', 'gemini-3.6-flash']`.
+- **Limpieza adicional de código muerto:** Eliminados `src/domain/utils/textUtils.js` y la inicialización/cascada duplicada en los 3 servicios de IA.
 
 ## Higiene de Parámetros Gemini, Modelos Únicos y Limpieza de Código Muerto — 13 de diciembre de 2026
 
