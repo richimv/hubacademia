@@ -203,6 +203,36 @@
 .workspace-page[data-workspace="simulator"] .mode-card-footer {
     margin-top: auto;
     padding-top: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+.workspace-page[data-workspace="simulator"] .mode-quota-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 4px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+    font-size: .75rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.workspace-page[data-workspace="simulator"] .mode-quota-pill[hidden] {
+    display: none;
+}
+.workspace-page[data-workspace="simulator"] .mode-quota-pill--limit {
+    border-color: var(--danger-border);
+    background: var(--danger-bg);
+    color: var(--danger);
+}
+.workspace-page[data-workspace="simulator"] .mode-card--locked .mode-cta {
+    color: var(--text-secondary);
 }
 .workspace-page[data-workspace="simulator"] .mode-cta {
     display: inline-flex;
@@ -443,4 +473,119 @@
     border: 1px solid var(--input-border);
     border-radius: 4px;
     text-decoration: none;
+}
+/* Free history locked compact executive state */
+.workspace-page[data-workspace="simulator"] .free-history-panel {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    padding: 20px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+.workspace-page[data-workspace="simulator"] .free-history-panel[hidden] {
+    display: none;
+}
+.workspace-page[data-workspace="simulator"] .free-history-panel__eyebrow {
+    font-size: .75rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    letter-spacing: .01em;
+    margin: 0;
+}
+.workspace-page[data-workspace="simulator"] .free-history-metrics {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+}
+.workspace-page[data-workspace="simulator"] .free-history-metric {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+.workspace-page[data-workspace="simulator"] .free-history-metric__label {
+    font-size: .75rem;
+    color: var(--text-muted);
+    font-weight: 500;
+}
+.workspace-page[data-workspace="simulator"] .free-history-metric__value {
+    font-size: 1.5rem;
+    font-weight: 600;
+    color: var(--text-main);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -.03em;
+    line-height: 1.2;
+}
+.workspace-page[data-workspace="simulator"] .free-history-metric__value--date {
+    font-size: 1rem;
+    font-weight: 500;
+    padding-top: 4px;
+}
+.workspace-page[data-workspace="simulator"] .free-history-panel__footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding-top: 14px;
+    border-top: 1px solid var(--border-color);
+}
+.workspace-page[data-workspace="simulator"] .free-history-panel__footer--solo {
+    padding-top: 0;
+    border-top: 0;
+}
+.workspace-page[data-workspace="simulator"] .free-history-panel__note {
+    margin: 0;
+    font-size: .875rem;
+    color: var(--text-secondary);
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+.workspace-page[data-workspace="simulator"] .free-history-panel__note i {
+    color: var(--text-muted);
+    font-size: .8125rem;
+}
+.workspace-page[data-workspace="simulator"] .free-history-panel__cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 7px 14px;
+    border: 1px solid var(--input-border);
+    border-radius: 4px;
+    background: var(--bg-tertiary);
+    color: var(--primary-light);
+    font-family: inherit;
+    font-size: .8125rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color .15s ease, border-color .15s ease;
+    white-space: nowrap;
+}
+[data-theme="light"] .workspace-page[data-workspace="simulator"] .free-history-panel__cta {
+    color: var(--primary);
+}
+.workspace-page[data-workspace="simulator"] .free-history-panel__cta:hover {
+    background: var(--surface-hover);
+    border-color: var(--primary);
+}
+.workspace-page[data-workspace="simulator"] .btn-ai-action.btn-ai-action--locked {
+    background: var(--bg-tertiary);
+    color: var(--text-main);
+    border: 1px solid var(--input-border);
+}
+.workspace-page[data-workspace="simulator"] .btn-ai-action.btn-ai-action--locked:hover {
+    background: var(--surface-hover);
+    border-color: var(--primary);
+}
+@media (max-width: 640px) {
+    .workspace-page[data-workspace="simulator"] .free-history-panel {
+        padding: 16px;
+    }
+    .workspace-page[data-workspace="simulator"] .free-history-metrics {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
 }

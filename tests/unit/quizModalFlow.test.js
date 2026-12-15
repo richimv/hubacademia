@@ -29,6 +29,7 @@ function setupQuizModalDom({ search = '', isAuthenticated = true, canTakeDemo = 
     const makeStubEl = () => ({
         classList: { add: jest.fn(), remove: jest.fn(), toggle: jest.fn(), contains: jest.fn(() => false) },
         style: {},
+        hidden: false,
         textContent: '',
         innerHTML: '',
         disabled: false,
@@ -44,6 +45,13 @@ function setupQuizModalDom({ search = '', isAuthenticated = true, canTakeDemo = 
         loadingOverlay: makeStubEl(),
         'loading-overlay': makeStubEl(),
         maxQ: makeStubEl(),
+        finalScore: makeStubEl(),
+        resultsOverlay: makeStubEl(),
+        freeSessionNoticeBar: makeStubEl(),
+        mineduScoreContainer: makeStubEl(),
+        mineduOfficialScore: makeStubEl(),
+        mineduScaleBadge: makeStubEl(),
+        mineduScaleMessage: makeStubEl(),
         lightboxModal: makeStubEl(),
         lightboxImage: makeStubEl(),
         lightboxClose: makeStubEl(),
@@ -100,13 +108,17 @@ function setupQuizModalDom({ search = '', isAuthenticated = true, canTakeDemo = 
             showAuthPromptModal: jest.fn(),
             showPaywallModal: jest.fn(),
             showToast: jest.fn(),
-            injectModalHTML: jest.fn()
+            injectModalHTML: jest.fn(),
+            validateFreemiumAction: jest.fn(() => true)
+        },
+        quizTutor: {
+            toggle: jest.fn()
         },
         addEventListener: jest.fn(),
         removeEventListener: jest.fn()
     };
 
-    return { store, locationMock, reloadMock };
+    return { store, locationMock, reloadMock, elementsById };
 }
 
 describe('Quiz Modals Flow & Anti-Repetition Lifecycle Verification', () => {
@@ -381,6 +393,190 @@ describe('Quiz Modals Flow & Anti-Repetition Lifecycle Verification', () => {
             expect(html).toContain('Explicación oficial');
             expect(html).toContain('/assets/hubifrente.png');
             expect(html).toContain('openTutorForReviewQuestion(0)');
+        });
+    });
+
+    describe('5. Freemium Free Simulator UX, 403 Paywall Mapping & Tutor IA Credits', () => {
+        it('startQuiz sends persisted hub_free_seen_<domain> IDs for Free users and maps 403 DAILY_SIMULATOR_LIMIT_REACHED and PREMIUM_ONLY_MODE', async () => {
+            const env = setupQuizModalDom({ search: '?context=EDUCACION&limit=10&mode=arcade', isAuthenticated: true });
+            global.window.sessionManager.getUser.mockReturnValue({
+                id: 'u-free-1',
+                subscriptionTier: 'free',
+                subscriptionStatus: 'pending',
+                daily_simulator_usage: 2
+            });
+            global.localStorage.setItem('hub_free_seen_educacion', JSON.stringify(['prev-1', 'prev-2']));
+
+            // 1) 403 DAILY_SIMULATOR_LIMIT_REACHED -> simulator_daily
+            global.window.NetworkService.fetch.mockResolvedValueOnce({
+                ok: false,
+                status: 403,
+                json: async () => ({
+                    success: false,
+                    code: 'DAILY_SIMULATOR_LIMIT_REACHED',
+                    error: 'Has alcanzado el límite de 5 simulacros rápidos por hoy.'
+                })
+            });
+
+            let quizModule;
+            jest.isolateModules(() => {
+                quizModule = require('../../src/presentation/public/js/quiz');
+            });
+            quizModule.state.context = 'EDUCACION';
+            quizModule.state.maxQuestions = 10;
+            quizModule.state.mode = 'arcade';
+
+            await quizModule.startQuiz(['temp-3']);
+
+            const [, postOpts] = global.window.NetworkService.fetch.mock.calls[0];
+            expect(JSON.parse(postOpts.body).seenIds).toEqual(['prev-1', 'prev-2', 'temp-3']);
+            expect(global.window.uiManager.showPaywallModal).toHaveBeenCalledWith(
+                'Has alcanzado el límite de 5 simulacros rápidos por hoy.',
+                'simulator_daily'
+            );
+
+            // 2) 403 PREMIUM_ONLY_MODE -> simulator_mode
+            global.window.uiManager.showPaywallModal.mockClear();
+            global.window.NetworkService.fetch.mockResolvedValueOnce({
+                ok: false,
+                status: 403,
+                json: async () => ({
+                    success: false,
+                    code: 'PREMIUM_ONLY_MODE',
+                    premiumLock: true,
+                    error: 'Modo Estudio (20 preguntas) y Simulacro Real están disponibles con un pase activo.'
+                })
+            });
+
+            await quizModule.startQuiz();
+            expect(global.window.uiManager.showPaywallModal).toHaveBeenCalledWith(
+                'Modo Estudio (20 preguntas) y Simulacro Real están disponibles con un pase activo.',
+                'simulator_mode'
+            );
+            expect(env.store).toBeDefined();
+        });
+
+        it('finishQuiz saves compact local summary and caps hub_free_seen_<domain> at 120 + reveals freeSessionNoticeBar when persisted: false', async () => {
+            const env = setupQuizModalDom({ search: '?context=MEDICINA&limit=10&mode=arcade', isAuthenticated: true });
+            global.window.sessionManager.getUser.mockReturnValue({
+                id: 'u-free-2',
+                subscriptionTier: 'free',
+                subscriptionStatus: 'pending',
+                daily_simulator_usage: 1
+            });
+            global.window.sessionManager.refreshUser = jest.fn().mockResolvedValue(undefined);
+
+            // Pre-seed 118 seen IDs so appending 4 pushes total to 122 -> capped at 120
+            const preSeed = Array.from({ length: 118 }, (_, i) => `old-${i + 1}`);
+            global.localStorage.setItem('hub_free_seen_medicina', JSON.stringify(preSeed));
+
+            global.window.NetworkService.fetch.mockResolvedValueOnce({
+                ok: true,
+                status: 200,
+                json: async () => ({
+                    success: true,
+                    persisted: false,
+                    historyLocked: true,
+                    score: 3,
+                    totalQuestions: 4
+                })
+            });
+
+            let quizModule;
+            jest.isolateModules(() => {
+                quizModule = require('../../src/presentation/public/js/quiz');
+            });
+
+            quizModule.state.context = 'MEDICINA';
+            quizModule.state.targetExam = 'SERUMS';
+            quizModule.state.career = 'Medicina Humana';
+            quizModule.state.maxQuestions = 4;
+            quizModule.state.mode = 'arcade';
+            quizModule.state.questions = [
+                { id: 'new-1', correct_option_index: 0, topic: 'Salud Pública' },
+                { id: 'new-2', correct_option_index: 1, topic: 'Salud Pública' },
+                { id: 'new-3', correct_option_index: 0, topic: 'Investigación' },
+                { id: 'new-4', correct_option_index: 2, topic: 'Ética' }
+            ];
+            quizModule.state.answers = [
+                { questionId: 0, userAnswer: 0, isCorrect: true },
+                { questionId: 1, userAnswer: 1, isCorrect: true },
+                { questionId: 2, userAnswer: 0, isCorrect: true },
+                { questionId: 3, userAnswer: 0, isCorrect: false }
+            ];
+
+            await quizModule.finishQuiz();
+
+            expect(env.elementsById.freeSessionNoticeBar.hidden).toBe(false);
+
+            const savedSummary = JSON.parse(env.store.hub_last_free_sim_medicina);
+            expect(savedSummary).toEqual(expect.objectContaining({
+                score: 3,
+                total: 4,
+                accuracy: 75,
+                context: 'MEDICINA'
+            }));
+
+            const updatedSeen = JSON.parse(env.store.hub_free_seen_medicina);
+            expect(updatedSeen).toHaveLength(120);
+            expect(updatedSeen[0]).toBe('old-3');
+            expect(updatedSeen.slice(-4)).toEqual(['new-1', 'new-2', 'new-3', 'new-4']);
+        });
+
+        it('keeps Tutor IA working for Free users with remaining monthly credits and opens free_lives paywall at 0 credits', () => {
+            setupQuizModalDom({ search: '?context=EDUCACION&limit=10&mode=arcade', isAuthenticated: true });
+
+            let quizModule;
+            jest.isolateModules(() => {
+                quizModule = require('../../src/presentation/public/js/quiz');
+            });
+            quizModule.state.context = 'EDUCACION';
+            quizModule.state.questions = [{ id: 'q-t1', question_text: 'Caso aula', options: ['A', 'B'], correct_option_index: 0 }];
+            quizModule.state.answers = [{ questionId: 0, userAnswer: 0, isCorrect: true }];
+
+            // With 4/10 used (6 credits remaining) -> opens Tutor IA cleanly
+            global.window.sessionManager.getUser.mockReturnValue({
+                id: 'u-free-tutor',
+                subscriptionTier: 'free',
+                subscriptionStatus: 'pending',
+                usage_count: 4,
+                max_free_limit: 10
+            });
+            quizModule.openTutorForReviewQuestion(0);
+            expect(global.window.quizTutor.toggle).toHaveBeenCalledWith(true, expect.objectContaining({ id: 'q-t1' }));
+            expect(global.window.uiManager.showPaywallModal).not.toHaveBeenCalled();
+
+            // At 10/10 used (0 credits remaining) -> calls showPaywallModal(null, 'free_lives')
+            global.window.quizTutor.toggle.mockClear();
+            global.window.sessionManager.getUser.mockReturnValue({
+                id: 'u-free-tutor',
+                subscriptionTier: 'free',
+                subscriptionStatus: 'pending',
+                usage_count: 10,
+                max_free_limit: 10
+            });
+            quizModule.openTutorForReviewQuestion(0);
+            expect(global.window.quizTutor.toggle).not.toHaveBeenCalled();
+            expect(global.window.uiManager.showPaywallModal).toHaveBeenCalledWith(null, 'free_lives');
+        });
+
+        it('startNewExam opens simulator_daily paywall when Free user already reached 5/5 daily quick exams', () => {
+            const env = setupQuizModalDom({ search: '?context=EDUCACION&limit=10&mode=arcade', isAuthenticated: true });
+            global.window.sessionManager.getUser.mockReturnValue({
+                id: 'u-free-cap',
+                subscriptionTier: 'free',
+                subscriptionStatus: 'pending',
+                daily_simulator_usage: 5
+            });
+
+            let quizModule;
+            jest.isolateModules(() => {
+                quizModule = require('../../src/presentation/public/js/quiz');
+            });
+
+            quizModule.startNewExam();
+            expect(global.window.uiManager.showPaywallModal).toHaveBeenCalledWith(null, 'simulator_daily');
+            expect(env.reloadMock).not.toHaveBeenCalled();
         });
     });
 });

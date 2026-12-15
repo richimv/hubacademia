@@ -168,6 +168,7 @@
                             </div>
                             <div class="mode-card-footer">
                                 <span class="mode-cta">Iniciar simulacro <i class="fas fa-arrow-right"></i></span>
+                                <span id="arcade-free-quota-pill" class="mode-quota-pill" hidden></span>
                             </div>
                         </a>
 
@@ -214,7 +215,7 @@
                         </div>
 
                         <!-- Filter Controls -->
-                        <div class="kpi-filters-container">
+                        <div class="kpi-filters-container" id="analytics-kpi-filters">
                             <!-- Filter by Mode -->
                             <div class="kpi-tabs-group" role="group" aria-label="Filtrar por modo de examen">
                                 <span class="kpi-filter-label"><i class="fas fa-filter"></i> Modo:</span>
@@ -235,7 +236,7 @@
                     </div>
 
                     <!-- Stats Overview Grid -->
-                    <div class="stats-overview">
+                    <div class="stats-overview" id="stats-overview-grid">
                         <!-- KPI 1: Score -->
                         <div class="stat-box stat-box--score">
                             <div class="stat-box-header">
@@ -285,11 +286,14 @@
                             </div>
                         </div>
                     </div>
+
+                    <!-- Compact Executive State for Free Users (historyLocked: true) -->
+                    <div id="free-history-locked-panel" class="free-history-panel" hidden></div>
                 </section>
 
                 <!-- 3. Análisis Visual y Diagnóstico -->
-                <section class="dashboard-section">
-                    <div class="section-header-row">
+                <section class="dashboard-section" id="visual-analytics-section">
+                    <div class="section-header-row" id="visual-analytics-header">
                         <div>
                             <h3 class="section-title">
                                 <i class="fas fa-chart-pie" style="color: #10b981;"></i> Análisis Visual y Diagnóstico
@@ -366,7 +370,7 @@
                     </div>
 
                     <!-- Domain Mastery Bars Card: medical classifications only. -->
-                    <div data-area-stat hidden class="detailed-row" style="grid-template-columns: 1fr; margin-top: 1.25rem;">
+                    <div id="mastery-bars-row" data-area-stat hidden class="detailed-row" style="grid-template-columns: 1fr; margin-top: 1.25rem;">
                         <div class="detail-card detail-card--mastery">
                             <div class="detail-card-header" style="flex-wrap: wrap; gap: 0.75rem;">
                                 <div>

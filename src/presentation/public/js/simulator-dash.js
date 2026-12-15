@@ -61,11 +61,235 @@ const SimulatorDash = (() => {
 
     let currentContext = 'EDUCACION';
     const hasAreaAnalytics = () => currentContext === 'MEDICINA';
+    const FREE_DAILY_SIMULATOR_LIMIT = 5;
+    const FREE_SEEN_MAX_IDS = 120;
     let activeConfig = null;
     let activeMode = null;
     let activeDays = null;
     let lineChartInst = null;
     let doughnutChartInst = null;
+
+    function getDomainStorageKey(ctx = currentContext) {
+        return String(ctx || 'MEDICINA').trim().toLowerCase();
+    }
+
+    function getUserAccessState() {
+        const hasToken = typeof localStorage !== 'undefined' && Boolean(localStorage.getItem('authToken'));
+        const user = (typeof window !== 'undefined' && window.sessionManager && typeof window.sessionManager.getUser === 'function')
+            ? window.sessionManager.getUser()
+            : null;
+        const hasSession = Boolean(
+            typeof window !== 'undefined' &&
+            window.sessionManager &&
+            typeof window.sessionManager.isLoggedIn === 'function' &&
+            window.sessionManager.isLoggedIn()
+        );
+        const isAuthenticated = hasToken || hasSession;
+        if (!isAuthenticated) {
+            return {
+                isAuthenticated: false,
+                isPremium: false,
+                isFree: false,
+                isAdmin: false,
+                tier: 'guest',
+                status: 'guest',
+                user: null,
+                dailySimulatorUsage: 0,
+                dailySimulatorLimit: FREE_DAILY_SIMULATOR_LIMIT
+            };
+        }
+
+        const tier = String(user?.subscriptionTier || user?.subscription_tier || 'free').toLowerCase().trim();
+        const status = String(user?.subscriptionStatus || user?.subscription_status || 'pending').toLowerCase().trim();
+        const isAdmin = user?.role === 'admin' || tier === 'admin';
+        const isPremium = isAdmin || ((tier === 'basic' || tier === 'advanced' || tier === 'premium') && status === 'active');
+        const dailySimulatorUsage = Math.max(0, Number(user?.dailySimulatorUsage ?? user?.daily_simulator_usage ?? 0) || 0);
+        const defaultLimit = isPremium ? (tier === 'basic' ? 15 : 50) : FREE_DAILY_SIMULATOR_LIMIT;
+        const dailySimulatorLimit = Math.max(1, Number(user?.limits?.simulator ?? defaultLimit) || defaultLimit);
+
+        return {
+            isAuthenticated: true,
+            isPremium,
+            isFree: !isPremium,
+            isAdmin,
+            tier,
+            status,
+            user,
+            dailySimulatorUsage,
+            dailySimulatorLimit
+        };
+    }
+
+    function openPaywall(reason, customMsg = null) {
+        if (typeof window !== 'undefined' && window.uiManager && typeof window.uiManager.showPaywallModal === 'function') {
+            window.uiManager.showPaywallModal(customMsg, reason);
+            return;
+        }
+        if (typeof window !== 'undefined' && window.location) {
+            window.location.href = '/pricing';
+        }
+    }
+
+    function getFreeSeenIds(domain = currentContext) {
+        if (typeof localStorage === 'undefined') return [];
+        const key = `hub_free_seen_${getDomainStorageKey(domain)}`;
+        try {
+            const raw = localStorage.getItem(key);
+            if (!raw) return [];
+            const parsed = JSON.parse(raw);
+            if (!Array.isArray(parsed)) return [];
+            const clean = [];
+            const seen = new Set();
+            parsed.forEach(id => {
+                const val = id !== null && id !== undefined ? String(id).trim() : '';
+                if (val && !seen.has(val)) {
+                    seen.add(val);
+                    clean.push(val);
+                }
+            });
+            return clean.slice(-FREE_SEEN_MAX_IDS);
+        } catch (_) {
+            return [];
+        }
+    }
+
+    function saveFreeSeenIds(newIds = [], domain = currentContext) {
+        if (typeof localStorage === 'undefined') return [];
+        const key = `hub_free_seen_${getDomainStorageKey(domain)}`;
+        const existing = getFreeSeenIds(domain);
+        const incoming = Array.isArray(newIds)
+            ? newIds.map(id => (id !== null && id !== undefined ? String(id).trim() : '')).filter(Boolean)
+            : [];
+        const incomingSet = new Set(incoming);
+        const merged = [
+            ...existing.filter(id => !incomingSet.has(id)),
+            ...Array.from(incomingSet)
+        ].slice(-FREE_SEEN_MAX_IDS);
+        try {
+            localStorage.setItem(key, JSON.stringify(merged));
+        } catch (_) {}
+        return merged;
+    }
+
+    function getLastFreeSimSummary(domain = currentContext) {
+        if (typeof localStorage === 'undefined') return null;
+        const key = `hub_last_free_sim_${getDomainStorageKey(domain)}`;
+        try {
+            const raw = localStorage.getItem(key);
+            if (!raw) return null;
+            const parsed = JSON.parse(raw);
+            if (!parsed || typeof parsed !== 'object' || parsed.score === undefined) return null;
+            return parsed;
+        } catch (_) {
+            return null;
+        }
+    }
+
+    function formatShortSessionDate(isoDate) {
+        if (!isoDate) return 'Sesión reciente';
+        const d = new Date(isoDate);
+        if (Number.isNaN(d.getTime())) return 'Sesión reciente';
+        try {
+            return d.toLocaleDateString('es-PE', {
+                day: '2-digit',
+                month: 'short',
+                hour: '2-digit',
+                minute: '2-digit'
+            });
+        } catch (_) {
+            return d.toISOString().slice(0, 10);
+        }
+    }
+
+    function setHistoryLockedView(locked) {
+        const panel = document.getElementById('free-history-locked-panel');
+        const kpiFilters = document.getElementById('analytics-kpi-filters');
+        const statsGrid = document.getElementById('stats-overview-grid');
+        const visualHeader = document.getElementById('visual-analytics-header');
+        const evoRow = document.getElementById('evolution-doughnut-row');
+        const masteryRow = document.getElementById('mastery-bars-row');
+
+        if (!locked) {
+            if (panel) {
+                panel.hidden = true;
+                panel.innerHTML = '';
+            }
+            if (kpiFilters) kpiFilters.style.display = '';
+            if (statsGrid) statsGrid.style.display = '';
+            if (visualHeader) visualHeader.style.display = '';
+            if (evoRow) evoRow.style.display = '';
+            if (masteryRow) {
+                masteryRow.style.display = '';
+                masteryRow.hidden = !hasAreaAnalytics();
+            }
+            return;
+        }
+
+        if (lineChartInst) {
+            lineChartInst.destroy();
+            lineChartInst = null;
+        }
+        if (doughnutChartInst) {
+            doughnutChartInst.destroy();
+            doughnutChartInst = null;
+        }
+
+        if (kpiFilters) kpiFilters.style.display = 'none';
+        if (statsGrid) statsGrid.style.display = 'none';
+        if (visualHeader) visualHeader.style.display = 'none';
+        if (evoRow) evoRow.style.display = 'none';
+        if (masteryRow) masteryRow.style.display = 'none';
+
+        if (!panel) return;
+
+        const summary = getLastFreeSimSummary(currentContext);
+        if (summary) {
+            const total = Math.max(1, Number(summary.total || 10));
+            const score = Math.max(0, Math.min(total, Number(summary.score || 0)));
+            const accuracy = summary.accuracy !== undefined
+                ? Math.round(Number(summary.accuracy) || 0)
+                : Math.round((score / total) * 100);
+            const dateLabel = formatShortSessionDate(summary.date);
+
+            panel.innerHTML = `
+                <p class="free-history-panel__eyebrow">Último simulacro rápido (solo esta sesión)</p>
+                <div class="free-history-metrics">
+                    <div class="free-history-metric">
+                        <span class="free-history-metric__label">Puntaje</span>
+                        <span class="free-history-metric__value">${score}/${total}</span>
+                    </div>
+                    <div class="free-history-metric">
+                        <span class="free-history-metric__label">Precisión</span>
+                        <span class="free-history-metric__value">${accuracy}%</span>
+                    </div>
+                    <div class="free-history-metric">
+                        <span class="free-history-metric__label">Fecha</span>
+                        <span class="free-history-metric__value free-history-metric__value--date">${dateLabel}</span>
+                    </div>
+                </div>
+                <div class="free-history-panel__footer">
+                    <p class="free-history-panel__note"><i class="fas fa-lock" aria-hidden="true"></i><span>Historial y evolución disponibles con un pase</span></p>
+                    <button type="button" id="btn-unlock-history-cta" class="free-history-panel__cta">Ver pases <i class="fas fa-arrow-right" aria-hidden="true"></i></button>
+                </div>
+            `;
+        } else {
+            panel.innerHTML = `
+                <div class="free-history-panel__footer free-history-panel__footer--solo">
+                    <p class="free-history-panel__note"><i class="fas fa-lock" aria-hidden="true"></i><span>Historial y evolución disponibles con un pase</span></p>
+                    <button type="button" id="btn-unlock-history-cta" class="free-history-panel__cta">Ver pases <i class="fas fa-arrow-right" aria-hidden="true"></i></button>
+                </div>
+            `;
+        }
+
+        panel.hidden = false;
+        const unlockBtn = panel.querySelector ? panel.querySelector('#btn-unlock-history-cta') : document.getElementById('btn-unlock-history-cta');
+        if (unlockBtn) {
+            unlockBtn.onclick = (e) => {
+                if (e && typeof e.preventDefault === 'function') e.preventDefault();
+                openPaywall('history_locked');
+            };
+        }
+    }
 
 
     // Se inicializará dinámicamente según el contexto
@@ -439,24 +663,26 @@ const SimulatorDash = (() => {
         const currentTargets = ctxConfig.targets || (ctxConfig.getTargetsForLang ? ctxConfig.getTargetsForLang('en-US') : null);
         if (currentTargets) {
             const targetContainer = document.querySelector('#config-modal-overlay .modal-section-title + div');
-            if (window.innerWidth > 520) {
-                targetContainer.style.gridTemplateColumns = `repeat(${currentTargets.length}, 1fr)`;
-            } else {
-                targetContainer.style.gridTemplateColumns = '1fr';
+            if (targetContainer) {
+                if (window.innerWidth > 520) {
+                    targetContainer.style.gridTemplateColumns = `repeat(${currentTargets.length}, 1fr)`;
+                } else {
+                    targetContainer.style.gridTemplateColumns = '1fr';
+                }
+                targetContainer.innerHTML = '';
+                currentTargets.forEach(t => {
+                    const label = document.createElement('label');
+                    label.className = `exam-target-option ${t.disabled ? 'target-option--disabled' : ''}`;
+                    const subtitleHtml = t.subtitle
+                        ? `<span style="display:block;font-size:0.6rem;opacity:0.7;font-weight:400;">${t.subtitle}</span>`
+                        : '';
+                    label.innerHTML = `
+                            <input type="radio" name="examTarget" value="${t.value}" ${t.checked ? 'checked' : ''} ${t.disabled ? 'disabled' : ''}>
+                            <div class="target-card" style="${t.disabled ? 'opacity: 0.4; cursor: not-allowed; border-color: rgba(255,255,255,0.05);' : ''}">${t.label}${subtitleHtml}</div>
+                        `;
+                    targetContainer.appendChild(label);
+                });
             }
-            targetContainer.innerHTML = '';
-            currentTargets.forEach(t => {
-                const label = document.createElement('label');
-                label.className = `exam-target-option ${t.disabled ? 'target-option--disabled' : ''}`;
-                const subtitleHtml = t.subtitle
-                    ? `<span style="display:block;font-size:0.6rem;opacity:0.7;font-weight:400;">${t.subtitle}</span>`
-                    : '';
-                label.innerHTML = `
-                        <input type="radio" name="examTarget" value="${t.value}" ${t.checked ? 'checked' : ''} ${t.disabled ? 'disabled' : ''}>
-                        <div class="target-card" style="${t.disabled ? 'opacity: 0.4; cursor: not-allowed; border-color: rgba(255,255,255,0.05);' : ''}">${t.label}${subtitleHtml}</div>
-                    `;
-                targetContainer.appendChild(label);
-            });
 
 
             // Hide SERUMS-specific UI if not a medical context
@@ -586,6 +812,7 @@ const SimulatorDash = (() => {
             if (window.sessionManager) {
                 await window.sessionManager.refreshUser();
             }
+            updateModeCardsState();
             setupModeTabs();
             setupTimeTabs();
             await loadStats();
@@ -624,7 +851,7 @@ const SimulatorDash = (() => {
 
         // Si es visitante o usuario sin configuración personalizada previa, sugerir tour guiado
         setTimeout(() => {
-            if (window.tooltipManager && (!activeConfig || !localStorage.getItem('authToken'))) {
+            if (typeof window !== 'undefined' && typeof localStorage !== 'undefined' && window.tooltipManager && (!activeConfig || !localStorage.getItem('authToken'))) {
                 window.tooltipManager.startSimulatorTour(false);
             }
         }, 800);
@@ -701,83 +928,138 @@ const SimulatorDash = (() => {
             btnReal.href = `quiz${baseParams}${separator}limit=${realLimit}&mode=real`;
         }
 
-        updateGuestTrialHighlight();
+        updateModeCardsState();
     }
 
     /**
      * Actualiza el estado visual de las tarjetas de modo de examen:
-     * - Visitante:
-     *   * 10qs: parpadeo amarillo si está disponible; 'Prueba completada' con candado si ya se usó.
-     *   * 20qs y Real: icono de candado para indicar que están bloqueados.
-     * - Autenticado:
-     *   * Restaura iconos y textos estándar.
+     * - Visitante: 10q con parpadeo si disponible (1/día), 20q y Real con candado.
+     * - Free registrado: 10q con pill sutil `Gratis · X/5 hoy` (bloqueado al llegar a 5/5), 20q y Real con candado de pase.
+     * - Premium: todos los modos habilitados sin etiquetas de límite gratuito.
      */
-    function updateGuestTrialHighlight() {
+    function updateModeCardsState() {
         const btnArcade = document.getElementById('btn-mode-arcade');
         const btnStudy = document.getElementById('btn-mode-study');
         const btnReal = document.getElementById('btn-mode-real');
+        const quotaPill = document.getElementById('arcade-free-quota-pill');
 
-        const token = localStorage.getItem('authToken');
-        if (!token) {
+        const access = getUserAccessState();
+
+        if (!access.isAuthenticated) {
             const canTake = window.GuestSessionManager
                 ? window.GuestSessionManager.canTakeDailyDemo()
                 : parseInt(localStorage.getItem('demo_sessions_count') || '0', 10) < 1;
 
+            if (quotaPill) quotaPill.hidden = true;
+
             if (btnArcade) {
+                btnArcade.classList.remove('mode-card--locked');
                 const ctaEl = btnArcade.querySelector('.mode-cta');
                 if (canTake) {
                     btnArcade.classList.add('mode-card--trial-pulse');
-                    if (ctaEl) {
-                        ctaEl.innerHTML = `<span>Iniciar simulacro</span> <i class="fas fa-arrow-right"></i>`;
-                    }
+                    if (ctaEl) ctaEl.innerHTML = `<span>Iniciar simulacro</span> <i class="fas fa-arrow-right"></i>`;
                 } else {
                     btnArcade.classList.remove('mode-card--trial-pulse');
-                    if (ctaEl) {
-                        ctaEl.innerHTML = `<span>Prueba completada</span> <i class="fas fa-lock"></i>`;
-                    }
+                    if (ctaEl) ctaEl.innerHTML = `<span>Prueba completada</span> <i class="fas fa-lock"></i>`;
                 }
             }
 
             if (btnStudy) {
+                btnStudy.classList.add('mode-card--locked');
                 const ctaEl = btnStudy.querySelector('.mode-cta');
-                if (ctaEl) {
-                    ctaEl.innerHTML = `<span>Iniciar modo estudio</span> <i class="fas fa-lock"></i>`;
-                }
+                if (ctaEl) ctaEl.innerHTML = `<span>Iniciar modo estudio</span> <i class="fas fa-lock"></i>`;
             }
 
             if (btnReal) {
+                btnReal.classList.add('mode-card--locked');
                 const ctaEl = btnReal.querySelector('.mode-cta');
-                if (ctaEl) {
-                    ctaEl.innerHTML = `<span>Iniciar simulacro real</span> <i class="fas fa-lock"></i>`;
-                }
+                if (ctaEl) ctaEl.innerHTML = `<span>Iniciar simulacro real</span> <i class="fas fa-lock"></i>`;
             }
-        } else {
+            return;
+        }
+
+        if (access.isFree) {
+            const limit = access.dailySimulatorLimit || FREE_DAILY_SIMULATOR_LIMIT;
+            const used = Math.min(limit, access.dailySimulatorUsage);
+            const limitReached = access.dailySimulatorUsage >= limit;
+
+            if (quotaPill) {
+                quotaPill.textContent = `Gratis · ${used}/${limit} hoy`;
+                quotaPill.classList.toggle('mode-quota-pill--limit', limitReached);
+                quotaPill.hidden = false;
+            }
+
             if (btnArcade) {
                 btnArcade.classList.remove('mode-card--trial-pulse');
+                btnArcade.classList.toggle('mode-card--locked', limitReached);
                 const ctaEl = btnArcade.querySelector('.mode-cta');
                 if (ctaEl) {
-                    ctaEl.innerHTML = `<span>Iniciar simulacro</span> <i class="fas fa-arrow-right"></i>`;
+                    ctaEl.innerHTML = limitReached
+                        ? `<span>Límite diario (${used}/${limit})</span> <i class="fas fa-lock"></i>`
+                        : `<span>Iniciar simulacro</span> <i class="fas fa-arrow-right"></i>`;
                 }
             }
 
             if (btnStudy) {
+                btnStudy.classList.add('mode-card--locked');
                 const ctaEl = btnStudy.querySelector('.mode-cta');
-                if (ctaEl) {
-                    ctaEl.innerHTML = `<span>Iniciar modo estudio</span> <i class="fas fa-arrow-right"></i>`;
-                }
+                if (ctaEl) ctaEl.innerHTML = `<span>Disponible con pase</span> <i class="fas fa-lock"></i>`;
             }
 
             if (btnReal) {
+                btnReal.classList.add('mode-card--locked');
                 const ctaEl = btnReal.querySelector('.mode-cta');
-                if (ctaEl) {
-                    ctaEl.innerHTML = `<span>Iniciar simulacro real</span> <i class="fas fa-arrow-right"></i>`;
-                }
+                if (ctaEl) ctaEl.innerHTML = `<span>Disponible con pase</span> <i class="fas fa-lock"></i>`;
             }
+            return;
+        }
+
+        // Usuario Premium / Admin
+        if (quotaPill) {
+            quotaPill.hidden = true;
+            quotaPill.classList.remove('mode-quota-pill--limit');
+        }
+
+        if (btnArcade) {
+            btnArcade.classList.remove('mode-card--trial-pulse', 'mode-card--locked');
+            const ctaEl = btnArcade.querySelector('.mode-cta');
+            if (ctaEl) ctaEl.innerHTML = `<span>Iniciar simulacro</span> <i class="fas fa-arrow-right"></i>`;
+        }
+
+        if (btnStudy) {
+            btnStudy.classList.remove('mode-card--locked');
+            const ctaEl = btnStudy.querySelector('.mode-cta');
+            if (ctaEl) ctaEl.innerHTML = `<span>Iniciar modo estudio</span> <i class="fas fa-arrow-right"></i>`;
+        }
+
+        if (btnReal) {
+            btnReal.classList.remove('mode-card--locked');
+            const ctaEl = btnReal.querySelector('.mode-cta');
+            if (ctaEl) ctaEl.innerHTML = `<span>Iniciar simulacro real</span> <i class="fas fa-arrow-right"></i>`;
+        }
+    }
+
+    function openConfigModalWithEmphasis() {
+        const btnOpen = document.getElementById('btn-start-config');
+        if (!btnOpen) return;
+        btnOpen.click();
+
+        const modalContent = document.querySelector('.config-modal-content');
+        if (modalContent) {
+            modalContent.style.animation = 'shake 0.4s ease-in-out';
+            setTimeout(() => { modalContent.style.animation = ''; }, 400);
+        }
+
+        if (!document.getElementById('shake-anim')) {
+            const style = document.createElement('style');
+            style.id = 'shake-anim';
+            style.textContent = `@keyframes shake { 0%, 100% {transform: translateX(0);} 25% {transform: translateX(-10px);} 75% {transform: translateX(10px);} }`;
+            document.head.appendChild(style);
         }
     }
 
     /**
-     * Intercept clicks on mode buttons to validate freemium limits
+     * Intercept clicks on mode buttons to validate freemium & pass limits
      */
     function bindModeClicks() {
         const ids = ['btn-mode-arcade', 'btn-mode-study', 'btn-mode-real'];
@@ -786,99 +1068,85 @@ const SimulatorDash = (() => {
             if (btn && !btn.dataset.bound) {
                 btn.dataset.bound = 'true';
                 btn.addEventListener('click', (e) => {
-                    const token = localStorage.getItem('authToken');
+                    const access = getUserAccessState();
+                    const isArcade = id === 'btn-mode-arcade';
 
-                    // 1. Visitante check (Redirección Únete)
-                    if (!token && window.uiManager) {
-                        // EXCEPCIÓN: Permitir Modo Rápido (Arcade) para Invitados con LÍMITE (1 al día)
-                        const isArcade = id === 'btn-mode-arcade';
-
+                    // 1. Visitante no autenticado
+                    if (!access.isAuthenticated) {
                         if (isArcade) {
-                            const canTake = window.GuestSessionManager 
+                            const canTake = window.GuestSessionManager
                                 ? window.GuestSessionManager.canTakeDailyDemo()
                                 : parseInt(localStorage.getItem('demo_sessions_count') || '0', 10) < 1;
 
                             if (!canTake) {
                                 e.preventDefault();
                                 e.stopPropagation();
-                                window.uiManager.showAuthPromptModal();
-                                return;
-                            }
-
-                            // 🛡️ Bloqueo si no hay configuración aplicada para visitante
-                            if (!activeConfig) {
-                                e.preventDefault();
-                                e.stopPropagation();
-
-                                const btnOpen = document.getElementById('btn-start-config');
-                                if (btnOpen) {
-                                    btnOpen.click(); // Abrimos el modal
-
-                                    // Efecto visual para hacer énfasis en que deben configurar
-                                    const modalContent = document.querySelector('.config-modal-content');
-                                    if (modalContent) {
-                                        modalContent.style.animation = 'shake 0.4s ease-in-out';
-                                        setTimeout(() => modalContent.style.animation = '', 400);
-                                    }
-
-                                    // Si no existe la animación global, la añadimos dinámicamente
-                                    if (!document.getElementById('shake-anim')) {
-                                        const style = document.createElement('style');
-                                        style.id = 'shake-anim';
-                                        style.textContent = `@keyframes shake { 0%, 100% {transform: translateX(0);} 25% {transform: translateX(-10px);} 75% {transform: translateX(10px);} }`;
-                                        document.head.appendChild(style);
-                                    }
+                                if (window.uiManager && typeof window.uiManager.showAuthPromptModal === 'function') {
+                                    window.uiManager.showAuthPromptModal();
                                 }
                                 return;
                             }
+
+                            if (!activeConfig) {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                openConfigModalWithEmphasis();
+                                return;
+                            }
                         } else {
-                            // Para cualquier otro modo (Estudio, Real, Flashcards) - Bloquear directo
                             e.preventDefault();
                             e.stopPropagation();
-                            window.uiManager.showAuthPromptModal();
+                            if (window.uiManager && typeof window.uiManager.showAuthPromptModal === 'function') {
+                                window.uiManager.showAuthPromptModal();
+                            }
                             return;
                         }
                     }
 
-                    // 🛡️ GATEKEEPER DE CONFIGURACIÓN (Solo para Registrados)
-                    // Evita que inicien un examen en blanco o que se mezclen áreas por defecto
-                    if (token && !activeConfig) {
-                        e.preventDefault();
-                        e.stopPropagation();
-
-                        const btnOpen = document.getElementById('btn-start-config');
-                        if (btnOpen) {
-                            btnOpen.click(); // Abrimos el modal
-
-                            // Efecto visual para hacer énfasis en que deben configurar
-                            const modalContent = document.querySelector('.config-modal-content');
-                            if (modalContent) {
-                                modalContent.style.animation = 'shake 0.4s ease-in-out';
-                                setTimeout(() => modalContent.style.animation = '', 400);
-                            }
-
-                            // Si no existe la animación global, la añadimos dinámicamente
-                            if (!document.getElementById('shake-anim')) {
-                                const style = document.createElement('style');
-                                style.id = 'shake-anim';
-                                style.textContent = `@keyframes shake { 0%, 100% {transform: translateX(0);} 25% {transform: translateX(-10px);} 75% {transform: translateX(10px);} }`;
-                                document.head.appendChild(style);
-                            }
-                        }
-                        return;
-                    }
-
-                    // 2. Block disabled modes
+                    // 2. Modos deshabilitados explícitamente
                     if (btn.classList.contains('mode-card--disabled')) {
                         e.preventDefault();
                         e.stopPropagation();
                         return;
                     }
 
-                    if (window.uiManager && typeof window.uiManager.validateFreemiumAction === 'function') {
-                        // Returns false and calls showPaywallModal() if limit reached
-                        // Pasamos 'simulator' para que valide contra los límites de 15/40
-                        if (!window.uiManager.validateFreemiumAction(e, 'simulator')) return;
+                    // 3. Usuario Free registrado: Estudio (20q) y Simulacro Real requieren pase; Rápido (10q) usa tope 5/día sin gastar créditos IA
+                    if (access.isFree) {
+                        if (!isArcade) {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            openPaywall('simulator_mode');
+                            return;
+                        }
+
+                        if (!activeConfig) {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            openConfigModalWithEmphasis();
+                            return;
+                        }
+
+                        if (access.dailySimulatorUsage >= (access.dailySimulatorLimit || FREE_DAILY_SIMULATOR_LIMIT)) {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            openPaywall('simulator_daily');
+                            return;
+                        }
+
+                        // Sanitizar y mantener seenIds locales listos para el arranque de quiz.js
+                        getFreeSeenIds(currentContext);
+                    } else if (access.isPremium) {
+                        // 4. Usuario con pase activo: validar configuración y cuota diaria del pase (15/50)
+                        if (!activeConfig) {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            openConfigModalWithEmphasis();
+                            return;
+                        }
+
+                        if (window.uiManager && typeof window.uiManager.validateFreemiumAction === 'function') {
+                            if (!window.uiManager.validateFreemiumAction(e, 'simulator')) return;
+                        }
                     }
 
                     // 🚀 Feedback táctil inmediato de preparación de examen
@@ -1450,6 +1718,12 @@ const SimulatorDash = (() => {
             const res = await window.NetworkService.fetch(`${window.AppConfig.API_URL}${apiBase}/evolution${qs}`);
             const data = await res.json();
 
+            if (data && data.historyLocked) {
+                setHistoryLockedView(true);
+                return;
+            }
+            setHistoryLockedView(false);
+
             if (lineChartInst) lineChartInst.destroy();
 
             const evoCanvas = document.getElementById('evolutionChart');
@@ -1657,10 +1931,18 @@ const SimulatorDash = (() => {
 
             const res = await window.NetworkService.fetch(`${window.AppConfig.API_URL}${apiBase}/stats${qs}`);
             const data = await res.json();
-            cachedStats = data.kpis; // Store for AI Analysis
+
+            if (data && data.historyLocked) {
+                cachedStats = null;
+                setHistoryLockedView(true);
+                return;
+            }
+            setHistoryLockedView(false);
+
+            const kpis = data.kpis || data || {};
+            cachedStats = kpis; // Store for AI Analysis
 
             // Render Stats
-            const kpis = data.kpis;
             const scoreEl = document.getElementById('stat-score');
             const accuracyEl = document.getElementById('stat-accuracy');
             const countsEl = document.getElementById('stat-counts-text');
@@ -1723,6 +2005,7 @@ const SimulatorDash = (() => {
     }
 
     function renderGuestDemoData() {
+        setHistoryLockedView(false);
 
         // 2. KPI Demo values
         const scoreEl = document.getElementById('stat-score');
@@ -2047,8 +2330,13 @@ const SimulatorDash = (() => {
     const DIAGNOSTIC_INITIAL_COPY = {
         guest: {
             heading: 'Diagnóstico Inteligente con tu Cuenta',
-            desc: 'Regístrate gratis para guardar tus simulacros, detectar patrones de error y recibir un plan de refuerzo personalizado.',
+            desc: 'Regístrate gratis para practicar y desbloquear análisis de patrones de error con un pase activo.',
             btnHtml: '<i class="fas fa-lock" aria-hidden="true"></i><span>Regístrate gratis para analizar</span>'
+        },
+        free: {
+            heading: 'Diagnóstico IA con pase activo',
+            desc: 'Detecta patrones de error y recibe un plan de refuerzo a partir de tu historial guardado.',
+            btnHtml: '<i class="fas fa-lock" aria-hidden="true"></i><span>Disponible con un pase</span>'
         },
         authenticated: {
             heading: 'Análisis Inteligente Disponible',
@@ -2069,14 +2357,7 @@ const SimulatorDash = (() => {
     };
 
     function isUserAuthenticated() {
-        const hasToken = typeof localStorage !== 'undefined' && Boolean(localStorage.getItem('authToken'));
-        const hasSessionUser = Boolean(
-            typeof window !== 'undefined' &&
-            window.sessionManager &&
-            typeof window.sessionManager.isLoggedIn === 'function' &&
-            window.sessionManager.isLoggedIn()
-        );
-        return hasToken || hasSessionUser;
+        return getUserAccessState().isAuthenticated;
     }
 
     function promptDiagnosticAuth() {
@@ -2093,11 +2374,19 @@ const SimulatorDash = (() => {
         const headingEl = document.getElementById('ai-initial-heading') || document.querySelector('#ai-initial-state .ai-initial-heading');
         const descEl = document.getElementById('ai-initial-desc') || document.querySelector('#ai-initial-state .ai-initial-desc');
         const btnAnalyze = document.getElementById('btn-analyze-ai');
-        const copy = isUserAuthenticated() ? DIAGNOSTIC_INITIAL_COPY.authenticated : DIAGNOSTIC_INITIAL_COPY.guest;
+        const access = getUserAccessState();
+        const copy = !access.isAuthenticated
+            ? DIAGNOSTIC_INITIAL_COPY.guest
+            : (access.isFree ? DIAGNOSTIC_INITIAL_COPY.free : DIAGNOSTIC_INITIAL_COPY.authenticated);
 
         if (headingEl) headingEl.textContent = copy.heading;
         if (descEl) descEl.textContent = copy.desc;
-        if (btnAnalyze) btnAnalyze.innerHTML = copy.btnHtml;
+        if (btnAnalyze) {
+            btnAnalyze.innerHTML = copy.btnHtml;
+            if (btnAnalyze.classList && typeof btnAnalyze.classList.toggle === 'function') {
+                btnAnalyze.classList.toggle('btn-ai-action--locked', access.isFree);
+            }
+        }
     }
 
     function setAIDiagnosticViewState(view) {
@@ -2199,6 +2488,7 @@ const SimulatorDash = (() => {
             return;
         }
 
+        const errCode = String(error?.code || error?.reason || '').toUpperCase();
         const msg = String(error?.message || '');
         const isPaywallError = Boolean(error?.paywall) || error?.status === 403 || (
             msg.includes('vidas') ||
@@ -2209,17 +2499,16 @@ const SimulatorDash = (() => {
         );
 
         if (isPaywallError && window.uiManager && typeof window.uiManager.showPaywallModal === 'function') {
-            window.uiManager.showPaywallModal(error.message, 'diagnostic');
+            const reason = errCode === 'PREMIUM_ONLY_FEATURE' ? 'diagnostic_locked' : 'diagnostic';
+            window.uiManager.showPaywallModal(error.message || null, reason);
             return;
         }
 
         const fallbackMsg = error?.message || 'No se pudo generar el diagnóstico con IA. Inténtalo de nuevo.';
         if (window.confirmationModal && typeof window.confirmationModal.showAlert === 'function') {
             window.confirmationModal.showAlert(fallbackMsg, 'Diagnóstico IA', 'Entendido');
-        } else if (window.Swal) {
-            window.Swal.fire({ icon: 'warning', title: 'Diagnóstico IA', text: fallbackMsg });
-        } else if (typeof alert === 'function') {
-            alert(fallbackMsg);
+        } else if (window.uiManager && typeof window.uiManager.showToast === 'function') {
+            window.uiManager.showToast(fallbackMsg, 'warning');
         }
     }
 
@@ -2234,7 +2523,10 @@ const SimulatorDash = (() => {
 
         if (!diagnosticAuthSubBound && typeof window !== 'undefined' && window.sessionManager && typeof window.sessionManager.onStateChange === 'function') {
             diagnosticAuthSubBound = true;
-            window.sessionManager.onStateChange(() => syncAIDiagnosticInitialState());
+            window.sessionManager.onStateChange(() => {
+                syncAIDiagnosticInitialState();
+                updateModeCardsState();
+            });
         }
 
         if (btnAnalyze && !btnAnalyze.dataset.bound) {
@@ -2257,13 +2549,22 @@ const SimulatorDash = (() => {
     /**
      * Ejecuta el diagnóstico de simulacros:
      * - Visitante: abre la modal contextual de registro sin simular resultados ni consumir IA.
-     * - Autenticado: valida cuota freemium y consulta `/api/analytics/diagnostic`.
+     * - Free registrado: abre la modal centralizada de pase ('diagnostic_locked') sin consumir créditos.
+     * - Pase activo: valida cuota y consulta `/api/analytics/diagnostic`.
      */
     async function runAIDiagnosis() {
-        if (!isUserAuthenticated()) {
+        const access = getUserAccessState();
+        if (!access.isAuthenticated) {
             setAIDiagnosticViewState('initial');
             syncAIDiagnosticInitialState();
             promptDiagnosticAuth();
+            return;
+        }
+
+        if (access.isFree) {
+            setAIDiagnosticViewState('initial');
+            syncAIDiagnosticInitialState();
+            openPaywall('diagnostic_locked');
             return;
         }
 
@@ -2277,10 +2578,7 @@ const SimulatorDash = (() => {
         setAIDiagnosticViewState('loading');
 
         try {
-            const currentUser = window.sessionManager?.getUser?.();
-            const tier = String(currentUser?.subscriptionTier || currentUser?.subscription_tier || 'free').toLowerCase();
-            const status = String(currentUser?.subscriptionStatus || currentUser?.subscription_status || 'pending').toLowerCase();
-            const isAdvanced = (tier === 'advanced' || currentUser?.role === 'admin') && (status === 'active' || currentUser?.role === 'admin');
+            const isAdvanced = (access.tier === 'advanced' || access.isAdmin) && (access.status === 'active' || access.isAdmin);
 
             const result = await window.AnalyticsApiService.getAIDiagnostic(buildDiagnosticPayload(), currentContext);
             if (!result || !result.success) {
@@ -2337,7 +2635,20 @@ const SimulatorDash = (() => {
         return doughnutData;
     }
 
-    return { init, aggregateRadarMap, aggregateDoughnutData, runAIDiagnosis, syncAIDiagnosticInitialState };
+    return {
+        init,
+        aggregateRadarMap,
+        aggregateDoughnutData,
+        runAIDiagnosis,
+        syncAIDiagnosticInitialState,
+        updateModeCardsState,
+        loadStats,
+        loadEvolution,
+        getFreeSeenIds,
+        saveFreeSeenIds,
+        getLastFreeSimSummary,
+        setHistoryLockedView
+    };
 })();
 
 if (typeof document !== 'undefined') {

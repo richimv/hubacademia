@@ -43,6 +43,184 @@ function getStorageKey() {
     return `simulator_active_session_${userId}`;
 }
 
+const FREE_DAILY_SIMULATOR_LIMIT = 5;
+const FREE_SEEN_MAX_IDS = 120;
+
+function getDomainStorageKey(ctx = state.context) {
+    return String(ctx || 'MEDICINA').trim().toLowerCase();
+}
+
+function getQuizUserAccess() {
+    const token = typeof localStorage !== 'undefined' ? localStorage.getItem('authToken') : null;
+    const user = (typeof window !== 'undefined' && window.sessionManager && typeof window.sessionManager.getUser === 'function')
+        ? window.sessionManager.getUser()
+        : null;
+    const hasSession = Boolean(
+        typeof window !== 'undefined' &&
+        window.sessionManager &&
+        typeof window.sessionManager.isLoggedIn === 'function' &&
+        window.sessionManager.isLoggedIn()
+    );
+    const isAuthenticated = Boolean(token || user || hasSession);
+    if (!isAuthenticated) {
+        return {
+            isAuthenticated: false,
+            isPremium: false,
+            isFree: false,
+            isAdmin: false,
+            user: null,
+            usageCount: 0,
+            maxFreeLimit: 10,
+            dailySimulatorUsage: 0,
+            dailySimulatorLimit: FREE_DAILY_SIMULATOR_LIMIT
+        };
+    }
+
+    const tier = String(user?.subscriptionTier || user?.subscription_tier || 'free').toLowerCase().trim();
+    const status = String(user?.subscriptionStatus || user?.subscription_status || 'pending').toLowerCase().trim();
+    const isAdmin = user?.role === 'admin' || tier === 'admin';
+    const isPremium = isAdmin || ((tier === 'basic' || tier === 'advanced' || tier === 'premium') && status === 'active');
+    const usageCount = Math.max(0, Number(user?.usageCount ?? user?.usage_count ?? 0) || 0);
+    const maxFreeLimit = Math.max(1, Number(user?.maxFreeLimit ?? user?.max_free_limit ?? 10) || 10);
+    const dailySimulatorUsage = Math.max(0, Number(user?.dailySimulatorUsage ?? user?.daily_simulator_usage ?? 0) || 0);
+    const defaultSimLimit = isPremium ? (tier === 'basic' ? 15 : 50) : FREE_DAILY_SIMULATOR_LIMIT;
+    const dailySimulatorLimit = Math.max(1, Number(user?.limits?.simulator ?? defaultSimLimit) || defaultSimLimit);
+
+    return {
+        isAuthenticated: true,
+        isPremium,
+        isFree: !isPremium,
+        isAdmin,
+        user,
+        usageCount,
+        maxFreeLimit,
+        dailySimulatorUsage,
+        dailySimulatorLimit
+    };
+}
+
+function getFreeSeenIds(domain = state.context) {
+    if (typeof localStorage === 'undefined') return [];
+    const key = `hub_free_seen_${getDomainStorageKey(domain)}`;
+    try {
+        const raw = localStorage.getItem(key);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) return [];
+        const unique = [];
+        const seen = new Set();
+        parsed.forEach(id => {
+            const val = id !== null && id !== undefined ? String(id).trim() : '';
+            if (val && !seen.has(val)) {
+                seen.add(val);
+                unique.push(val);
+            }
+        });
+        return unique.slice(-FREE_SEEN_MAX_IDS);
+    } catch (_) {
+        return [];
+    }
+}
+
+function appendFreeSeenIds(newIds = [], domain = state.context) {
+    if (typeof localStorage === 'undefined') return [];
+    const key = `hub_free_seen_${getDomainStorageKey(domain)}`;
+    const existing = getFreeSeenIds(domain);
+    const incoming = Array.isArray(newIds)
+        ? newIds.map(id => (id !== null && id !== undefined ? String(id).trim() : '')).filter(Boolean)
+        : [];
+    const incomingSet = new Set(incoming);
+    const merged = [
+        ...existing.filter(id => !incomingSet.has(id)),
+        ...Array.from(incomingSet)
+    ].slice(-FREE_SEEN_MAX_IDS);
+    try {
+        localStorage.setItem(key, JSON.stringify(merged));
+    } catch (_) {}
+    return merged;
+}
+
+function saveLastFreeSimSummary({ score, total, accuracy, target = state.targetExam, career = state.career, context = state.context } = {}) {
+    if (typeof localStorage === 'undefined') return null;
+    const domainKey = getDomainStorageKey(context);
+    const safeTotal = Math.max(1, Number(total || 10));
+    const safeScore = Math.max(0, Math.min(safeTotal, Number(score || 0)));
+    const safeAccuracy = accuracy !== undefined
+        ? Math.round(Number(accuracy) || 0)
+        : Math.round((safeScore / safeTotal) * 100);
+    const summary = {
+        score: safeScore,
+        total: safeTotal,
+        accuracy: safeAccuracy,
+        date: new Date().toISOString(),
+        target: target || '',
+        career: career || '',
+        context: String(context || 'MEDICINA').toUpperCase()
+    };
+    try {
+        localStorage.setItem(`hub_last_free_sim_${domainKey}`, JSON.stringify(summary));
+    } catch (_) {}
+    return summary;
+}
+
+function resolveSimulatorPaywallReason(data = {}) {
+    const code = String(data?.code || data?.reason || '').toUpperCase();
+    if (code === 'DAILY_SIMULATOR_LIMIT_REACHED') return 'simulator_daily';
+    if (code === 'PREMIUM_ONLY_MODE' || data?.premiumLock) return 'simulator_mode';
+    if (code === 'PREMIUM_ONLY_FEATURE') return 'diagnostic_locked';
+    if (code === 'FREE_LIVES_EXHAUSTED') return 'free_lives';
+    return 'simulator';
+}
+
+function handleSimulatorForbidden(data = {}, onFallback = null) {
+    hideLoadingOverlay();
+    const reason = resolveSimulatorPaywallReason(data);
+    const msg = data?.error || null;
+    if (window.uiManager && typeof window.uiManager.showPaywallModal === 'function') {
+        window.uiManager.showPaywallModal(msg, reason);
+        return;
+    }
+    if (typeof onFallback === 'function') {
+        onFallback(msg);
+        return;
+    }
+    if (window.uiManager && typeof window.uiManager.showToast === 'function') {
+        window.uiManager.showToast(msg || 'Límite alcanzado.', 'warning');
+    }
+    window.location.href = '/pricing';
+}
+
+function canOpenQuizTutor(event) {
+    const isDemoParam = new URLSearchParams(window.location.search).get('demo') === 'true';
+    const access = getQuizUserAccess();
+    if (isDemoParam || !access.isAuthenticated) {
+        if (window.uiManager && typeof window.uiManager.showAuthPromptModal === 'function') {
+            window.uiManager.showAuthPromptModal();
+        }
+        return false;
+    }
+
+    if (access.isFree) {
+        if (access.usageCount >= access.maxFreeLimit) {
+            if (event && typeof event.preventDefault === 'function') {
+                event.preventDefault();
+                event.stopPropagation();
+            }
+            if (window.uiManager && typeof window.uiManager.showPaywallModal === 'function') {
+                window.uiManager.showPaywallModal(null, 'free_lives');
+            }
+            return false;
+        }
+        return true;
+    }
+
+    if (window.uiManager && typeof window.uiManager.validateFreemiumAction === 'function') {
+        return Boolean(window.uiManager.validateFreemiumAction(event, 'quiz_tutor'));
+    }
+
+    return true;
+}
+
 // 💡 TIPS DINÁMICOS Y RECURSOS DE CARGA POR ÁREA
 const LOADING_RESOURCES = {
     'MEDICINA': {
@@ -260,15 +438,12 @@ _quizGlobalWin.showExamReview = async function () {
         feed.innerHTML = '<div style="text-align:center; padding: 2rem;"><i class="fas fa-spinner fa-spin fa-2x" style="color:#3b82f6;"></i><br><p style="color:#cbd5e1; margin-top:1rem;">Cargando revisión...</p></div>';
 
         const totalProcessed = Math.min(Math.max(state.answers ? state.answers.length : 0, state.currentQuestionIndex), state.questions.length);
-        const answeredQuestions = state.questions.slice(0, totalProcessed);
 
         feed.innerHTML = '';
 
         if (totalProcessed === 0) {
             feed.innerHTML = '<div style="text-align:center; padding: 2rem; color: var(--text-muted);">No hay preguntas respondidas.</div>';
         }
-
-        const saveButtonsMap = new Map();
 
         for (let i = 0; i < totalProcessed; i++) {
             try {
@@ -364,20 +539,7 @@ function buildQuestionTutorContext(qIndex) {
  * Abre el Tutor IA con el contexto específico de una pregunta durante la revisión post-examen
  */
 _quizGlobalWin.openTutorForReviewQuestion = function (qIndex, event) {
-    const isGuest = new URLSearchParams(window.location.search).get('demo') === 'true' || 
-                    (window.sessionManager ? !window.sessionManager.isLoggedIn() : !localStorage.getItem('authToken'));
-    if (isGuest) {
-        if (window.uiManager && typeof window.uiManager.showAuthPromptModal === 'function') {
-            window.uiManager.showAuthPromptModal();
-            return;
-        }
-    }
-
-    if (window.uiManager && typeof window.uiManager.validateFreemiumAction === 'function') {
-        if (!window.uiManager.validateFreemiumAction(event, 'quiz_tutor')) {
-            return;
-        }
-    }
+    if (!canOpenQuizTutor(event)) return;
 
     const qContext = buildQuestionTutorContext(qIndex);
     if (!qContext) return;
@@ -834,17 +996,15 @@ function clearSession() {
 
 // Exponer función para iniciar nuevo examen limpiando caché sin race conditions
 _quizGlobalWin.startNewExam = function () {
-    const user = window.sessionManager ? window.sessionManager.getUser() : null;
-    const token = localStorage.getItem('authToken');
-    const isAuthenticated = !!user || !!token;
+    const access = getQuizUserAccess();
 
     const exitToDashboard = () => {
         const ctx = state.context || 'MEDICINA';
         window.location.href = `simulator-dashboard?context=${ctx}`;
     };
 
-    // Solo visitantes no autenticados están restringidos por cuota de demo diaria
-    if (!isAuthenticated) {
+    // Visitantes no autenticados están restringidos por cuota de demo diaria
+    if (!access.isAuthenticated) {
         const cannotTakeDemo = window.GuestSessionManager && typeof window.GuestSessionManager.canTakeDailyDemo === 'function' && !window.GuestSessionManager.canTakeDailyDemo();
         if (cannotTakeDemo) {
             console.log("🏁 Demo finalizada (visitante sin intentos restantes). Saliendo de quiz...");
@@ -860,9 +1020,20 @@ _quizGlobalWin.startNewExam = function () {
         }
     }
 
+    // Usuario Free que ya agotó los 5 simulacros rápidos de hoy -> paywall centralizado
+    if (access.isFree && access.dailySimulatorUsage >= access.dailySimulatorLimit) {
+        clearSession();
+        if (window.uiManager && typeof window.uiManager.showPaywallModal === 'function') {
+            window.uiManager.showPaywallModal(null, 'simulator_daily');
+        } else {
+            window.location.href = '/pricing';
+        }
+        return;
+    }
+
     console.log("🆕 Iniciando nuevo examen (limpiando sesión activa).");
     clearSession();
-    if (isAuthenticated) {
+    if (access.isAuthenticated) {
         const url = new URL(window.location.href);
         if (url.searchParams.has('demo')) {
             url.searchParams.delete('demo');
@@ -885,6 +1056,11 @@ async function startQuiz(temporarySeenIds = []) {
     const urlParams = new URLSearchParams(window.location.search);
     const isDemo = urlParams.get('demo') === 'true';
 
+    const access = getQuizUserAccess();
+    const tempSeen = Array.isArray(temporarySeenIds) ? temporarySeenIds : [];
+    const persistedFreeSeen = (!isDemo && access.isFree) ? getFreeSeenIds(state.context) : [];
+    const mergedStartSeenIds = Array.from(new Set([...persistedFreeSeen, ...tempSeen])).slice(-FREE_SEEN_MAX_IDS);
+
     let fetchUrl = `${API_URL}/start`;
     let fetchOptions = {
         method: 'POST',
@@ -898,7 +1074,7 @@ async function startQuiz(temporarySeenIds = []) {
             limit: state.maxQuestions,
             mode: state.mode,
             configType: state.configType,
-            seenIds: Array.isArray(temporarySeenIds) ? temporarySeenIds : []
+            seenIds: mergedStartSeenIds
         })
     };
 
@@ -1015,21 +1191,15 @@ async function startQuiz(temporarySeenIds = []) {
         });
         data = await response.json();
 
-        // 🚦 Manejo del Error 403 (Banco Agotado o Paywall)
+        // 🚦 Manejo del Error 403 (Límite diario Free / Modo solo pase / Cuota)
         if (response.status === 403) {
-            elements.loadingOverlay.classList.add('hidden');
-            if (window.uiManager && typeof window.uiManager.showPaywallModal === 'function') {
-                window.uiManager.showPaywallModal(data.error, 'simulator');
-            } else {
-                if (window.uiManager) window.uiManager.showToast(data.error || "Límite alcanzado.", 'warning');
-                window.location.href = '/pricing';
-            }
+            handleSimulatorForbidden(data);
             return;
         }
 
         // 🛠 Error de Servidor (500) u Otros
         if (!response.ok && response.status !== 404) {
-            elements.loadingOverlay.classList.add('hidden');
+            hideLoadingOverlay();
             console.error("Server Error:", data.error);
             if (window.confirmationModal) {
                 window.confirmationModal.showAlert("Hubo un error interno en el servidor. Por favor, intenta de nuevo o contacta a soporte técnico.", "Error de Servidor");
@@ -1039,16 +1209,21 @@ async function startQuiz(temporarySeenIds = []) {
             return;
         }
 
-        // Sincronización de sesión y vidas gestionada centralizadamente por NetworkService.fetch
+        // Sincronización de sesión gestionada centralizadamente por NetworkService.fetch
     }
 
     if (!data.success) {
-        elements.loadingOverlay.classList.add('hidden');
+        hideLoadingOverlay();
 
-        // 🚦 Error 404: Banco Agotado Real (Ya se intentó IA y falló)
+        // 🚦 Error 404: Banco Agotado
         if (response && response.status === 404 && data.noQuestions) {
+            if (access.isFree && typeof localStorage !== 'undefined') {
+                try {
+                    localStorage.removeItem(`hub_free_seen_${getDomainStorageKey(state.context)}`);
+                } catch (_) {}
+            }
             if (window.uiManager && typeof window.uiManager.showPaywallModal === 'function') {
-                window.uiManager.showPaywallModal('Has abarcado todas las preguntas oficiales y de IA disponibles para este tema.', 'simulator');
+                window.uiManager.showPaywallModal('Has abarcado todas las preguntas disponibles para esta configuración.', 'simulator');
             } else {
                 if (window.confirmationModal) {
                     await window.confirmationModal.showAlert('Has completado todas las preguntas de este tema. Intenta cambiar de área o dificultad.', '¡Banco Agotado!');
@@ -1058,23 +1233,12 @@ async function startQuiz(temporarySeenIds = []) {
             return;
         }
 
-        // 🛠 Error Técnico de IA (500 con flag)
+        // 🛠 Error Técnico (500 con flag)
         if (data.technicalError) {
             if (window.confirmationModal) {
-                window.confirmationModal.showAlert(data.error || "Hubo un problema técnico al generar preguntas. Por favor, intenta de nuevo.", "Aviso");
+                window.confirmationModal.showAlert(data.error || "Hubo un problema técnico al cargar preguntas. Por favor, intenta de nuevo.", "Aviso");
             } else if (window.uiManager) {
                 window.uiManager.showToast(data.error, 'error');
-            }
-            return;
-        }
-
-        // 🛡️ Error 403: Límite de Suscripción (Vidas / Cuota Diaria)
-        if (response && response.status === 403) {
-            if (window.uiManager && typeof window.uiManager.showPaywallModal === 'function') {
-                window.uiManager.showPaywallModal(data.error, 'simulator');
-            } else {
-                if (window.uiManager) window.uiManager.showToast(data.error || "Límite alcanzado.", 'warning');
-                window.location.href = '/pricing';
             }
             return;
         }
@@ -1141,9 +1305,12 @@ async function fetchNextBatch() {
     console.log(`🔄 Solicitando siguiente lote (${state.questions.length}/${state.maxQuestions})...`);
 
     try {
-        const seenIds = state.questions
+        const access = getQuizUserAccess();
+        const currentIds = state.questions
             .map(q => q.id)
             .filter(Boolean);
+        const persistedFreeSeen = access.isFree ? getFreeSeenIds(state.context) : [];
+        const seenIds = Array.from(new Set([...persistedFreeSeen, ...currentIds])).slice(-FREE_SEEN_MAX_IDS);
 
         const response = await window.NetworkService.fetch(`${API_URL}/next-batch`, {
             method: 'POST',
@@ -1162,7 +1329,13 @@ async function fetchNextBatch() {
 
         const data = await response.json();
 
-        // 🚦 Manejo del Error 500/404 Controlado (Límite Básico u otros)
+        // 🚦 Manejo del Error 403 (Límite diario Free / Modo solo pase / Cuota)
+        if (response.status === 403) {
+            handleSimulatorForbidden(data, () => finishQuiz());
+            return;
+        }
+
+        // 🚦 Manejo del Error 404/500 Controlado
         if (!response.ok || !data.success) {
             hideLoadingOverlay();
 
@@ -1178,26 +1351,6 @@ async function fetchNextBatch() {
             }
             state.maxQuestions = state.questions.length; // Ajustar total al mazo real disponible
             updateProgressUI();
-            return;
-        }
-
-        // 🚦 Manejo del Error 403 (Banco Agotado o Paywall)
-        if (response.status === 403) {
-            hideLoadingOverlay();
-            if (window.uiManager && typeof window.uiManager.showPaywallModal === 'function') {
-                window.uiManager.showPaywallModal(data.error, 'simulator');
-            } else {
-                if (window.uiManager) window.uiManager.showToast(data.error || "Límite alcanzado.", 'warning');
-                finishQuiz();
-            }
-            return;
-        }
-
-        // 🛠 Error de Servidor (500) u Otros (No 404)
-        if (!response.ok && response.status !== 404) {
-            hideLoadingOverlay();
-            console.error("Server Error:", data.error);
-            if (window.uiManager) window.uiManager.showToast("Error cargando más preguntas. Reintentando...", 'warning');
             return;
         }
 
@@ -1614,20 +1767,7 @@ function handleAnswer(selectedIndex, btnElement, isReplaying = false) {
             tutorBtn.classList.remove('hidden');
             tutorBtn.style.display = 'inline-flex';
             tutorBtn.onclick = (e) => {
-                const isGuest = new URLSearchParams(window.location.search).get('demo') === 'true' || 
-                                (window.sessionManager ? !window.sessionManager.isLoggedIn() : !localStorage.getItem('authToken'));
-                if (isGuest) {
-                    if (window.uiManager && typeof window.uiManager.showAuthPromptModal === 'function') {
-                        window.uiManager.showAuthPromptModal();
-                        return;
-                    }
-                }
-
-                if (window.uiManager && typeof window.uiManager.validateFreemiumAction === 'function') {
-                    if (!window.uiManager.validateFreemiumAction(e, 'quiz_tutor')) {
-                        return;
-                    }
-                }
+                if (!canOpenQuizTutor(e)) return;
 
                 const qContext = buildQuestionTutorContext(state.currentQuestionIndex);
                 if (qContext && window.quizTutor) {
@@ -1892,6 +2032,11 @@ async function finishQuiz() {
         }, 200);
     }
 
+    const freeSessionBar = document.getElementById('freeSessionNoticeBar');
+    if (freeSessionBar) {
+        freeSessionBar.hidden = true;
+    }
+
     const resOverlay = document.getElementById('resultsOverlay') || elements.resultsOverlay;
     if (resOverlay) {
         resOverlay.style.display = 'flex';
@@ -1970,31 +2115,60 @@ async function finishQuiz() {
     };
 
     try {
-        await window.NetworkService.fetch(`${API_URL}/submit`, {
+        const submitRes = await window.NetworkService.fetch(`${API_URL}/submit`, {
             method: 'POST',
             body: JSON.stringify(payload)
         });
+        const submitData = (submitRes && typeof submitRes.json === 'function')
+            ? await submitRes.json().catch(() => ({}))
+            : {};
 
-        console.log("✅ Resultados guardados con éxito.");
+        if (submitData && submitData.persisted === false) {
+            const finalScore = submitData.score !== undefined ? Number(submitData.score) : actualScore;
+            const finalTotal = submitData.totalQuestions !== undefined ? Number(submitData.totalQuestions) : (denominator || totalCount || 10);
+            const accuracy = finalTotal > 0 ? Math.round((finalScore / finalTotal) * 100) : 0;
 
-        // Sincronización de sesión y vidas gestionada centralizadamente por NetworkService.fetch
+            if (elements.finalScore && submitData.score !== undefined) {
+                elements.finalScore.textContent = `${finalScore}/${finalTotal}`;
+            }
 
-        clearSession(); // ✅ LIMPIAR SOLO SI TUVO ÉXITO
+            saveLastFreeSimSummary({
+                score: finalScore,
+                total: finalTotal,
+                accuracy,
+                target: state.targetExam,
+                career: state.career,
+                context: state.context
+            });
+
+            const answeredIds = (state.questions || [])
+                .map((q, idx) => (state.answers[idx] && state.answers[idx].userAnswer !== undefined ? q?.id : null))
+                .filter(Boolean);
+            const idsToStore = answeredIds.length > 0
+                ? answeredIds
+                : (state.questions || []).map(q => q?.id).filter(Boolean);
+            appendFreeSeenIds(idsToStore, state.context);
+
+            if (freeSessionBar) {
+                freeSessionBar.hidden = false;
+            }
+        }
+
+        if (window.sessionManager && typeof window.sessionManager.refreshUser === 'function') {
+            window.sessionManager.refreshUser().catch(() => {});
+        }
+
+        console.log("✅ Resultados procesados con éxito.");
+        clearSession();
         removePendingSubmission(state.quizId);
     } catch (error) {
         console.error("Error guardando resultados", error);
-        
-        savePendingSubmission(state.quizId, payload);
-        clearSession(); // Limpiar la sesión activa para permitir iniciar nuevos simulacros
 
-        // Si falla definitivamente después de los reintentos de safeFetch
-        if (typeof Swal !== 'undefined') {
-            Swal.fire({
-                title: 'Error de Conexión',
-                text: 'No pudimos sincronizar tus resultados con el servidor debido a un fallo de red. No te preocupes, han sido guardados localmente y se subirán automáticamente en cuanto recuperes conexión.',
-                icon: 'warning',
-                background: 'rgba(20,20,20,0.95)'
-            });
+        savePendingSubmission(state.quizId, payload);
+        clearSession();
+
+        if (window.uiManager && typeof window.uiManager.showToast === 'function') {
+            window.uiManager.showToast('No pudimos sincronizar tus resultados por un fallo de red. Se guardaron localmente.', 'warning', 4500);
         }
     }
 }
@@ -2354,8 +2528,15 @@ if (typeof module !== 'undefined' && module.exports) {
         state,
         init,
         startQuiz,
+        fetchNextBatch,
+        finishQuiz,
         startNewExam: _quizGlobalWin.startNewExam,
+        openTutorForReviewQuestion: _quizGlobalWin.openTutorForReviewQuestion,
         getStorageKey,
+        getFreeSeenIds,
+        appendFreeSeenIds,
+        saveLastFreeSimSummary,
+        resolveSimulatorPaywallReason,
         serializeSessionState,
         saveSession,
         loadSession,

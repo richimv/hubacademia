@@ -36,7 +36,7 @@ describe('KPI Evolution & Doughnut Chart Aggregation (Real Modules)', () => {
             docenteRepository.getQuizEvolution.mockResolvedValue(mockRawEvolutionData);
 
             await docenteController.getEvolution(
-                { user: { id: 'teacher-1' }, query: { target: 'ASCENSO', career: 'EBR - Primaria' } },
+                { user: { id: 'teacher-1', subscriptionTier: 'basic', subscriptionStatus: 'active' }, query: { target: 'ASCENSO', career: 'EBR - Primaria' } },
                 mockRes
             );
 
@@ -55,7 +55,7 @@ describe('KPI Evolution & Doughnut Chart Aggregation (Real Modules)', () => {
             medicoRepository.getQuizEvolution.mockResolvedValue(mockRawEvolutionData);
 
             await medicoController.getEvolution(
-                { user: { id: 'med-1' }, query: { target: 'SERUMS', areas: 'Salud Pública,Investigación' } },
+                { user: { id: 'med-1', subscriptionTier: 'basic', subscriptionStatus: 'active' }, query: { target: 'SERUMS', areas: 'Salud Pública,Investigación' } },
                 mockRes
             );
 
