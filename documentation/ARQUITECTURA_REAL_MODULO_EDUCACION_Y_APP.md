@@ -2,7 +2,7 @@
 
 > **Documento de Verdad y Coherencia de Negocio (Single Source of Truth)**  
 > **Ámbito:** Plataforma Web (`hubacademia`) ↔ Aplicación Celular (`HubDocenteApp`)  
-> **Fecha de Sincronización:** Agosto 2026  
+> **Fecha de Sincronización:** Diciembre 2026  
 > **Regla de Oro:** Cero invención. Todo componente, endpoint, entidad y flujo móvil debe ser un reflejo exacto y adaptado de las capacidades reales existentes en el sistema web.
 
 ---
@@ -133,9 +133,10 @@ CREATE TABLE public.users (
     avatar_url TEXT,                               -- Foto oficial sincronizada desde Google CDN
     subscription_status VARCHAR(50) DEFAULT 'pending', -- 'pending' | 'active' | 'expired'
     subscription_tier VARCHAR(50) DEFAULT 'free',      -- 'free' | 'basic' | 'advanced'
-    usage_count INTEGER DEFAULT 0,                 -- Vidas consumidas
-    max_free_limit INTEGER DEFAULT 10,             -- Límite de vidas gratuitas (10)
-    last_free_renewal TIMESTAMP WITH TIME ZONE DEFAULT now(), -- Renovación semanal de 10 vidas
+    usage_count INTEGER DEFAULT 0,                 -- Créditos mensuales consumidos (Tutor IA y Flashcards)
+    max_free_limit INTEGER DEFAULT 10,             -- Límite de créditos mensuales gratuitos (10)
+    daily_simulator_usage INTEGER DEFAULT 0,       -- Simulacros consumidos hoy (Free: 5 rápidos/día; Básico: 15; Avanzado: 50)
+    last_free_renewal TIMESTAMP WITH TIME ZONE DEFAULT now(), -- Renovación mensual (cada 30 días) de 10 créditos
     created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT now()
 );
@@ -227,14 +228,14 @@ En la web existen dos modos de configuración:
 
 ---
 
-### 2.5 Modos de Entrenamiento Reales
-El simulador ofrece 3 modalidades concretas:
+### 2.5 Modos de Entrenamiento Reales y Reglas de Acceso Freemium
+El simulador ofrece 3 modalidades concretas (100% banco oficial curado, sin generación sintética RAG):
 
-| Modo | Cantidad Preguntas | Comportamiento en Examen | Justificación / Feedback |
-| :--- | :--- | :--- | :--- |
-| ⚡ **Simulacro Rápido** | **10 preguntas** | Feedback visual inmediato al pulsar opción (Azul/Rojo). Auto-avance rápido. | Explicación profunda reservada para la revisión final. |
-| 📚 **Modo Estudio** | **20 preguntas** | Enfoque formativo pausado. Muestra acierto/error y despliega la caja de justificación. | **Explicación pedagógica oficial en cada pregunta** + Botón **Tutor IA**. |
-| 🎯 **Simulacro Real** | **60 preguntas** *(Educación)* / 100 *(Salud)* | "Modo Ciego" con cronómetro global oficial. Sin feedback intermedio. | Corrección completa y detallada al finalizar el examen. |
+| Modo | Cantidad Preguntas | Acceso por Plan | Comportamiento en Examen | Justificación / Feedback |
+| :--- | :--- | :--- | :--- | :--- |
+| ⚡ **Simulacro Rápido** | **10 preguntas** | **Gratis (hasta 5/día vía `daily_simulator_usage`, sin consumir créditos mensuales ni guardar historial BD)** · Básico (15/día) · Avanzado (50/día) | Feedback visual inmediato al pulsar opción (Azul/Rojo). Auto-avance rápido. | Explicación profunda reservada para la revisión final. En Free: resultado efímero (`persisted: false`), guardado localmente en `hub_last_free_sim_educacion` y anti-repetición en `hub_free_seen_educacion` (máx. 120 IDs). |
+| 📚 **Modo Estudio** | **20 preguntas** | **Exclusivo Pase Activo (`basic` / `advanced`)** — Free recibe `403 PREMIUM_ONLY_MODE` | Enfoque formativo pausado. Muestra acierto/error y despliega la caja de justificación. | **Explicación pedagógica oficial en cada pregunta** + Botón **Tutor IA**. |
+| 🎯 **Simulacro Real** | **60 preguntas** *(Educación)* / 100 *(Salud)* | **Exclusivo Pase Activo (`basic` / `advanced`)** — Free recibe `403 PREMIUM_ONLY_MODE` | "Modo Ciego" con cronómetro global oficial. Sin feedback intermedio. | Corrección completa y detallada al finalizar el examen + historial guardado. |
 
 ---
 
@@ -276,14 +277,19 @@ Inicia un nuevo simulacro pedagógico.
     }
   ],
   "isPremium": true,
+  "ephemeral": false,
   "source": "BANK"
 }
 ```
+- **Reglas Freemium (`validateSimulatorStartAccess` en `quizSessionControllerSupport.js`):**
+  - Free solo puede iniciar simulacro rápido (`limit <= 10`, `mode` distinto de `'study'`/`'real'`, `round <= 2`). Modos bloqueados retornan `403 PREMIUM_ONLY_MODE` (`premiumLock: true, paywall: true`).
+  - Al iniciar ronda 1 en Free, valida `daily_simulator_usage < 5` (`403 DAILY_SIMULATOR_LIMIT_REACHED`, `limit: 5`, `paywall: true` al alcanzar tope), incrementa `daily_simulator_usage` (+1, nunca `usage_count`) y retorna `isPremium: false, ephemeral: true, dailySimulatorLimit: 5`.
+  - Acepta `seenIds` en el body para evitar repeticiones en cuentas Free sin escribir en `user_question_history`.
 
 ---
 
 ### 3.2 `POST /api/docente/next-batch`
-Carga el siguiente lote de preguntas durante un simulacro largo evitando repeticiones.
+Carga el siguiente lote de preguntas durante un simulacro largo evitando repeticiones (exclusivo de pases activos: `validateNextBatchAccess` rechaza cuentas Free con `403 PREMIUM_ONLY_MODE` para evitar bypass del tope de 10 preguntas).
 - **Body:**
 ```json
 {
@@ -299,7 +305,9 @@ Carga el siguiente lote de preguntas durante un simulacro largo evitando repetic
 ---
 
 ### 3.3 `POST /api/docente/submit`
-Registra el puntaje y las respuestas detalladas del examen para analíticas y radar.
+Califica y registra el puntaje del examen:
+- **Pase Activo (`isPremium = true`):** Persiste en `quiz_history` y `user_question_history`, incrementa `daily_simulator_usage` (+1) al culminar y responde `{ success: true, persisted: true, attemptId, flashcardsCreated, score, totalQuestions }`.
+- **Cuenta Free (`isPremium = false`):** Califica el lote (cerrando la sesión segura con `markSubmitted(sessionId, null)` si está habilitada), ejecuta **0 escrituras** en `quiz_history`/`user_question_history` y responde `{ success: true, persisted: false, historyLocked: true, message: 'Resultado calculado para esta sesión.', attemptId: null, flashcardsCreated: 0, score, totalQuestions }`.
 - **Body:**
 ```json
 {
@@ -331,6 +339,7 @@ Registra el puntaje y las respuestas detalladas del examen para analíticas y ra
 
 ### 3.4 `GET /api/docente/stats`
 Obtiene las métricas de rendimiento y el análisis por áreas.
+- **Cuenta Free autenticada (`!isPremium`):** Omite consultas a `quiz_history` y retorna `200 OK` con `{ success: true, historyLocked: true, isPremium: false, kpis: { historyLocked: true, isPremium: false, avg_score: "0.0", accuracy: 0, ..., mineduEvaluation: null, scaleEvaluation: null } }`. El dashboard oculta gráficos vacíos y renderiza `#free-history-locked-panel` con el último intento local si existe.
 - **Query Params:** `context=EDUCACION&target=ASCENSO&days=30&limit=all&career=EBR+-+Primaria`
 - **Respuesta:**
 ```json
@@ -361,6 +370,7 @@ Obtiene las métricas de rendimiento y el análisis por áreas.
 
 ### 3.5 `GET /api/docente/evolution`
 Obtiene la serie temporal para graficar la curva de aprendizaje.
+- **Cuenta Free autenticada (`!isPremium`):** Omite consultas a `quiz_history` y retorna `200 OK` con `{ success: true, historyLocked: true, isPremium: false, chart: { historyLocked: true, isPremium: false, labels: [], scores: [], scores10: [], scores20: [], scoresReal: [], scoresMinedu: [], mineduEvaluation: null, ... } }`.
 - **Query Params:** `context=EDUCACION&target=ASCENSO&days=30`
 - **Respuesta:**
 ```json
@@ -634,10 +644,10 @@ Para replicar con precisión las funcionalidades de la web en la aplicación mó
 - **Paleta Cromática Unificada (Cero Efecto Arcoíris)**:
   - En sincronía con la plataforma web, se eliminaron los colores estridentes/no contextuales (púrpuras `#8b5cf6`, amarillos `#fde68a`, etc.).
   - Todos los elementos visuales del diagnóstico (`tierBadgeAdvanced`, `highYieldBox`, `sprintBadge`, `upgradeCallout`, `extractBtn`, `readinessNumber`) utilizan la paleta pedagógica Azul Cobalto (`#3b82f6`), garantizando elegancia y máxima sobriedad docente.
-- **Gestión de Cuotas y Vidas en Móvil**:
-  - **Cuentas Free**: Consume 1 vida semanal al generar el diagnóstico, dispara el toast flotante `LifeToast` (`⚡ 1 vida utilizada en diagnóstico. Te quedan X vidas.`) y sincroniza el perfil con `refreshProfile()`. Si las vidas llegan a 0, despliega la alerta con acceso a `/pricing`.
-  - **Plan Básico**: Diagnóstico heurístico estático ilimitado (0 tokens de IA).
-  - **Plan Avanzado / Admin**: Auditoría cognitiva profunda con **Motor de IA Avanzado (Google Cloud Vertex AI)** (consumiendo 1 token diario).
+- **Gestión de Cuotas y Acceso al Diagnóstico (`checkLimitsMiddleware.js`):**
+  - **Cuentas Free / Pending / Expired**: Bloqueado con `403` (`reason: 'PREMIUM_ONLY_FEATURE'`, `code: 'PREMIUM_ONLY_FEATURE'`, `paywall: true`) sin consumir créditos mensuales; en web dispara la modal centralizada `uiManager.showPaywallModal(null, 'diagnostic_locked')`.
+  - **Plan Básico Activo**: Diagnóstico heurístico estadístico ilimitado (`fallbackToStatic = true`, 0 tokens de IA).
+  - **Plan Avanzado / Admin Activo**: Auditoría cognitiva profunda con **Motor de IA Avanzado (Google Cloud Vertex AI)** (consumiendo 1 cuota diaria de `daily_ai_usage`, Admin exento).
 - **Iconografía Sobria y Minimalista (Sin Icon Clutter)**:
   - En cumplimiento de `DESIGN_SYSTEM.md`, la interfaz móvil evita el exceso de iconos decorativos, dando protagonismo a la tipografía clara (`Inter`), espaciados limpios y jerarquía visual esbelta.
 - **Diferenciación Móvil**: En la app móvil no existe modo demo ni el gráfico de dona "Distribución por Áreas", conservando una experiencia nativa directa y enfocada.

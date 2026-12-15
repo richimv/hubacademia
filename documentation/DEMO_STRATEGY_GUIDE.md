@@ -31,11 +31,18 @@ Para evitar cruces de información entre especialidades:
 - **Comportamiento sin Configuración**: Muestra estado "Configuración Pendiente" con botón en neón parpadeante. Si el usuario intenta iniciar el simulacro de 10 QS, el sistema abre el modal de configuración con efecto shake para forzar la selección de su carrera y examen antes de iniciar.
 - **Comportamiento con Configuración Aplicada**: Los gráficos de barras y de dona filtran y destacan las áreas de la configuración activa (las 5 del SERUMS). Al culminar el simulacro real de 10 preguntas, las analíticas del intento real reemplazan a los mocks.
 
-### 4. Reinicio Diario y Límites de Sesión (GuestSessionManager)
-Para incentivar el registro sin bloquear permanentemente al prospecto:
-- **Límite de 1 Sesión Diaria**: El usuario visitante puede realizar hasta 1 simulacro rápido de 10qs en un periodo de 24 horas (fecha calendario `America/Lima`).
-- **Retención de Datos de 1 Día (TTL Diario)**: La información y métricas obtenidas del simulacro demo (`guest_demo_stats_[domain]`) duran exactamente 1 día. Al iniciar un nuevo día calendario, `GuestSessionManager` purga automáticamente las estadísticas locales del visitante y reinicia el contador de sesiones a 0.
-- **Anti-Repetición Persistente**: A diferencia de las estadísticas efímeras, los `guest_seen_ids` persisten para que, si el usuario vuelve al día siguiente, no vea las mismas preguntas que ya respondió. Solo se limpian si el banco de preguntas se agota totalmente para ese usuario.
+### 4. Reinicio Diario y Límites de Sesión (Visitante Demo vs. Free Registrado)
+Para incentivar el registro y la posterior conversión a pases pagos sin bloquear el acceso inicial:
+- **Visitante no autenticado (`GuestSessionManager`):**
+  - **Límite de 1 Sesión Diaria**: Hasta 1 simulacro rápido de 10 preguntas por día calendario (`America/Lima`) vía `/api/medico/demo` o `/api/docente/demo`, sin Tutor IA.
+  - **Retención de Datos de 1 Día (TTL Diario)**: `guest_demo_stats_[domain]` se purga al iniciar un nuevo día calendario y el contador diario vuelve a 0.
+  - **Anti-Repetición Persistente**: `guest_seen_ids_[domain]` persiste localmente hasta agotar el banco para ese visitante.
+- **Usuario Free registrado (`subscription_tier = 'free'` o sin pase activo):**
+  - **Hasta 5 Simulacros Rápidos (10q) por día (`daily_simulator_usage`):** Se validan en backend (`/api/docente/start`, `/api/medico/start`) y **NO** descuentan los 10 créditos mensuales (`usage_count`), los cuales quedan reservados para Tutor IA y Flashcards. La tarjeta `#btn-mode-arcade` muestra el indicador `Gratis · X/5 hoy`.
+  - **Resultados Efímeros (0 escrituras en BD):** `POST /submit` califica la sesión y retorna `{ persisted: false, historyLocked: true }` sin escribir en `quiz_history` ni `user_question_history`. En resultados se muestra la barra única `#freeSessionNoticeBar` (*"Resultado de esta sesión · Activa un pase para guardar tu historial"* + enlace `/pricing`).
+  - **Resumen Local y Anti-Repetición Free (`localStorage`):** `quiz.js` guarda el último resultado en `hub_last_free_sim_<domain>` y acumula hasta **120 IDs** recientes en `hub_free_seen_<domain>` (enviados en `seenIds` al backend para evitar repeticiones inmediatas sin escribir en BD).
+  - **Dashboard con `historyLocked: true`:** Cuando `GET /stats` o `GET /evolution` devuelven `historyLocked: true`, `simulator-dash.js` oculta gráficas vacías y renderiza el panel compacto `#free-history-locked-panel` (con el resumen del último intento local si existe + CTA única *"Historial y evolución disponibles con un pase"* → `showPaywallModal(null, 'history_locked')`).
+  - **Modos y Diagnóstico Bloqueados:** Estudio (20q) y Simulacro Real abren `showPaywallModal(null, 'simulator_mode')` (y retornan `403 PREMIUM_ONLY_MODE` en backend); Diagnóstico IA abre `showPaywallModal(null, 'diagnostic_locked')` (y retorna `403 PREMIUM_ONLY_FEATURE` en backend).
 
 ---
 
@@ -73,8 +80,7 @@ Dado que el simulador guarda el progreso en `localStorage` para permitir recarga
 
 ### 🚀 Control de Versiones (Cache Busting)
 Para asegurar que las correcciones lleguen a todos los usuarios de inmediato (evitando el caché del navegador):
-- Se utiliza el parámetro `?v=YYYYMMDD_vX` en la importación de scripts en los archivos HTML (ej: `quiz.html`).
-- **IMPORTANTE**: Al realizar cambios críticos en la lógica de `quiz.js` o `simulator-dash.js`, se debe incrementar esta versión en el HTML correspondiente.
+- El pipeline `npm run build` calcula un hash determinista (`?v=<hash>`) y sincroniza automáticamente todas las referencias en HTML y `config.js`.
 
 ---
 
@@ -82,11 +88,13 @@ Para asegurar que las correcciones lleguen a todos los usuarios de inmediato (ev
 
 | Key | Propósito | Reset |
 |-----|-----------|-------|
-| `demo_sessions_count` | Contador de intentos del día (Máx: 1) | Diario (`America/Lima`) |
-| `demo_sessions_date` | Fecha de la última sesión | Diario (`America/Lima`) |
-| `guest_seen_ids_[domain]` | IDs de preguntas ya respondidas | Al agotar banco |
-| `guest_demo_stats_[domain]` | Data para gráficos de dashboard (TTL 1 día) | Diario (`America/Lima`) |
-| `current_exam_session` | Sesión activa (Resiliencia) | Al terminar / Expirar |
+| `demo_sessions_count` | Contador de intentos demo de visitante (Máx: 1) | Diario (`America/Lima`) |
+| `demo_sessions_date` | Fecha de la última sesión demo | Diario (`America/Lima`) |
+| `guest_seen_ids_[domain]` | IDs de preguntas vistas por visitante | Al agotar banco |
+| `guest_demo_stats_[domain]` | Data demo para gráficos de visitante (TTL 1 día) | Diario (`America/Lima`) |
+| `hub_last_free_sim_[domain]` | Resumen del último simulacro rápido (10q) de usuario Free (`score`, `total`, `accuracy`, `date`) | Sobrescrito al terminar nuevo intento |
+| `hub_free_seen_[domain]` | Anti-repetición local de usuario Free (tope 120 IDs, 0 escrituras BD) | Ventana deslizante (120) o al agotar banco |
+| `simulator_active_session_[userId]` | Sesión activa en progreso (Resiliencia) | Al terminar / Expirar |
 
 ---
 
@@ -96,8 +104,8 @@ A diferencia de la plataforma web donde los visitantes pueden realizar simulacro
 - **Autenticación Obligatoria (100% SSO)**: Las aplicaciones móviles requieren inicio de sesión con Google desde el primer momento (`/(auth)/login`).
 - **Motivo de Arquitectura**: 
   1. Evitar bypass de cuotas en cliente móvil mediante borrado de almacenamiento local.
-  2. Proteger las vidas sincronizadas (10 vidas en cuenta gratuita en PostgreSQL/Supabase).
-  3. Vincular de inmediato el historial y analíticas de simulacros al usuario.
+  2. Proteger las cuotas sincronizadas en PostgreSQL/Supabase (**5 simulacros rápidos/día** en `daily_simulator_usage` + **10 créditos mensuales** de IA y Flashcards en `usage_count`).
+  3. Vincular de inmediato el acceso, preferencias y (con pase activo) el historial/analíticas de simulacros al usuario.
 - **Disponibilidad Inicial de Concursos**:
   - **Educación (`HubDocenteApp`)**: Habilitado exclusivamente el examen objetivo **ASCENSO** (MINEDU). Los demás concursos (**Nombramiento**, **Acceso a Cargos**) se presentan con el distintivo **"Pronto"** para evitar selección prematura.
   - **Salud (`HubSaludApp`)**: Habilitado exclusivamente el examen objetivo **SERUMS** (MINSA). Los demás exámenes (**ENAM**, **Residentado**) se presentan con el distintivo **"Pronto"**.
@@ -114,11 +122,11 @@ A diferencia de la plataforma web donde los visitantes pueden realizar simulacro
   - La modal de registro (`showAuthPromptModal`) **SOLO** se muestra a visitantes anónimos (`!isAuthenticated`) que hayan agotado su cuota diaria de 1 intento demo.
   - En `startQuiz()`, la verificación de cuota diaria de `GuestSessionManager.canTakeDailyDemo()` está condicionada estrictamente a `!isAuth`.
 
-### 2. Priorización del Banco y Prevención de RAG Prematuro
-- **Agotamiento Real del Banco**: Tanto en el inicio regular como al pulsar "Iniciar nuevo" en la modal de reanudación, el sistema prioriza agotar al 100% las preguntas disponibles en el banco (agrupadas por casuísticas completas y preguntas individuales).
-- **Rearmado Limpio en Reanudación ("Iniciar nuevo")**: Al descartar una sesión en progreso para iniciar un nuevo examen, las preguntas no concluidas no se bloquean ni se excluyen temporalmente; se reintegran de forma transparente a la totalidad del banco elegible en base de datos (dado que nunca fueron culminadas ni marcadas en `user_question_history`). Esto permite rearmar un lote balanceado y completo de 10qs o 20qs aprovechando al máximo el stock disponible de casuísticas y preguntas sueltas.
-- **Eliminación de RAG Prematuro**: Se eliminó la regla artificial que forzaba RAG si el stock no cubría 5 áreas a pesar de contar con las preguntas suficientes requeridas (`bankCount >= limit`). RAG solo se invoca cuando la base de datos realmente carece del número de preguntas exigido para la ronda.
+### 2. Priorización del Banco Oficial (100% Curado, Sin Generación Sintética RAG)
+- **Agotamiento Real del Banco**: Tanto en el inicio regular como al pulsar "Iniciar nuevo" en la modal de reanudación, el sistema entrega exclusivamente preguntas oficiales curadas del banco en PostgreSQL (agrupadas por casuísticas completas y preguntas individuales).
+- **Rearmado Limpio en Reanudación ("Iniciar nuevo")**: Al descartar una sesión en progreso para iniciar un nuevo examen, las preguntas no concluidas no se bloquean ni se excluyen temporalmente en `user_question_history`; se reintegran al banco elegible para armar un nuevo lote balanceado.
 - **Empaquetamiento Atómico**: Los casos/casuísticas se preservan enteros e íntegros en bloques atómicos contiguos sin mutilaciones ni fragmentaciones de preguntas hermanas.
+- **Control en "Nuevo Examen" para Free**: Antes de recargar, `startNewExam` valida `daily_simulator_usage < 5` para cuentas Free registradas y abre el modal centralizado `showPaywallModal(null, 'simulator_daily')` si ya se alcanzó el tope diario.
 
 ---
 

@@ -2,7 +2,7 @@
 
 > **Documento de Verdad y Coherencia de Negocio (Single Source of Truth)**  
 > **Ámbito:** Plataforma Web (`hubacademia`) ↔ Aplicación Celular (`HubSaludApp`)  
-> **Fecha de Sincronización:** Agosto 2026  
+> **Fecha de Sincronización:** Diciembre 2026  
 > **Regla de Oro:** Cero invención. Todo componente, endpoint, entidad y flujo móvil debe ser un reflejo exacto y adaptado de las capacidades reales existentes en el sistema web.
 
 ---
@@ -133,9 +133,10 @@ CREATE TABLE public.users (
     avatar_url TEXT,                               -- Foto oficial sincronizada desde Google CDN
     subscription_status VARCHAR(50) DEFAULT 'pending', -- 'pending' | 'active' | 'expired'
     subscription_tier VARCHAR(50) DEFAULT 'free',      -- 'free' | 'basic' | 'advanced'
-    usage_count INTEGER DEFAULT 0,                 -- Vidas consumidas
-    max_free_limit INTEGER DEFAULT 10,             -- Límite de vidas gratuitas (10)
-    last_free_renewal TIMESTAMP WITH TIME ZONE DEFAULT now(), -- Renovación semanal de 10 vidas
+    usage_count INTEGER DEFAULT 0,                 -- Créditos mensuales consumidos (Tutor IA y Flashcards)
+    max_free_limit INTEGER DEFAULT 10,             -- Límite de créditos mensuales gratuitos (10)
+    daily_simulator_usage INTEGER DEFAULT 0,       -- Simulacros consumidos hoy (Free: 5 rápidos/día; Básico: 15; Avanzado: 50)
+    last_free_renewal TIMESTAMP WITH TIME ZONE DEFAULT now(), -- Renovación mensual (cada 30 días) de 10 créditos
     created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT now()
 );
@@ -194,25 +195,24 @@ CREATE TABLE public.users (
 
 ---
 
-### 3.4 Modos de Entrenamiento Reales
-| Modo | Cantidad Preguntas | Comportamiento en Examen | Justificación / Feedback |
-| :--- | :--- | :--- | :--- |
-| ⚡ **Simulacro Rápido** | **10 preguntas** | Feedback visual inmediato al pulsar opción (Azul/Rojo). Auto-avance ágil. | Explicación profunda reservada para la revisión final. |
-| 📚 **Modo Estudio** | **20 preguntas** | Enfoque formativo pausado. Muestra acierto/error y despliega la caja de justificación. | **Explicación médica oficial en cada pregunta** + Botón **Tutor IA**. |
-| 🎯 **Simulacro Real** | **100 preguntas** | "Modo Ciego" con cronómetro global oficial de 120 min. Sin feedback intermedio. | Corrección completa y detallada al finalizar el examen. |
+### 3.4 Modos de Entrenamiento Reales y Reglas de Acceso Freemium
+| Modo | Cantidad Preguntas | Acceso por Plan | Comportamiento en Examen | Justificación / Feedback |
+| :--- | :--- | :--- | :--- | :--- |
+| ⚡ **Simulacro Rápido** | **10 preguntas** | **Gratis (hasta 5/día vía `daily_simulator_usage`, sin consumir créditos mensuales ni guardar historial BD)** · Básico (15/día) · Avanzado (50/día) | Feedback visual inmediato al pulsar opción (Azul/Rojo). Auto-avance ágil. | Explicación profunda reservada para la revisión final. En Free: resultado efímero (`persisted: false`), resumen local en `hub_last_free_sim_medicina` y anti-repetición en `hub_free_seen_medicina` (máx. 120 IDs). |
+| 📚 **Modo Estudio** | **20 preguntas** | **Exclusivo Pase Activo (`basic` / `advanced`)** — Free recibe `403 PREMIUM_ONLY_MODE` | Enfoque formativo pausado. Muestra acierto/error y despliega la caja de justificación. | **Explicación médica oficial en cada pregunta** + Botón **Tutor IA**. |
+| 🎯 **Simulacro Real** | **100 preguntas** | **Exclusivo Pase Activo (`basic` / `advanced`)** — Free recibe `403 PREMIUM_ONLY_MODE` | "Modo Ciego" con cronómetro global oficial de 120 min. Sin feedback intermedio. | Corrección completa y detallada al finalizar el examen + historial guardado. |
 
 ---
 
 ## 4. 🔌 Endpoints de la API Backend (`/api/medico/*`)
 
-1. `POST /api/medico/start`: Genera examen híbrido (Banco local balanceado + reposición RAG IA si se agota).
-2. `POST /api/medico/next-batch`: Siguiente tanda durante simulacro con `seenIds` para evitar repeticiones.
-3. `GET /api/medico/demo`: Reactivos de prueba para visitantes sin login.
-4. `POST /api/medico/submit`: Envío de puntaje vigesimal y registro atómico de `area_stats`.
-5. `GET /api/medico/stats`: Obtención de KPIs, precisión, tópico fuerte/débil y `radar_data`.
-6. `GET /api/medico/evolution`: Curva de evolución histórica de puntajes.
-7. `GET /api/medico/leaderboard`: Tabla de líderes médicos por promedio ponderado.
-8. `POST /api/chat`: Tutor Clínico IA con namespace semántico `medicine` de Pinecone.
+1. `POST /api/medico/start`: Genera examen desde banco oficial curado (`source: 'BANK'`, sin generación sintética RAG). Para Free solo permite simulacro rápido (`limit <= 10`, bloquea `study`/`real` con `403 PREMIUM_ONLY_MODE`), valida `daily_simulator_usage < 5` (`403 DAILY_SIMULATOR_LIMIT_REACHED`, `limit: 5`, `paywall: true`), incrementa `daily_simulator_usage` (+1, nunca `usage_count`) al iniciar ronda 1, soporta `seenIds` locales y retorna `isPremium: false, ephemeral: true, dailySimulatorLimit: 5`.
+2. `POST /api/medico/next-batch`: Siguiente tanda durante simulacro con `seenIds` para evitar repeticiones (exclusivo de pases activos: `validateNextBatchAccess` rechaza cuentas Free con `403 PREMIUM_ONLY_MODE`).
+3. `GET /api/medico/demo`: Reactivos de prueba para visitantes sin login (1 intento/día).
+4. `POST /api/medico/submit`: Para pase activo persiste puntaje vigesimal y `area_stats` en `quiz_history`/`user_question_history` e incrementa `daily_simulator_usage` (`persisted: true`). Para Free califica el lote (cerrando sesión segura si existe) con **0 escrituras en BD** y retorna `{ success: true, persisted: false, historyLocked: true, message: 'Resultado calculado para esta sesión.', attemptId: null, flashcardsCreated: 0, score, totalQuestions }`.
+5. `GET /api/medico/stats`: KPIs, precisión, tópico fuerte/débil y `radar_data`. Para Free autenticado omite consultas a `quiz_history` y responde `200 OK` con `{ historyLocked: true, isPremium: false, kpis: { ... } }` (mostrando `#free-history-locked-panel` en web).
+6. `GET /api/medico/evolution`: Curva de evolución histórica de puntajes. Para Free autenticado omite consultas a `quiz_history` y responde `200 OK` con `{ historyLocked: true, isPremium: false, chart: { labels: [], scores: [], ... } }`.
+7. `POST /api/chat`: Tutor Clínico IA (Free usa los 10 créditos mensuales sin RAG; Básico 50/día sin RAG; Avanzado 100/día con hasta 25 RAG en namespace `medicine` de Pinecone).
 
 ---
 
@@ -360,10 +360,10 @@ CREATE TABLE public.users (
 - **Paleta Cromática Unificada (Cero Efecto Arcoíris)**:
   - En sincronía con la plataforma web, se eliminaron los colores estridentes/no contextuales (púrpuras `#8b5cf6`, amarillos `#fde68a`, etc.).
   - Todos los elementos visuales del diagnóstico (`tierBadgeAdvanced`, `highYieldBox`, `sprintBadge`, `upgradeCallout`, `extractBtn`) utilizan la paleta médica Verde Esmeralda / Teal (`#0d9488`, `SaludPalette.primary`), garantizando sobriedad clínica de alto nivel.
-- **Gestión de Cuotas y Vidas en Móvil**:
-  - **Cuentas Free**: Consume 1 vida semanal al generar el diagnóstico, dispara el toast flotante `LifeToast` (`⚡ 1 vida utilizada en diagnóstico. Te quedan X vidas.`) y sincroniza el perfil con `refreshProfile()`. Si las vidas llegan a 0, despliega la alerta con acceso a `/pricing`.
-  - **Plan Básico**: Diagnóstico heurístico estático ilimitado (0 tokens de IA).
-  - **Plan Avanzado / Admin**: Auditoría cognitiva profunda con **Motor de IA Avanzado (Google Cloud Vertex AI)** (consumiendo 1 token diario).
+- **Gestión de Cuotas y Acceso al Diagnóstico (`checkLimitsMiddleware.js`):**
+  - **Cuentas Free / Pending / Expired**: Bloqueado con `403` (`reason: 'PREMIUM_ONLY_FEATURE'`, `code: 'PREMIUM_ONLY_FEATURE'`, `paywall: true`) sin consumir créditos mensuales; en web dispara la modal centralizada `uiManager.showPaywallModal(null, 'diagnostic_locked')`.
+  - **Plan Básico Activo**: Diagnóstico heurístico estadístico ilimitado (`fallbackToStatic = true`, 0 tokens de IA).
+  - **Plan Avanzado / Admin Activo**: Auditoría cognitiva profunda con **Motor de IA Avanzado (Google Cloud Vertex AI)** (consumiendo 1 cuota diaria de `daily_ai_usage`, Admin exento).
 - **Iconografía Sobria y Minimalista (Sin Icon Clutter)**:
   - En cumplimiento de `DESIGN_SYSTEM.md`, la interfaz móvil evita el exceso de iconos decorativos, dando protagonismo a la tipografía clara (`Inter`), espaciados limpios y jerarquía visual esbelta.
 - **Diferenciación Móvil**: En la app móvil no existe modo demo ni el gráfico de dona "Distribución por Áreas", conservando una experiencia nativa directa y enfocada.
@@ -387,6 +387,5 @@ Para consolidar los mismos estándares técnicos en **Hub Salud App (`HubSaludAp
 * En `app/(tabs)/home.tsx`, se añadió la barra horizontal de filtros por modo: `Todos`, `Rápido (10q)`, `Estudio (20q)` y `Simulacro Real`.
 * Al pulsar un filtro, recarga en tiempo real `getStats({ limit: selectedModeFilter })` y `getEvolution({ limit: selectedModeFilter })`, renderizando la serie dorada `scoresReal` en `HistoricalTrendChart.tsx`.
 
-### 4. Blindaje del Motor RAG
-* **En Simulacros Reales:** RAG **100% Desactivado** tanto en Web como en la App Móvil. Los reactivos provienen exclusivamente del banco verificado en PostgreSQL (`source: 'BANK'`). El Tutor IA permanece bloqueado durante la prueba (modo ciego estricto).
-* **En Exámenes Cortos (10q / 20q):** El RAG opera exclusivamente por déficit ($\text{neededCount} = \text{limit} - \text{bankCount}$) en bloques paralelos de $\le 5$ preguntas, persistiendo cada reactivo generado en PostgreSQL para auto-abastecer el banco.
+### 4. Banco 100% Oficial Curado (Cero Generación Sintética RAG)
+* **Todos los modos (Rápido 10q, Estudio 20q y Simulacro Real 100q):** Los reactivos provienen exclusivamente del banco oficial verificado en PostgreSQL (`source: 'BANK'`). La generación sintética de preguntas por RAG y sus ramas de error asociadas fueron retiradas. En Simulacro Real el Tutor IA permanece bloqueado durante la prueba (modo ciego estricto).

@@ -9,14 +9,15 @@ Este documento centraliza toda la arquitectura de monetización, el modelo de su
 | Característica | **Plan Básico (Basic)** | **Plan Avanzado (Advanced)** | **Prueba Gratuita (Free)** |
 | :--- | :--- | :--- | :--- |
 | **Costo / Duración** | S/ 9.90 (2 Meses) | S/ 24.90 (4 Meses) | Gratuito |
-| **Tutor IA (Chat)** | Estándar (50 msg/día, Sin RAG) | Inteligente con RAG / Razonamiento (100 msg/día) | Estándar (Sin RAG, Descuenta vidas) |
+| **Tutor IA (Chat)** | Estándar (50 msg/día, Sin RAG) | Inteligente con RAG / Razonamiento (100 msg/día) | Estándar (Sin RAG; consume de los **10 créditos mensuales**) |
 | **Consultas RAG** | No Incluido (0 msg/día) | Incluido (Hasta 25 msg RAG/Día, degradable a estándar) | No Incluido (Bloqueado) |
-| **Flashcards (Manuales)** | Ilimitadas (Texto puro hasta 1,000 caracteres por cara) | Personalizadas con Imágenes (1,000 chars texto por cara) | Estudio de mazos y repaso básico |
-| **Carga Masiva Excel** | 3 archivos/día (Hasta 100 tarjetas/archivo, texto puro) | 10 archivos/día (Hasta 100 tarjetas/archivo) | Bloqueado con Paywall |
+| **Flashcards (Manuales)** | Ilimitadas (Texto puro hasta 1,000 caracteres por cara) | Personalizadas con Imágenes (1,000 chars texto por cara) | Estudio de mazos y repaso básico (consume de los **10 créditos mensuales**) |
+| **Carga Masiva Excel** | 3 archivos/día (Hasta 100 tarjetas/archivo, texto puro) | 10 archivos/día (Hasta 100 tarjetas/archivo) | Bloqueado con Paywall (`403 PREMIUM_ONLY_FEATURE`) |
 | **Imágenes en Flashcards**| No Incluido (Paywall) | Exclusivo (Subida y visualización de imágenes en GCS) | No Incluido (Paywall) |
 | **Generación IA y Audio TTS** | Retirado definitivamente | Retirado definitivamente | Retirado definitivamente |
-| **Clonación de Mazos** | Máx **5 clones/día** (`America/Lima`), sin consumo de vidas, anti-duplicado por mazo origen | Máx **5 clones/día** (`America/Lima`), sin consumo de vidas, anti-duplicado por mazo origen | **Consume 1 vida/crédito** por clon + Máx **5 clones/día** (`America/Lima`), anti-duplicado por mazo origen |
-| **Simulador de Exámenes** | **CAP 15/Día** | **CAP 50/Día** | Descuenta vidas (10 de prueba mensual) |
+| **Clonación de Mazos** | Máx **5 clones/día** (`America/Lima`), sin consumo de créditos, anti-duplicado por mazo origen | Máx **5 clones/día** (`America/Lima`), sin consumo de créditos, anti-duplicado por mazo origen | **Consume 1 crédito mensual** por clon + Máx **5 clones/día** (`America/Lima`), anti-duplicado por mazo origen |
+| **Simulador de Exámenes** | **CAP 15/Día** (Rápido 10q, Estudio 20q y Real 60q/100q + historial en nube) | **CAP 50/Día** (Rápido 10q, Estudio 20q y Real 60q/100q + historial en nube) | **Hasta 5 simulacros rápidos/día (10 preg.)** vía `daily_simulator_usage` (**NO consume los 10 créditos mensuales**); resultados solo de la sesión actual (**0 escrituras en historial BD**). Modos Estudio (20q) y Real bloqueados (`403 PREMIUM_ONLY_MODE`). |
+| **Diagnóstico Cognitivo** | Heurístico estadístico (0 tokens IA, con historial guardado) | Diagnóstico IA avanzado con Vertex AI (1 cuota diaria) | **Bloqueado (`403 PREMIUM_ONLY_FEATURE`)** — requiere pase activo con historial guardado (no consume créditos mensuales) |
 
 ---
 
@@ -32,9 +33,11 @@ El viaje de un usuario dentro de la plataforma se gestiona de forma secuencial:
     *   `subscription_expires_at`: `NULL`
 *   Para evitar fricciones iniciales, `AuthService.js` aprovisiona automáticamente preferencias base en el simulador: target `SERUMS`, carrera `Medicina Humana`, dificultad `Básico` y 5 áreas del temario oficial MINSA.
 
-### Fase 2.2: El Modelo de Vidas (Freemium de Entrada)
-*   El usuario gratuito opera con un pool de **vidas** o créditos de prueba (columna `usage_count` inicializada en `10`, renovada cada 30 días / mensual).
-*   Cada acción core (empezar simulacro, estudiar mazos, mensaje a tutores IA) descuenta créditos (las consultas de chat descuentan exactamente 1 vida y se ejecutan sin RAG). Cuando se agotan, la UI despliega de forma segura el modal paywall bloqueante impidiendo el abuso del servicio.
+### Fase 2.2: Modelo Freemium Dual (5 Simulacros Rápidos/Día + 10 Créditos Mensuales)
+*   El usuario gratuito registrado (`free` / `pending` / `expired` con correo confirmado) dispone de **dos cuotas separadas**:
+    1. **Simulacros Rápidos (10 preguntas):** Hasta **5 por día** (`daily_simulator_usage`, reseteo diario `America/Lima`). **Nunca** descuenta `usage_count`. El resultado se califica y muestra solo para la sesión actual (`persisted: false`, `historyLocked: true`), con **0 escrituras** en `quiz_history` y `user_question_history` (el resumen de última sesión y anti-repetición de hasta 120 IDs se mantienen localmente en `localStorage`). Al llegar a 5/5 responde `403 DAILY_SIMULATOR_LIMIT_REACHED`.
+    2. **Créditos Mensuales de Prueba (`usage_count` / `max_free_limit = 10`, renovados cada 30 días):** Exclusivos para probar **Tutor IA** (`quiz_tutor` / `flashcard_tutor`, sin RAG) y **Flashcards / clonación** (máx. 5 clones/día, 0 importaciones Excel). Al agotarse, el modal paywall centralizado (`uiManager.showPaywallModal(null, 'free_lives')`) bloquea nuevas acciones de IA/Flashcards sin impedir los simulacros rápidos gratuitos.
+*   **Modos y Analítica Bloqueados para Free:** Modo Estudio (20 preguntas), Simulacro Real (60q docente / 100q salud), persistencia de historial/evolución (`historyLocked: true`) y Diagnóstico Cognitivo (`403 PREMIUM_ONLY_FEATURE`) requieren un pase activo (`basic` o `advanced`).
 
 ### Fase 2.3: Compra y Webhook de Mercado Pago
 *   El usuario adquiere un plan premium redireccionándose a Mercado Pago (`paymentController.js`). El servidor inyecta una variable oculta en la pasarela: `external_reference: "USER_ID_UUID|advanced"`.
@@ -70,20 +73,26 @@ El viaje de un usuario dentro de la plataforma se gestiona de forma secuencial:
 
 ## 🛠️ 3. Módulos y APIs del Backend
 
-### 3.1 Módulo: El Simulador (Training Service)
-*   **Usuarios Premium:** Las cuotas diarias de exámenes se descuentan únicamente al **culminar y enviar** el examen (`submitScore`).
-*   **Usuarios Free:** Consumen vidas de prueba al **iniciar** la Ronda 1.
-*   **Banco 100% Oficial:** Todas las preguntas provienen de bancos oficiales reales auditados en base de datos. Se eliminó la generación sintética de preguntas por RAG.
+### 3.1 Módulo: El Simulador (Training Service — `docenteController.js`, `medicoController.js`, `quizSessionControllerSupport.js`)
+*   **Usuarios Premium (`basic` / `advanced` activos):** Acceso completo a Rápido (10q), Estudio (20q) y Simulacro Real (60q/100q). Las cuotas diarias (15/día Básico, 50/día Avanzado) se descuentan únicamente al **culminar y enviar** el examen (`submitScore`, retornando `persisted: true`), persistiendo historial en `quiz_history` y anti-repetición en `user_question_history`.
+*   **Usuarios Free Registrados (`!isPremium`):**
+    *   `POST /start`: Solo permite simulacro rápido (`limit <= 10`, `mode` distinto de `'study'`/`'real'`, `round <= 2`). Intentos de Modo Estudio, Simulacro Real, `limit > 10` o `round > 2` retornan `403` `{ reason: 'PREMIUM_ONLY_MODE', code: 'PREMIUM_ONLY_MODE', premiumLock: true, paywall: true }`.
+    *   Cuota diaria independiente: `checkLimitsMiddleware` y `validateSimulatorStartAccess` validan `daily_simulator_usage < 5` (nunca consumen `usage_count`). Al iniciar ronda 1 se incrementa `daily_simulator_usage` (+1) y se retorna `{ isPremium: false, ephemeral: true, dailySimulatorLimit: 5 }`. Al llegar al tope responde `403 DAILY_SIMULATOR_LIMIT_REACHED` (`limit: 5`, `paywall: true`).
+    *   `POST /submit`: Califica el lote (incluyendo cierre de sesión segura `markSubmitted(sessionId, null)` si está activa), **NO** invoca `submitQuizResult` (0 escrituras en BD) y retorna `{ success: true, persisted: false, historyLocked: true, message: 'Resultado calculado para esta sesión.', attemptId: null, flashcardsCreated: 0, score, totalQuestions }`.
+    *   `GET /stats` y `GET /evolution`: Para Free autenticado omiten consultas sobre `quiz_history` y retornan `200 OK` con `{ historyLocked: true, isPremium: false, ... }` (KPIs en cero, series vacías y `mineduEvaluation: null` en docente). Las vistas previas de visitantes anónimos (`!req.user`) se conservan intactas.
+*   **Banco 100% Oficial:** Todas las preguntas provienen de bancos oficiales reales auditados en base de datos. Se eliminó la generación sintética de preguntas por RAG y sus ramas de error muertas (`AI_REPLENISHMENT_FAILED`, `AI_GENERATION_EMPTY`, `BANK_EXHAUSTED_AND_IA_FAILED`).
 
 ### 3.2 Módulo: Tutor IA (Quiz Tutor & Repaso Tutor)
 *   **Control Unificado de Consumos (`checkLimitsMiddleware`)**:
     *   **Usuarios Basic Activos**: Tienen asignado un límite de **50 mensajes/día** (`daily_ai_usage`). No utilizan RAG (`useRag = false`) en ninguna circunstancia.
     *   **Usuarios Advanced Activos**: Tienen asignado un límite de **100 mensajes/día** (`daily_ai_usage`) con **hasta 25 consultas RAG/día** (`daily_rag_usage`). Si agotan las 25 consultas RAG, el sistema realiza automáticamente un fallback a IA Estándar (generativo experto sin RAG) consumiendo de la cuota diaria estándar hasta los 100 mensajes.
-    *   **Usuarios Free / Pending**: Consumen **1 vida de prueba** (`usage_count`) por cada consulta enviada al Quiz Tutor o Repaso Tutor, hasta agotar su pool de 10 vidas (`max_free_limit`). NUNCA utilizan RAG (`useRag = false`).
-    *   **Asistente Guía (Chat General)**: Es 100% estático y efímero para todos los usuarios. Latencia de 0ms, 0 consumo de vidas o cuotas diarias.
+    *   **Usuarios Free / Pending**: Consumen **1 crédito mensual** (`usage_count`) por cada consulta enviada al Quiz Tutor o Repaso Tutor, hasta agotar su pool de 10 créditos (`max_free_limit`, renovable cada 30 días). NUNCA utilizan RAG (`useRag = false`).
+    *   **Asistente Guía (Hubi / Chat General)**: 0 consumo de créditos ni de cuotas diarias para todos los planes.
 
-### 3.3 Módulo: Diagnóstico Clínico (Analytics)
-*   Permite a los usuarios Advanced realizar una correlación estadística de sus fallas mediante `POST /api/analytics/diagnostic`. Consume de la cuota diaria del chat.
+### 3.3 Módulo: Diagnóstico Cognitivo (`POST /api/analytics/diagnostic`)
+*   **Usuarios Free / Pending / Expired**: Bloqueado en `checkLimitsMiddleware` con `403` `{ reason: 'PREMIUM_ONLY_FEATURE', code: 'PREMIUM_ONLY_FEATURE', paywall: true }` sin consumir créditos mensuales ni ejecutar heurísticas sin historial.
+*   **Plan Básico Activo**: Diagnóstico heurístico estadístico (`fallbackToStatic = true`, 0 costo de `daily_ai_usage`).
+*   **Plan Avanzado / Admin Activo**: Diagnóstico IA profundo con Vertex AI (consume 1 cuota de `daily_ai_usage`; Admin exento; fallback automático a heurístico al agotar cuota diaria).
 
 ### 3.4 Módulo: Tarjetas de Repaso y Flashcards (deckController.js / deckService.js)
 *   **Creación Manual y Longitudes de Texto**:
@@ -114,7 +123,7 @@ El viaje de un usuario dentro de la plataforma se gestiona de forma secuencial:
 | `subscription_expires_at`| `TIMESTAMP` | Fecha de expiración en tiempo UTC. |
 | `daily_ai_usage` | `INTEGER` | Mensajes diarios estándar sin RAG (normal, flashcard_tutor). |
 | `daily_rag_usage` | `INTEGER` | Consultas RAG especializadas (salud, educación, quiz_tutor). Límite de 25/día para Advanced, fallback a daily_ai_usage si se agota. |
-| `daily_simulator_usage` | `INTEGER` | Simulacros finalizados en el día actual. |
+| `daily_simulator_usage` | `INTEGER` | Simulacros consumidos en el día calendario actual (`America/Lima`): al iniciar ronda 1 en Free (tope 5/día, sin persistencia) y al culminar en Básico (15/día) / Avanzado (50/día). |
 | `daily_clone_usage` | `INTEGER` | Clonaciones de mazos comunitarios realizadas en el día calendario actual (`America/Lima`, tope 5/día para no-admin). |
 | `monthly_flashcards_usage`| `INTEGER` | Intentos mensuales de generación de flashcards. |
 | `last_usage_reset` | `TIMESTAMP` | Última fecha en que se reiniciaron los contadores diarios. |
@@ -128,9 +137,9 @@ Para evitar duplicar constantes en el frontend y backend:
 2.  **Inyección en Perfil (`getMe`):** El endpoint `/api/auth/me` inyecta dinámicamente la configuración `limits` del plan.
 3.  **Cliente Sync:** El validador en el cliente `validateFreemiumAction()` de [uiManager.js](file:///c:/Users/ricar/Downloads/PROYECTOS/hubacademia/src/presentation/public/js/ui/uiManager.js) resuelve el límite dinámicamente, garantizando un mantenimiento centralizado.
 
-### 5.1 Renovación Mensual de Vidas Free (Fuente Única de Verdad)
-La lógica de renovación de vidas para usuarios Free/Pending está centralizada en:
-*   **`FREE_PLAN_CONFIG`** en [limits.js](file:///c:/Users/ricar/Downloads/PROYECTOS/hubacademia/src/infrastructure/config/limits.js) (`RENEWAL_INTERVAL_DAYS: 30`, `MAX_LIVES: 10`).
+### 5.1 Renovación Mensual de Créditos Free y Tope Diario de Simulacros (Fuente Única de Verdad)
+La configuración del plan gratuito está centralizada en:
+*   **`FREE_PLAN_CONFIG`** en [limits.js](file:///c:/Users/ricar/Downloads/PROYECTOS/hubacademia/src/infrastructure/config/limits.js) (`RENEWAL_INTERVAL_DAYS: 30`, `MAX_LIVES: 10`, `DAILY_QUICK_SIMULATORS: 5`, `MAX_QUICK_QUESTIONS: 10`) y `LIMITS.free.simulator = 5`.
 *   **`UsageService.renewFreeLivesIfNeeded(userId)`** en [usageService.js](file:///c:/Users/ricar/Downloads/PROYECTOS/hubacademia/src/domain/services/usageService.js) (Capa de Dominio), con alias retrocompatible `renewWeeklyLivesIfNeeded(userId)`.
 *   Este método delega el acceso SQL a `UserRepository.renewFreeLivesIfNeeded()`, que ejecuta un `UPDATE` atómico en PostgreSQL: resetea `usage_count = 0`, estandariza `max_free_limit = 10` y actualiza `last_free_renewal = CURRENT_TIMESTAMP` si han pasado 30+ días calendario (`INTERVAL '30 days'`).
 *   Es invocado por:
@@ -150,17 +159,15 @@ La lógica de renovación de vidas para usuarios Free/Pending está centralizada
 ### 6.1 Página y Pantalla de Perfil (`profile.html` / `profile.tsx`)
 *   **Badge Dinámico**: Muestra el nivel oficial del usuario (*Plan Gratuito*, *Plan Basic*, *Plan Advanced* o *Administrador Global*).
 *   **Gestión de Usuario y Edición de Nombre**: Modal interactivo para actualizar el nombre de perfil con validación de longitud mínima (vía `PUT /api/auth/profile`).
-*   **Cuadrícula de Consumos y Cuotas**: Dibuja barras de progreso del consumo diario/mensual real frente al límite inyectado por el backend (`daily_simulator_usage`, `daily_ai_usage`, `daily_rag_usage` y `lives_remaining`).
-*   **Flujo de Eliminación de Cuenta ("Account Deletion")**: Requisito obligatorio de Google Play Store implementado tanto en la web como en las aplicaciones móviles (`DELETE /api/auth/account`), con confirmación textual estricta ("ELIMINAR") y purga en cascada en base de datos.
+*   **Cuadrícula de Consumos y Cuotas**: Dibuja barras de progreso del consumo diario/mensual real frente al límite inyectado por el backend. En **Plan Gratuito** muestra exactamente dos tarjetas concisas: **Simulacros rápidos hoy (`X / 5`, sin historial guardado)** y **Créditos IA y Flashcards (`X / 10` mensuales)**; en Básico/Avanzado muestra las cuotas diarias de Tutor IA, Simulacros y (en Avanzado) RAG y Flashcards.
+*   **Flujo de Eliminación de Cuenta ("Account Deletion")**: Requisito obligatorio de Google Play Store implementado tanto en la web como en las aplicaciones móviles (`DELETE /api/auth/delete-account`), con confirmación textual estricta ("ELIMINAR") y purga en cascada en base de datos.
 
 ### 6.2 Pantalla de Pricing e Upgrades (`pricing.html` / `pricing.tsx`)
-*   **Diseño Glassmorphic Cyber-Minimalist**: Tarjetas translúcidas oscuras con desenfoque de fondo, degradados dorados/esmeralda y tipografía de alto contraste.
 *   **Selector de Planes**:
-    *   **Plan Básico (S/ 9.90 por 2 Meses)**: 15 simulacros diarios, 50 consultas diarias de IA estándar, flashcards manuales ilimitadas.
-    *   **Plan Avanzado (S/ 24.90 por 4 Meses)**: 50 simulacros diarios, 100 consultas diarias de IA con 25 RAG semánticos, flashcards ilustradas con imágenes y carga masiva extendida (10 archivos/día).
-*   **Pasarelas de Pago Multi-Método**:
-    *   **Yape / Plin QR**: Datos oficiales de cuenta (Ricardo M. / +51 980844817) y botón con mensaje pre-llenado para WhatsApp con correo registrado.
-    *   **Mercado Pago (Tarjeta de Crédito / Débito)**: Integración segura mediante `paymentService.createOrder()` y navegación web in-app (`WebBrowser.openBrowserAsync`).
+    *   **Gratuito (S/ 0)**: Hasta 5 simulacros rápidos (10 preg.) al día sin historial, 10 créditos/mes para probar Tutor IA y Flashcards, acceso al Boletín IA y resultados visibles al terminar cada sesión.
+    *   **Pase Básico (S/ 9.90 · 2 meses, pago único)**: Modo Estudio (20q) y Simulacro Real (hasta 15/día), historial y evolución guardados en la nube, 50 consultas diarias al Tutor IA estándar, flashcards, notas y 3 importaciones Excel/día.
+    *   **Pase Avanzado (S/ 24.90 · 4 meses, pago único)**: Modo Estudio (20q) y Simulacro Real (hasta 50/día), historial, evolución y Diagnóstico IA incluidos, 100 consultas diarias al Tutor IA (25 con RAG), flashcards con imágenes y 10 importaciones Excel/día.
+*   **Pasarela de Pago Exclusiva**: Pago único en soles (PEN) mediante **Mercado Pago** (`paymentController.js`, sin renovación automática ni flujos manuales por WhatsApp).
 *   **Flujo de Upgrades Activos**: Resalta el plan actual, desactiva planes inferiores y permite mejoras inmediatas a tiers superiores.
 
 ---
@@ -176,25 +183,21 @@ Las aplicaciones móviles (`HubDocenteApp` y `HubSaludApp`) integran todas las d
 
 ## 🛡️ 8. Arquitectura Unificada de Paywall y Control por Tier (`uiManager.js`)
 
-Se ha consolidado el control de accesos y modales Paywall mediante `uiManager.js` para evitar duplicación de código y garantizar mensajes dinámicos acordes al plan activo del usuario:
+Se consolidó el control de accesos y modales Paywall en una única fuente de verdad (`uiManager._resolvePaywallConfig(reason, effectiveTier, customMsg)` y `uiManager.showPaywallModal(customMsg, reason)`), eliminando modales inline duplicados y copias redundantes en `simulator-dash.js` y `quiz.js`:
 
-* **Usuarios con Plan Básico (`subscription_tier === 'basic'`)**:
-  * **Tutor IA (Chat)**: No utilizan el sistema de vidas. Disponen de **50 mensajes/día** (`daily_ai_usage`).
-  * **Al Alcanzar Límite**: `uiManager.showPaywallModal(null, 'chat_standard')` despliega el modal interactivo proponiendo la mejora al **Plan Avanzado** (*"Mejorar a Avanzado"*), destacando el acceso a 100 mensajes diarios y RAG semántico.
-  * **Flashcards Multimedia**: Intentos de subir imágenes a tarjetas despliegan el Paywall proponiendo upgrade a Avanzado sin interrumpir la sesión activa.
+* **Claves de Motivo Centralizadas (`reason`)**:
+  * `simulator_daily`: Tope diario de simulacros alcanzado (5/día en Free, 15/día en Básico con CTA a Avanzado, 50/día en Avanzado con cierre informativo sin upsell).
+  * `simulator_mode`: Modo Estudio (20q) y Simulacro Real (60q/100q) exclusivos de pase activo.
+  * `history_locked`: Guardado de puntajes, historial y curvas de evolución en la nube (invocado desde `#free-history-locked-panel`).
+  * `diagnostic_locked`: Diagnóstico cognitivo IA requiere pase activo con historial guardado (o mejora a Avanzado para usuarios Básico).
+  * `free_lives` / `credits`: 10 créditos mensuales de Tutor IA y Flashcards agotados (renovables cada 30 días).
+  * `chat_standard`, `chat_rag`, `flashcards_image`, `batch_import`, `daily_limit`: Manejo diferenciado y no redundante por tier efectivo (`free`, `basic`, `advanced`, `admin`). Cuentas `pending`/`expired` resuelven siempre al copy de `free`.
 
-* **Usuarios con Plan Avanzado (`subscription_tier === 'advanced'`)**:
-  * **Tutor IA (Chat)**: Disponen de **100 mensajes/día** con hasta **25 consultas RAG/día** (con fallback generativo experto automático tras 25 RAGs).
-  * **Al Alcanzar Límite (100/100)**: Se muestra el modal de reconocimiento (*"¡Meta Diaria Alcanzada! 🏆"*), invitando a continuar al día siguiente sin mensajes confusos de renovar suscripción.
-
-* **Usuarios Plan Gratuito / Pending (`subscription_tier === 'free'` o estado `pending` / `expired`)**:
-  * **Pool de Vidas**: Operan con **10 vidas de prueba** (`usage_count`) que se descuentan al iniciar repasos, simulacros o enviar mensajes al Tutor IA.
-  * **Regla de la Última Vida (Vida 10 de 10)**:
-    * **Uso Ininterrumpido**: Cuando el usuario tiene 1 vida restante (`usageCount === 9`, `maxFreeLimit === 10`), el sistema le permite iniciar su sesión de estudio de flashcards o consultar al Tutor IA sin ninguna interrupción.
-    * **Prevención de Popups Prematuros en Toast**: `showLifeDecrementToast` emite una notificación de advertencia informativa (*"Has consumido tu última vida de prueba mensual. Te quedan 0 vidas."*) y **nunca** programa `showPaywallModal()` en temporizadores asíncronos (`setTimeout`).
-    * **Experiencia en Tutores IA (Quiz Tutor y Repaso Flashcard Tutor)**: Al recibir la respuesta del modelo de la última vida, el mensaje se añade al chat y el usuario puede leerlo con total tranquilidad. El modal Paywall **no** cubre la pantalla tras responder.
-    * **Bloqueo Proactivo y Justo**: El modal Paywall solo se dispara cuando el usuario se encuentra **realmente en 0 vidas** e intenta iniciar una **nueva** acción que requiera vidas (abrir un nuevo mazo de repaso, iniciar otro simulacro o enviar un nuevo mensaje en el chat del tutor).
-    * **Coerción Numérica Estricta**: Todas las comparaciones (`usage >= limit`) se ejecutan obligatoriamente mediante `Number()`, evitando trampas de coerción en JavaScript (donde el string `'9' >= '10'` evalúa a `true`).
+* **Validación Cliente (`validateFreemiumAction`) y Barra Superior (`injectFreemiumStatusBar`)**:
+  * Para Free, `validateFreemiumAction('simulator')` valida `daily_simulator_usage < 5` (independiente de `usage_count`), `diagnostic` bloquea con `'diagnostic_locked'`, y `chat_standard` / `flashcards` / `clone` validan `usage_count < 10` (`'free_lives'`).
+  * `networkService.js` no descuenta optimistamente `usage_count` en llamadas a `/start` ni `/diagnostic` (solo en Tutor IA y Flashcards).
+  * La barra superior de cuentas Free muestra ambos contadores en una sola línea: `Simulacros rápidos: X/5 hoy` (`#free-sim-usage-count`) y `IA y Flashcards X/10` (`#free-usage-count`) junto al enlace `/pricing`.
+  * **Regla de la Última Vida (Crédito 10 de 10)**: Al consumir el último crédito de Tutor IA o Flashcards, el usuario termina de leer la respuesta sin interrupciones (`showLifeDecrementToast` nunca abre el paywall con `setTimeout`); el paywall se muestra únicamente al intentar una **nueva** acción con 0 créditos. Todas las comparaciones usan coerción estricta `Number()`.
 
 ---
-*Última actualización de la documentación consolidada: 3 de diciembre de 2026 (Actualización de controladores activos tras extracción de `diagnosticController.js`, eliminación de `/api/usage/verify`, retiro de `dailyArenaUsage` y consolidación del esquema de 13 tablas).*
+*Última actualización de la documentación consolidada: 14 de diciembre de 2026 (Modelo Freemium Dual: 5 simulacros rápidos 10q/día sin persistencia BD + 10 créditos mensuales exclusivos para Tutor IA y Flashcards + bloqueo de Estudio/Real/Diagnóstico en Free + modales paywall centralizados en `uiManager.js`).*

@@ -1,6 +1,6 @@
 # Hubi: atención de plataforma, marca y barra de créditos
 
-Actualización: 14 de diciembre de 2026. `platformSupportGateway.js` migrado a Gemini Developer **Interactions API v1** (`POST https://generativelanguage.googleapis.com/v1/interactions`, cabecera `Api-Revision: 2026-05-20`, `store: false`, `generation_config: { max_output_tokens: 512, thinking_level: 'minimal' }`, modelo por defecto `gemini-3.5-flash-lite`), eliminando el endpoint legacy `:generateContent`.
+Actualización: 14 de diciembre de 2026. `platformSupportGateway.js` migrado a Gemini Developer **Interactions API v1** (`POST https://generativelanguage.googleapis.com/v1/interactions`, cabecera `Api-Revision: 2026-05-20`, `store: false`, `generation_config: { max_output_tokens: 512, thinking_level: 'minimal' }`, modelo por defecto `gemini-3.5-flash-lite`), eliminando el endpoint legacy `:generateContent`. Además, se sincronizó la base de conocimiento de Hubi (`asistenteGuiaKnowledge.js` y `platformSupportContext.js`) y la barra superior de cuotas (`uiManager.js`) con el nuevo contrato freemium (hasta 5 simulacros rápidos de 10 preguntas/día sin historial guardado + 10 créditos mensuales para Tutor IA y Flashcards).
 
 ## Separación de servicios
 
@@ -12,7 +12,9 @@ Hubi atiende preguntas sobre Hub Academia, sus productos y el uso de la platafor
 
 `domain/prompts/platformSupportContext.js` contiene una ficha curada de `BRIEF_MASTER.md`, `VISION_EMPRESARIAL.md` y el comportamiento vigente de la plataforma. Incluye identidad, servicios, rutas, acceso, pases, contacto y límites entre productos disponibles y proyectos futuros. No se envían los documentos internos completos ni se solicita al modelo que los resuma en cada consulta.
 
-La ficha debe actualizarse al cambiar servicios, rutas, precios o disponibilidad. Ante contradicciones documentales se prioriza la implementación vigente: por ejemplo, el examen docente real usa 60 preguntas, base 90 puntos y 3 horas; no 90 preguntas.
+La ficha (`platformSupportContext.js`) y las respuestas locales de menú (`asistenteGuiaKnowledge.js`) deben actualizarse al cambiar servicios, rutas, precios o disponibilidad. Ante contradicciones documentales se prioriza la implementación vigente: por ejemplo, el examen docente real usa 60 preguntas, base 90 puntos y 3 horas; no 90 preguntas. El contrato freemium vigente comunicado por Hubi establece:
+- **Plan Gratuito**: Hasta **5 simulacros rápidos diarios (10 preguntas)** con resultados visibles por sesión (sin guardar historial ni evolución en BD) + **10 créditos mensuales de prueba** (renovados cada 30 días) exclusivos para Tutor IA y Flashcards.
+- **Pase Básico (S/ 9.90 · 2 meses)** y **Pase Avanzado (S/ 24.90 · 4 meses)**: Desbloquean historial guardado y evolución, Modo Estudio (20q) y Simulacro Real (60q docente / 100q salud), cuotas diarias ampliadas (15/50 simulacros, 50/100 consultas Tutor IA, 25 RAG y Diagnóstico IA en Avanzado).
 
 - Mensaje: máximo 1.200 caracteres.
 - Historial: hasta 4 mensajes recientes, máximo 800 caracteres por mensaje y 2.400 en total.
@@ -60,8 +62,10 @@ Los recursos proporcionados `assets/hubacademiadark.png` y `assets/hubacademiali
 
 ## Barra de créditos
 
-La fila de créditos ocupa 46 px sobre la cabecera, con superficies neutrales, contador y enlace a pases. Se retiró la promesa incorrecta «Ilimitado» y el rebote antiguo del contador.
+La fila de cuotas del plan gratuito (`#freemium-status-bar` en `uiManager.js`) ocupa 46 px sobre la cabecera, con superficies neutrales y enlace directo a `/pricing` (*"Ver pases ↗"*). Muestra ambos contadores en una sola línea adaptada a escritorio y móvil:
+- **Simulacros rápidos diarios:** `Simulacros rápidos: X/5 hoy` (`#free-sim-usage-count`, abreviado a `Simulacros: X/5 hoy` en móvil), reflejando `daily_simulator_usage / 5`.
+- **Créditos mensuales de IA y Flashcards:** `IA y Flashcards X/10` (`#free-usage-count`), reflejando los créditos restantes de `max_free_limit - usage_count` (renovables cada 30 días).
 
-`body.has-trial-mode` define `--trial-bar-height`. Las cabeceras, el relleno superior del cuerpo, las escenas sticky y los destinos de scroll usan esa misma variable en móvil y escritorio. Mostrar u ocultar la fila actualiza el atributo `hidden` y la clase de estado; no inyecta estilos visuales. Quiz, Flashcards y Login no muestran esta barra. Usuarios con pase activo y administradores conservan su exclusión.
+`body.has-trial-mode` define `--trial-bar-height`. Las cabeceras, el relleno superior del cuerpo, las escenas sticky y los destinos de scroll usan esa misma variable en móvil y escritorio. Mostrar u ocultar la fila actualiza el atributo `hidden` y la clase de estado; no inyecta estilos visuales. Quiz, Flashcards y Login no muestran esta barra. Usuarios con pase activo (`basic`/`advanced` en estado `active`) y administradores conservan su exclusión.
 
 La revisión funcional y visual final corresponde al usuario. El despliegue requiere una indicación posterior.
